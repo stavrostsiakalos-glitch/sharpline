@@ -38,7 +38,7 @@ function visible(){ return events.filter(e=> filter==='all'?true : filter==='liv
 
 function rowSpark(mv){
   if(!mv) return '';
-  const a=+mv.odds_from, b=+mv.odds_to, up=b>a; const c=up?'var(--up)':'var(--down)';
+  const a=+mv.odds_from, b=+mv.odds_to, up=b>a; const c=up?'var(--rise)':'var(--drop)';
   return `<svg class="spark" viewBox="0 0 70 28" preserveAspectRatio="none"><path d="M0 ${up?22:6} L70 ${up?6:22}" fill="none" stroke="${c}" stroke-width="1.6"/><circle cx="70" cy="${up?6:22}" r="2.3" fill="${c}"/></svg>`;
 }
 
@@ -51,23 +51,23 @@ function renderRows(){
     const mv=(movesBy[e.id]||[])[0];
     const b=BOOKS[(mv&&mv.book)||'1XBET']||{name:(mv&&mv.book)||'1xBet'};
     const ml=mainLine(e.id);
-    let moveCell, shiftCell, pill;
+    let moveCell, shiftCell, pill, dir='';
     if(mv){
-      const dropUp=(+mv.odds_to)>(+mv.odds_from);
+      const drop=(+mv.odds_to)<(+mv.odds_from); dir=drop?'d':((+mv.odds_to)>(+mv.odds_from)?'u':'');
       const pct=mv.pct!=null? (mv.pct>0?'+':'')+(+mv.pct).toFixed(1)+'%' : '';
       moveCell=`<span class="chip ${b.sharp?'sharp':''}">${b.name}</span><span class="mkt">${MKT[mv.mtype]} ${SEL[mv.selection]||''}</span>`;
       shiftCell=`<span class="ln"><span class="a">${sline(mv.line_from)||'—'}</span><span class="arw">→</span>${sline(mv.line_to)||'—'}</span><span class="a">${num(mv.odds_from)}</span><span class="arw">→</span>${num(mv.odds_to)}`;
-      pill=`<div class="pill ${dropUp?'u':'d'}">${pct}</div>`;
+      pill=`<div class="pill ${drop?'d':'u'}">${pct}</div>`;
     } else {
       moveCell=`<span class="chip">1xBet</span><span class="mkt">τρέχον</span>`;
       shiftCell=`<span class="ln">${ml.txt}</span><span class="a">${ml.odds}</span>`;
-      pill=`<div class="pill" style="color:var(--faint);background:none;border-color:var(--line)">—</div>`;
+      pill=`<div class="pill flat">—</div>`;
     }
     return `<div class="row ${e.id===cur?'sel':''}" data-id="${e.id}">
       <div class="kick ${e.status==='live'?'livei':''}">${fmtKick(e)}</div>
       <div><div class="teams">${e.home} — ${e.away}</div><div class="lg">${e.league||''}</div></div>
       <div class="mv">${moveCell}</div>
-      <div class="shift mono">${shiftCell}</div>
+      <div class="shift mono ${dir}">${shiftCell}</div>
       ${pill}
       <div>${rowSpark(mv)}</div></div>`;
   }).join('');
@@ -95,11 +95,11 @@ function movesCard(id){
   const ms=(movesBy[id]||[]).slice(0,10);
   let body;
   if(!ms.length) body='<div class="age" style="padding:6px 2px">Καμία κίνηση ακόμα — μόλις αλλάξει γραμμή θα εμφανιστεί εδώ.</div>';
-  else body=`<table class="ladder"><tbody>${ms.map(m=>{const up=(+m.odds_to)>(+m.odds_from);
+  else body=`<table class="ladder"><tbody>${ms.map(m=>{const drop=(+m.odds_to)<(+m.odds_from);
     return `<tr><td>${MKT[m.mtype]} ${SEL[m.selection]||''}</td>
-      <td class="r num">${sline(m.line_from)||'—'}<span class="arw" style="color:var(--gold2)">→</span>${sline(m.line_to)||'—'}</td>
-      <td class="r num">${num(m.odds_from)}→${num(m.odds_to)}</td>
-      <td class="r"><span class="edge ${up?'neg':'pos'}">${m.pct!=null?(m.pct>0?'+':'')+(+m.pct).toFixed(1)+'%':''}</span></td>
+      <td class="r num">${sline(m.line_from)||'—'}<span style="color:var(--faint)"> → </span>${sline(m.line_to)||'—'}</td>
+      <td class="r num">${num(m.odds_from)} → ${num(m.odds_to)}</td>
+      <td class="r"><span class="edge ${drop?'d':'u'}">${m.pct!=null?(m.pct>0?'+':'')+(+m.pct).toFixed(1)+'%':''}</span></td>
       <td class="r age">${timeago(m.ts)}</td></tr>`;}).join('')}</tbody></table>`;
   return `<div class="card"><div class="ch"><h4>Πρόσφατες κινήσεις</h4><span class="sub">line moves</span></div><div class="body" style="padding:10px 6px">${body}</div></div>`;
 }
@@ -151,3 +151,12 @@ document.getElementById('clk').textContent=new Date().toTimeString().slice(0,8);
 
 load();
 setInterval(load, 30000); // refresh every 30s
+
+// theme toggle — default light (clean, colors pop); remembers choice
+(function(){
+  if(localStorage.getItem('sl-theme')==='dark') document.documentElement.setAttribute('data-theme','dark');
+  const btn=document.getElementById('theme');
+  if(btn) btn.onclick=()=>{ const dark=document.documentElement.getAttribute('data-theme')==='dark';
+    if(dark){ document.documentElement.removeAttribute('data-theme'); localStorage.setItem('sl-theme','light'); }
+    else { document.documentElement.setAttribute('data-theme','dark'); localStorage.setItem('sl-theme','dark'); } };
+})();
