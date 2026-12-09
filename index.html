@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SharpLine</title>
+<meta name="description" content="Live sports odds line-movement tracker — sharp vs soft books.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.0.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.0.0/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.0.0/600.css">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><span class="mk"></span>sharpline <em>odds movement</em><span class="src" id="src">demo</span></div>
+    <div class="stats">
+      <div class="stat"><b id="st-moves">—</b><s>κινήσεις / 10′</s></div>
+      <div class="stat"><b class="g" id="st-steams">—</b><s>sharp steams</s></div>
+      <div class="stat"><b id="st-last">—</b><s>τελευταία</s></div>
+    </div>
+    <div class="status">
+      <div class="tabs" id="tabs">
+        <button class="on" data-f="all">Όλα</button><button data-f="futbol">Ποδ/ρο</button>
+        <button data-f="basket">Μπάσκετ</button><button data-f="live">Live</button>
+      </div>
+      <div class="live"><span class="dot"></span><span class="mono" id="clk">—</span></div>
+    </div>
+  </header>
+  <div class="split">
+    <div class="board">
+      <div class="bhead"><div>ΩΡΑ</div><div>ΑΓΩΝΑΣ</div><div>ΚΙΝΗΣΗ</div><div>ΓΡΑΜΜΗ · ΤΙΜΗ</div><div style="text-align:center">DROP</div><div></div></div>
+      <div id="rows"></div>
+    </div>
+    <div class="detail"><div class="dpad" id="dpad"></div></div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
