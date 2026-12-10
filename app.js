@@ -177,12 +177,18 @@ async function load(){
     latestBy={}; movesBy={}; signalsBy={};
     const { data: sg } = await sb.from('v_signals').select('*');
     (sg||[]).forEach(r=>{(signalsBy[r.event_id]=signalsBy[r.event_id]||[]).push(r);});
-    if(ids.length){
-      const { data: lat } = await sb.from('latest').select('*').in('event_id', ids);
+    // matches: link 1xbet events to sharp (InferSports) events (exact normalized teams + ±10min)
+    const { data: vm } = await sb.from('v_match').select('*');
+    const matchMap={}; (vm||[]).forEach(r=>matchMap[r.is_id]=r.xbet_id);
+    const extra = Object.values(matchMap).filter(x=>x && !ids.includes(x));
+    const allIds = ids.concat(extra);
+    if(allIds.length){
+      const { data: lat } = await sb.from('latest').select('*').in('event_id', allIds);
       (lat||[]).forEach(r=>{(latestBy[r.event_id]=latestBy[r.event_id]||[]).push(r);});
+      // merge the matched 1xbet lines into the sharp event → ladder/tape show sharp vs 1xbet
+      Object.entries(matchMap).forEach(([isId,xId])=>{ if(latestBy[xId]) latestBy[isId]=(latestBy[isId]||[]).concat(latestBy[xId]); });
       const { data: mv } = await sb.from('line_moves').select('*').in('event_id', ids).order('ts',{ascending:false}).limit(400);
       (mv||[]).forEach(r=>{(movesBy[r.event_id]=movesBy[r.event_id]||[]).push(r);});
-      // header stats
       const now=Date.now(); const recent=(mv||[]).filter(m=>now-new Date(m.ts)<600000);
       document.getElementById('st-moves').textContent=recent.length;
       document.getElementById('st-steams').textContent=(sg||[]).length;
