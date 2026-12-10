@@ -102,6 +102,16 @@ function ladderCard(id){
     <table class="ladder"><thead><tr><th>Βιβλίο</th><th class="r">Επιλ.</th><th class="r">Γραμμή</th><th class="r">Τιμή</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+function signalsCard(id){
+  const ss=(signalsBy[id]||[]).slice().sort((a,b)=>(+a.pct)-(+b.pct));
+  if(!ss.length) return '';
+  const body=`<table class="ladder"><tbody>${ss.map(s=>{const b=BOOKS[s.book]||{name:s.book};
+    return `<tr><td><span class="bk ${b.sharp?'sharp':''}"><span class="tag"></span><b>${b.name}</b></span></td>
+      <td>${MKT[s.mtype]} ${SEL[s.selection]||''}${s.line!=null?' '+sline(s.line):''}</td>
+      <td class="r num">${num(s.odds_from)}<span style="color:var(--drop)"> → </span>${num(s.odds_to)}</td>
+      <td class="r"><span class="edge d">${(+s.pct).toFixed(1)}%</span></td></tr>`;}).join('')}</tbody></table>`;
+  return `<div class="card" style="border-color:var(--drop)"><div class="ch"><h4 style="color:var(--drop)">⚡ Σήματα — απότομη πτώση</h4><span class="sub">${ss.length}</span></div><div class="body" style="padding:8px 6px">${body}</div></div>`;
+}
 function movesCard(id){
   const ms=(movesBy[id]||[]).slice(0,10);
   let body;
@@ -126,7 +136,8 @@ function renderDetail(){
   pad.innerHTML=`
    <div class="dhead"><div><div class="dteams">${e.home} — ${e.away}</div><div class="dlg">${e.league||''}</div></div>
      <div class="dsc"><div class="s">${e.status==='live'?'LIVE':'·'}</div><div class="c ${e.status==='live'?'':'pre'}">${e.status==='live'?'':'ξεκινά '+fmtKick(e)}</div></div></div>
-   ${needSharp?`<div class="card"><div class="body" style="color:var(--muted);font-size:12.5px;line-height:1.55">Προς το παρόν μόνο <b style="color:var(--you)">1xBet</b>. Μόλις συνδεθεί <b style="color:var(--gold)">sharp</b> (Pinnacle), εδώ θα εμφανίζεται το price-tape με τη διαφορά/edge.</div></div>`:''}
+   ${signalsCard(e.id)}
+   ${needSharp?`<div class="card"><div class="body" style="color:var(--muted);font-size:12.5px;line-height:1.55">Μόνο <b style="color:var(--you)">1xBet</b> σε αυτό το ματς — δεν ταιριάχτηκε ακόμα με sharp feed.</div></div>`:''}
    ${movesCard(e.id)}
    ${ladderCard(e.id)}`;
 }
