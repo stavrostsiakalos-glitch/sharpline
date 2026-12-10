@@ -49,40 +49,65 @@ function rowSpark(mv){
   return `<svg class="spark" viewBox="0 0 70 28" preserveAspectRatio="none"><path d="M0 ${up?22:6} L70 ${up?6:22}" fill="none" stroke="${c}" stroke-width="1.6"/><circle cx="70" cy="${up?6:22}" r="2.3" fill="${c}"/></svg>`;
 }
 
+const BOOKCOLOR={PINNACLE:'#E9BC63',SBOBET:'#4A90D9',CROWN:'#C94FA0',M8BET:'#E0732F',NOVA88:'#3FA66A',HKJC:'#9B6FE0',MACAU:'#D14B4B','1XBET':'#2E74C6','22BET':'#2E74C6',BET365:'#7B4FB0',PANDA:'#E24AA0',FB:'#E0732F',BTI:'#6B7280',TSPORTS:'#2E74C6',SABA:'#2AA198',UG:'#B58900',WBET:'#859900',STOIXIMAN:'#1F9D64',NOVIBET:'#C0392B'};
+const bookColor=b=>BOOKCOLOR[b]||'#8A98A6';
+const hhmm=ts=>ts?new Date(ts).toTimeString().slice(0,5):'';
+
+// AsianHub-style alerts per event: group same market+selection drops into "Confirmed move" (≥2 books), else "Line move".
+function buildAlerts(e){
+  const id=e.id; let raw;
+  if(filter==='signals') raw=(signalsBy[id]||[]).map(s=>({book:s.book,mtype:s.mtype,selection:s.selection,line:s.line,of:+s.odds_from,ot:+s.odds_to,pct:+s.pct,ts:s.ts_now}));
+  else raw=(movesBy[id]||[]).map(m=>({book:m.book,mtype:m.mtype,selection:m.selection,line:(m.line_to!=null?m.line_to:m.line_from),lf:m.line_from,lt:m.line_to,of:+m.odds_from,ot:+m.odds_to,pct:+m.pct,ts:m.ts}));
+  const groups={}; raw.forEach(r=>{(groups[r.mtype+'|'+r.selection]=groups[r.mtype+'|'+r.selection]||[]).push(r);});
+  const alerts=[];
+  for(const k in groups){
+    const g=groups[k].sort((a,b)=>a.pct-b.pct);
+    const drops=g.filter(x=>x.ot<x.of);
+    if(drops.length>=2){ const r=drops[0];
+      alerts.push({type:'confirmed',books:[...new Set(drops.map(d=>d.book))],mtype:r.mtype,selection:r.selection,line:r.line,of:r.of,ot:r.ot,pct:r.pct,ts:r.ts}); }
+    else g.forEach(r=>alerts.push({type:'move',books:[r.book],mtype:r.mtype,selection:r.selection,line:r.line,lf:r.lf,lt:r.lt,of:r.of,ot:r.ot,pct:r.pct,ts:r.ts}));
+  }
+  return alerts.sort((a,b)=>a.pct-b.pct);
+}
+
+function alertLine(a){
+  const dir=a.ot<a.of?'d':(a.ot>a.of?'u':'');
+  const dots=a.books.map(b=>`<span class="dot2" style="background:${bookColor(b)}"></span>`).join('');
+  const names=a.books.map(b=>(BOOKS[b]||{name:b}).name).join(', ');
+  const icon=a.type==='confirmed'?'✔✔':'↱';
+  const mkt=`${MKT[a.mtype]} ${SEL[a.selection]||''}${a.line!=null?' '+sline(a.line):''}`;
+  const linepart=(a.lf!=null&&a.lt!=null&&a.lf!==a.lt)?`<span class="a">${sline(a.lf)}</span> → ${sline(a.lt)} · `:'';
+  const pct=a.pct!=null?`<span class="apct ${dir}">${(a.pct>0?'+':'')+a.pct.toFixed(1)}%</span>`:'';
+  return `<div class="alert">
+    <div class="atime mono">${hhmm(a.ts)}</div>
+    <div class="abody">
+      <div class="atype ${a.type}">${icon} ${a.type==='confirmed'?'Confirmed move':'Line move'}</div>
+      <div class="abooks">${dots}<span>${names}</span></div>
+      <div class="amkt">${mkt}</div>
+      <div class="amove mono">${linepart}<span class="a">${num(a.of)}</span> → <b>${num(a.ot)}</b> ${pct}</div>
+    </div></div>`;
+}
+
 function renderRows(){
   const list=visible();
   if(list.length && !list.find(e=>e.id===cur)) cur=list[0].id;
   const el=document.getElementById('rows');
   if(!list.length){ el.innerHTML='<div class="empty">'+(filter==='signals'?'Κανένα σήμα αυτή τη στιγμή. Πάτα «Όλα» για όλα τα ματς.':'Δεν υπάρχουν ακόμα δεδομένα — ο poller μαζεύει αγώνες.')+'</div>'; document.getElementById('dpad').innerHTML=''; return; }
   el.innerHTML=list.map(e=>{
-    const sig = filter==='signals' ? topSignal(e.id) : null;
-    const mv = sig || (movesBy[e.id]||[])[0];
-    const b=BOOKS[(mv&&mv.book)||'1XBET']||{name:(mv&&mv.book)||'1xBet'};
-    const ml=mainLine(e.id);
-    let moveCell, shiftCell, pill, dir='';
-    if(mv){
-      const of=+mv.odds_from, ot=+mv.odds_to, drop=ot<of; dir=drop?'d':(ot>of?'u':'');
-      const pct=mv.pct!=null? (mv.pct>0?'+':'')+(+mv.pct).toFixed(1)+'%' : '';
-      moveCell=`<span class="chip ${b.sharp?'sharp':''}">${b.name}</span><span class="mkt">${MKT[mv.mtype]} ${SEL[mv.selection]||''}</span>`;
-      const lnHtml = sig
-        ? (mv.line!=null ? `${MKT[mv.mtype]} ${sline(mv.line)}` : MKT[mv.mtype])
-        : `<span class="a">${sline(mv.line_from)||'—'}</span><span class="arw">→</span>${sline(mv.line_to)||'—'}`;
-      shiftCell=`<span class="ln">${lnHtml}</span><span class="a">${num(of)}</span><span class="arw">→</span>${num(ot)}`;
-      pill=`<div class="pill ${drop?'d':'u'}">${pct}</div>`;
-    } else {
-      moveCell=`<span class="chip">1xBet</span><span class="mkt">τρέχον</span>`;
-      shiftCell=`<span class="ln">${ml.txt}</span><span class="a">${ml.odds}</span>`;
-      pill=`<div class="pill flat">—</div>`;
-    }
-    return `<div class="row ${e.id===cur?'sel':''}" data-id="${e.id}">
-      <div class="kick ${e.status==='live'?'livei':''}">${fmtKick(e)}</div>
-      <div><div class="teams">${e.home} — ${e.away}</div><div class="lg">${e.league||''}</div></div>
-      <div class="mv">${moveCell}</div>
-      <div class="shift mono ${dir}">${shiftCell}</div>
-      ${pill}
-      <div>${rowSpark(mv)}</div></div>`;
+    const alerts=buildAlerts(e);
+    const nbooks=new Set((latestBy[e.id]||[]).map(r=>r.book)).size;
+    const shown=alerts.slice(0,3), more=alerts.length-shown.length;
+    const status=e.status==='live'?`<span class="st live2">● LIVE</span>`:`<span class="st pre2">${fmtKick(e)}</span>`;
+    return `<div class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}">
+      <div class="mhead">
+        <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+' σήματα':nbooks+' βιβλία'}</span></div>
+        <div class="mteams">${e.home} — ${e.away}</div>
+        <div class="mmeta">${e.league||''} · ${nbooks} βιβλία</div>
+      </div>
+      <div class="alist">${shown.map(alertLine).join('')||'<div class="amore">χωρίς σήμα ακόμα</div>'}${more>0?`<div class="amore">+${more} ακόμα</div>`:''}</div>
+    </div>`;
   }).join('');
-  el.querySelectorAll('.row').forEach(r=>r.onclick=()=>{cur=+r.dataset.id;renderRows();renderDetail();});
+  el.querySelectorAll('.mcard').forEach(c=>c.onclick=()=>{cur=+c.dataset.id;renderRows();renderDetail();});
 }
 
 function ladderCard(id){

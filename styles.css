@@ -141,3 +141,33 @@ td.num{font-family:var(--mono)}
   .bhead,.row{grid-template-columns:50px 1fr 110px 66px}
   .bhead div:nth-child(3),.row>div:nth-child(3),.bhead div:nth-child(6),.row>div:nth-child(6){display:none}
 }
+
+/* ===== AsianHub-style match cards + alert anatomy ===== */
+#rows{padding:10px}
+.mcard{border:1px solid var(--line);border-left:3px solid var(--line);border-radius:12px;background:var(--panel);
+  margin:0 0 12px;overflow:hidden;cursor:pointer;box-shadow:var(--shadow);transition:border-color .12s}
+.mcard:hover{border-left-color:var(--gold)}
+.mcard.sel{border-left-color:var(--gold)}
+.mhead{padding:13px 15px 11px;border-bottom:1px solid var(--line2)}
+.mtop{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+.st{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.02em}
+.st.live2{color:var(--drop)}
+.st.pre2{color:var(--muted)}
+.mcount{font-size:11px;color:var(--gold);font-weight:600}
+.mteams{font-weight:600;font-size:15.5px;letter-spacing:-.01em}
+.mmeta{color:var(--faint);font-size:11.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alist{}
+.alert{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:11px 15px;border-bottom:1px solid var(--line2)}
+.alert:last-child{border-bottom:0}
+.atime{color:var(--faint);font-size:11px;padding-top:1px}
+.abody{min-width:0}
+.atype{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.atype.confirmed{color:var(--rise)}
+.abooks{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap}
+.dot2{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.amkt{font-size:12.5px;color:var(--text);font-weight:500;margin-bottom:3px}
+.amove{font-size:13px}
+.amove b{font-weight:700}
+.apct{font-weight:700;margin-left:4px}
+.apct.d{color:var(--drop)} .apct.u{color:var(--rise)}
+.amore{padding:9px 15px;color:var(--faint);font-size:11.5px}
