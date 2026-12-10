@@ -9,7 +9,7 @@ const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sha
 const MKT = { '1X2':'1Χ2', HDP:'Χάντικαπ', TOT:'Over/Under' };
 const SEL = { HOME:'1', DRAW:'X', AWAY:'2', OVER:'Over', UNDER:'Under' };
 
-let events=[], latestBy={}, movesBy={}, cur=null, filter='all';
+let events=[], latestBy={}, movesBy={}, signalsBy={}, cur=null, filter='signals';
 
 function fmtKick(e){
   if(e.status==='live') return 'LIVE';
@@ -34,7 +34,14 @@ function mainLine(id){ // current main HDP home line for an event, else 1X2 home
   return {txt:'—',odds:''};
 }
 
-function visible(){ return events.filter(e=> filter==='all'?true : filter==='live'?e.status==='live' : e.sport===filter); }
+function topSignal(id){ const s=signalsBy[id]; if(!s||!s.length) return null; return s.slice().sort((a,b)=>(+a.pct)-(+b.pct))[0]; }
+function visible(){
+  if(filter==='signals'){
+    return events.filter(e=>signalsBy[e.id]&&signalsBy[e.id].length)
+      .sort((a,b)=>(+topSignal(a.id).pct)-(+topSignal(b.id).pct));
+  }
+  return events.filter(e=> filter==='all'?true : filter==='live'?e.status==='live' : e.sport===filter);
+}
 
 function rowSpark(mv){
   if(!mv) return '';
@@ -46,17 +53,21 @@ function renderRows(){
   const list=visible();
   if(list.length && !list.find(e=>e.id===cur)) cur=list[0].id;
   const el=document.getElementById('rows');
-  if(!list.length){ el.innerHTML='<div class="empty">Δεν υπάρχουν ακόμα δεδομένα — ο poller μαζεύει αγώνες. Δοκίμασε σε λίγο.</div>'; document.getElementById('dpad').innerHTML=''; return; }
+  if(!list.length){ el.innerHTML='<div class="empty">'+(filter==='signals'?'Κανένα σήμα αυτή τη στιγμή. Πάτα «Όλα» για όλα τα ματς.':'Δεν υπάρχουν ακόμα δεδομένα — ο poller μαζεύει αγώνες.')+'</div>'; document.getElementById('dpad').innerHTML=''; return; }
   el.innerHTML=list.map(e=>{
-    const mv=(movesBy[e.id]||[])[0];
+    const sig = filter==='signals' ? topSignal(e.id) : null;
+    const mv = sig || (movesBy[e.id]||[])[0];
     const b=BOOKS[(mv&&mv.book)||'1XBET']||{name:(mv&&mv.book)||'1xBet'};
     const ml=mainLine(e.id);
     let moveCell, shiftCell, pill, dir='';
     if(mv){
-      const drop=(+mv.odds_to)<(+mv.odds_from); dir=drop?'d':((+mv.odds_to)>(+mv.odds_from)?'u':'');
+      const of=+mv.odds_from, ot=+mv.odds_to, drop=ot<of; dir=drop?'d':(ot>of?'u':'');
       const pct=mv.pct!=null? (mv.pct>0?'+':'')+(+mv.pct).toFixed(1)+'%' : '';
       moveCell=`<span class="chip ${b.sharp?'sharp':''}">${b.name}</span><span class="mkt">${MKT[mv.mtype]} ${SEL[mv.selection]||''}</span>`;
-      shiftCell=`<span class="ln"><span class="a">${sline(mv.line_from)||'—'}</span><span class="arw">→</span>${sline(mv.line_to)||'—'}</span><span class="a">${num(mv.odds_from)}</span><span class="arw">→</span>${num(mv.odds_to)}`;
+      const lnHtml = sig
+        ? (mv.line!=null ? `${MKT[mv.mtype]} ${sline(mv.line)}` : MKT[mv.mtype])
+        : `<span class="a">${sline(mv.line_from)||'—'}</span><span class="arw">→</span>${sline(mv.line_to)||'—'}`;
+      shiftCell=`<span class="ln">${lnHtml}</span><span class="a">${num(of)}</span><span class="arw">→</span>${num(ot)}`;
       pill=`<div class="pill ${drop?'d':'u'}">${pct}</div>`;
     } else {
       moveCell=`<span class="chip">1xBet</span><span class="mkt">τρέχον</span>`;
@@ -87,7 +98,7 @@ function ladderCard(id){
         <td class="r">${SEL[r.selection]||r.selection}</td><td class="r num">${sline(r.line)||'—'}</td><td class="r num">${num(r.odds)}</td></tr>`;}).join('');
   }
   if(!body) body='<tr><td colspan="4" class="age">χωρίς γραμμές</td></tr>';
-  return `<div class="card"><div class="ch"><h4>Τρέχουσες γραμμές</h4><span class="sub">1xBet</span></div>
+  return `<div class="card"><div class="ch"><h4>Τρέχουσες γραμμές</h4><span class="sub">${new Set(rows.map(r=>r.book)).size} βιβλία</span></div>
     <table class="ladder"><thead><tr><th>Βιβλίο</th><th class="r">Επιλ.</th><th class="r">Γραμμή</th><th class="r">Τιμή</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
@@ -127,7 +138,9 @@ async function load(){
     events = ev||[];
     if(events.length){ const t=document.getElementById('src'); t.textContent='live'; t.classList.add('live'); }
     const ids = events.map(e=>e.id);
-    latestBy={}; movesBy={};
+    latestBy={}; movesBy={}; signalsBy={};
+    const { data: sg } = await sb.from('v_signals').select('*');
+    (sg||[]).forEach(r=>{(signalsBy[r.event_id]=signalsBy[r.event_id]||[]).push(r);});
     if(ids.length){
       const { data: lat } = await sb.from('latest').select('*').in('event_id', ids);
       (lat||[]).forEach(r=>{(latestBy[r.event_id]=latestBy[r.event_id]||[]).push(r);});
@@ -136,7 +149,7 @@ async function load(){
       // header stats
       const now=Date.now(); const recent=(mv||[]).filter(m=>now-new Date(m.ts)<600000);
       document.getElementById('st-moves').textContent=recent.length;
-      document.getElementById('st-steams').textContent=recent.filter(m=>Math.abs(+m.pct||0)>=4).length;
+      document.getElementById('st-steams').textContent=(sg||[]).length;
       document.getElementById('st-last').textContent=(mv&&mv[0])?timeago(mv[0].ts):'—';
     }
     renderRows(); renderDetail();
