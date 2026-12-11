@@ -1,4 +1,4 @@
-import {format, validAlert, type Alert} from './alerts.ts';
+import {digest, fitsCard, format, validAlert, type Alert} from './alerts.ts';
 import {profileReply} from './profiles.ts';
 
 interface Update {update_id:number; message?:{text?:string; date:number; chat:{type:string;id:number}; from?:{id:number;is_bot:boolean}}}
@@ -48,8 +48,8 @@ async function recordProviderFailure(r:BotResponse,attempt:string|null,wasSend:b
   const retry=code===429 ? Math.min(86400,Math.max(1,Number(r.parameters?.retry_after)||60)) : 0;
   await rpc('telegram_finish',{p_attempt:attempt,p_outcome:definitive?'rejected':'unknown',p_blocked:wasSend&&code===403,p_retry_seconds:Math.ceil(retry)});
 }
-async function send(token:string,chat:number,text:string){
-  return await telegram(token,'sendMessage',{chat_id:chat,text,link_preview_options:{is_disabled:true}});
+async function send(token:string,chat:number,text:string,html=false){
+  return await telegram(token,'sendMessage',{chat_id:chat,text,...(html ? {parse_mode:'HTML'} : {}),link_preview_options:{is_disabled:true}});
 }
 
 Deno.serve(async req=>{
@@ -94,11 +94,13 @@ Deno.serve(async req=>{
     if(!candidates.length)return json('quiet');
     // Format first: a broken payload must not consume its deduplication claim.
     const parts=new Map(candidates.map(a=>[a.signal_id,format(a)]));
+    const eligible=candidates.filter(a=>fitsCard(parts.get(a.signal_id)!));
+    if(!eligible.length)return json('quiet');
     attempt=crypto.randomUUID();
-    const reserved:string[]=await rpc('telegram_reserve',{p_chat:chat,p_attempt:attempt,p_items:candidates.map(a=>({key:a.key,signal_id:a.signal_id}))});
+    const reserved:string[]=await rpc('telegram_reserve',{p_chat:chat,p_attempt:attempt,p_items:eligible.map(a=>({key:a.key,signal_id:a.signal_id}))});
     if(!reserved.length)return json('already handled');
-    const body='SharpLine · '+(reserved.length===1?'Πτώση απόδοσης':'Πτώσεις αποδόσεων')+' · ώρες Αθήνας\n\n'+reserved.map(k=>parts.get(k)).join('\n\n');
-    const result=await send(ctx.token,chat,body);
+    const body=digest(reserved.map(k=>parts.get(k)!));
+    const result=await send(ctx.token,chat,body,true);
     if(!result.ok){await recordProviderFailure(result,attempt,true);return json('telegram unavailable',502);}
     await rpc('telegram_finish',{p_attempt:attempt,p_outcome:'sent'});
     return json('delivered');
