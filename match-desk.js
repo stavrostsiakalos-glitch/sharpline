@@ -17,6 +17,13 @@ function groupsForDesk(rows) {
   return groups;
 }
 
+function freshQuote(r) {
+  if(!r.seen_at) return false;
+  const stamp=Date.parse(r.source_at || r.seen_at);
+  const age=Date.now()-stamp;
+  return age>=-5000 && age<=(BOOKS[r.book]?.you?90000:180000);
+}
+
 function renderDeskControls() {
   const el=document.getElementById('market-desk');
   if (!el) return;
@@ -25,20 +32,20 @@ function renderDeskControls() {
   const options=[...groups].sort((a,b)=>b[1].size-a[1].size ||
     contractLabel([...a[1].values()][0]).localeCompare(contractLabel([...b[1].values()][0]),'el',{numeric:true}));
   if (!groups.has(desk.key)) desk.key=options[0][0];
-  const rows=[...groups.get(desk.key).values()].sort((a,b)=>Number(b.odds)-Number(a.odds));
+  const rows=[...groups.get(desk.key).values()].sort((a,b)=>Number(freshQuote(b))-Number(freshQuote(a)) || Number(b.odds)-Number(a.odds));
   if (!rows.some(r=>r.book===desk.book)) desk.book='';
-  const sharps=rows.filter(r=>BOOKS[r.book]?.sharp);
+  const sharps=rows.filter(r=>BOOKS[r.book]?.sharp && freshQuote(r));
   const mean=sharps.length ? sharps.reduce((sum,r)=>sum+Number(r.odds),0)/sharps.length : null;
-  const spreads=mean==null ? '' : rows.filter(r=>BOOKS[r.book]?.you).map(r=>{
+  const spreads=mean==null ? '' : rows.filter(r=>BOOKS[r.book]?.you && freshQuote(r)).map(r=>{
     const diff=Number(r.odds)-mean;
     return `<div class="spread">${escapeText(bookName(r.book))} ${num(r.odds)} · μ.ό. sharp ${num(mean)} · διαφορά ${diff>=0?'+':''}${diff.toFixed(2)}</div>`;
   }).join('');
   const quoteRows=rows.map(r=>`<tr><th scope="row"><i style="background:${bookColor(r.book)}"></i>${escapeText(bookName(r.book))}</th>
-      <td>${num(r.odds)}</td><td>${clockTime(r.ts)}</td></tr>`).join('');
+      <td>${num(r.odds)}</td><td>${clockTime(r.ts)}</td><td class="${freshQuote(r)?'':'old-quote'}">${r.seen_at ? clockTime(r.source_at || r.seen_at)+(freshQuote(r)?'':' · παλιά'):'—'}</td></tr>`).join('');
   el.innerHTML=`<label class="contract-select">Αγορά · περίοδος · επιλογή · γραμμή
     <select id="desk-contract">${options.map(([k,rs])=>`<option value="${escapeText(k)}" ${k===desk.key?'selected':''}>${escapeText(contractLabel([...rs.values()][0]))} (${rs.size})</option>`).join('')}</select></label>
     <div class="desk-summary"><h3>Τελευταίες τιμές</h3><span>${rows.length} στοιχηματικές</span></div>
-    <table class="desk-table"><thead><tr><th>Στοιχηματική</th><th>Απόδοση</th><th>Τελευταία αλλαγή</th></tr></thead><tbody>${quoteRows}</tbody></table>${spreads}
+    <table class="desk-table"><thead><tr><th>Στοιχηματική</th><th>Απόδοση</th><th>Αλλαγή</th><th>Πηγή / έλεγχος</th></tr></thead><tbody>${quoteRows}</tbody></table>${spreads}
     <div class="desk-summary"><h3>Ιστορικό αποδόσεων</h3>
       <label><select id="desk-range" aria-label="Χρονικό παράθυρο">${[15,60,180,720].map(m=>`<option value="${m}" ${m===desk.minutes?'selected':''}>${m<60?m+' λεπτά':m/60+' ώρ.'}</option>`).join('')}</select></label></div>
     <div id="desk-history" aria-live="polite"></div>`;
@@ -76,7 +83,7 @@ async function loadHistory() {
       if (source.kickoff) {
         q=phase==='Pre-match' ? q.lt('ts',source.kickoff) : q.gte('ts',source.kickoff);
       }
-      q=line==null ? q.is('line',null) : q.eq('line',line);
+      q=line==null ? q.is('line',null) : q.eq('line',source.rawLine);
       return q.order('ts',{ascending:false}).order('id',{ascending:false});
     })));
     const ticks=batches.flat().sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts) || b.id-a.id);
@@ -142,7 +149,7 @@ async function openDesk(e, refresh=false) {
   ++desk.history;
   if (desk.observer) desk.observer.disconnect();
   try {
-    const [quotes,metadata]=await Promise.all([paged(()=>sb.from('latest').select('event_id,book,period,mtype,selection,line,odds,ts')
+    const [quotes,metadata]=await Promise.all([paged(()=>sb.from('latest').select('event_id,book,period,mtype,selection,line,odds,ts,seen_at,source_at')
       .in('event_id',ids).order('event_id').order('book').order('period').order('mtype').order('selection')), sb.from('events').select('id,start_ts,status').in('id',ids)]);
     if(metadata.error) throw metadata.error;
     const sources=new Map(metadata.data.map(source=>[source.id,source]));
@@ -150,9 +157,9 @@ async function openDesk(e, refresh=false) {
       const source=sources.get(row.event_id);
       const kickoff=source?.start_ts;
       let phase='Άγνωστη φάση · '+bookName(row.book);
-      if(kickoff && Date.parse(row.ts)<Date.parse(kickoff)) phase='Pre-match';
+      if(kickoff && Date.parse(row.source_at||row.seen_at||row.ts)<Date.parse(kickoff)) phase='Pre-match';
       else if(kickoff && source?.status==='live') phase='Live';
-      return {...row,phase,kickoff};
+      return {...row,phase,kickoff,rawLine:row.line,line:selectionLine(row.book,row.mtype,row.selection,row.line)};
     });
     if (rev!==desk.revision || !el.isConnected) return;
     desk.rows=rows; el.dataset.ready='true'; renderDeskControls();

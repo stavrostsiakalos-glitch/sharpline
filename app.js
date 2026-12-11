@@ -124,8 +124,8 @@ const hhmm=ts=>ts?new Date(ts).toTimeString().slice(0,5):'';
 function observedAlerts(e){
   const kickoff=Date.parse(e.start_ts);
   const rows=(movesBy[e.id]||[]).filter(m=>passSig(normSig(m),e.sport)).map(m=>({
-    book:m.book,period:m.period,mtype:m.mtype,selection:m.selection,line:m.line_to,
-    lf:m.line_from,lt:m.line_to,of:+m.odds_from,ot:+m.odds_to,pct:+m.pct,ts:m.ts,
+    book:m.book,period:m.period,mtype:m.mtype,selection:m.selection,line:selectionLine(m.book,m.mtype,m.selection,m.line_to),
+    lf:selectionLine(m.book,m.mtype,m.selection,m.line_from),lt:selectionLine(m.book,m.mtype,m.selection,m.line_to),of:+m.odds_from,ot:+m.odds_to,pct:+m.pct,ts:m.ts,
     stage:Number.isFinite(kickoff) && Date.parse(m.ts)<kickoff?'pre':'live'
   }));
   return groupPriceMoves(rows,3);
@@ -134,9 +134,9 @@ function observedAlerts(e){
 function buildAlerts(e){
   const observed=observedAlerts(e);
   const seen=new Set(observed.flatMap(a=>a.books.map(b=>JSON.stringify([b,a.period,a.mtype,a.selection,a.line,a.ts]))));
-  const history=matchingSignals(e.id).filter(s=>!seen.has(JSON.stringify([s.book,s.period,s.mtype,s.selection,s.line,s.ts_now])))
+  const history=matchingSignals(e.id).filter(s=>!seen.has(JSON.stringify([s.book,s.period,s.mtype,s.selection,selectionLine(s.book,s.mtype,s.selection,s.line),s.ts_now])))
     .map(s=>({type:'logged',books:[s.book],period:s.period,mtype:s.mtype,selection:s.selection,
-      line:s.line,of:+s.odds_from,ot:+s.odds_to,pct:+s.pct,ts:s.ts_now}));
+      line:selectionLine(s.book,s.mtype,s.selection,s.line),of:+s.odds_from,ot:+s.odds_to,pct:+s.pct,ts:s.ts_now}));
   return observed.concat(history).sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts));
 }
 
@@ -162,7 +162,7 @@ function renderRows(){
   const historical=e=>filter==='pre' && e.start_ts && Date.parse(e.start_ts)<=Date.now();
   const list=visible().map(e=>({e,ts:Date.parse(boardAlerts(e)[0]?.ts)||0})).sort((a,b)=>
     Number(!!historical(a.e))-Number(!!historical(b.e)) || Number(favorites.has(leagueKey(b.e)))-Number(favorites.has(leagueKey(a.e))) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts)).map(x=>x.e);
-  document.getElementById('board-count').textContent=list.length+' αγώνες';
+  document.getElementById('board-count').textContent=list.length+(list.length===1?' αγώνας':' αγώνες');
   if(list.length && !list.find(e=>e.id===cur)) cur=list[0].id;
   const el=document.getElementById('rows');
   if(!list.length){
@@ -179,7 +179,7 @@ function renderRows(){
     const shown=alerts.slice(0,3), more=alerts.length-shown.length;
     const section=historical(e)?'Ιστορικό pre-match σημάτων':'Επερχόμενοι αγώνες';
     const title=filter==='pre' && section!==lastSection?`<h3 class="board-section">${section}</h3>`:''; lastSection=section;
-    const status=e.status==='live'?`<span class="st live2">● LIVE</span>`:`<span class="st pre2">${phaseLabel(e)}</span>`;
+    const status=e.status==='live'?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2">${phaseLabel(e)}</span>`;
     return `${title}<div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}">
       <div class="mhead">
         <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+' σήματα':'Χωρίς σήμα'}</span></div>
@@ -211,17 +211,50 @@ function compareCard(rows){
     return `<th class="r bc ${cls}"><span class="dot2" style="background:${bookColor(b)}"></span>${escapeText(m.name)}</th>`;}).join('');
   const body=keys.map(k=>{const A=k.split('|'),mt=A[0],sel=A[1],ln=A[2];
     const cells=bookset.map(b=>groups[k][b]);
-    const odds=cells.filter(Boolean).map(c=>+c.odds);
+    const odds=cells.filter(c=>c && freshQuote(c)).map(c=>+c.odds);
     const best=odds.length>1?Math.max(...odds):null;
     const label=`${escapeText(A[4])} · ${escapeText(A[3])} · ${escapeText(MKT[mt]||mt)} ${escapeText(selLabel(mt,sel))}${ln!==''?' '+sline(+ln):''}`;
     const tds=cells.map(c=>{ if(!c) return '<td class="r num faint">—</td>';
-      const o=+c.odds; return `<td title="Τελευταία αλλαγή ${clockTime(c.ts)}" class="r num${o===best?' best':''}">${o.toFixed(2)}</td>`;}).join('');
+      const o=+c.odds; return `<td title="Τελευταία αλλαγή ${clockTime(c.ts)}" class="r num${o===best && freshQuote(c)?' best':''}">${o.toFixed(2)}</td>`;}).join('');
     return `<tr><td class="mkcol">${label}</td>${tds}</tr>`;}).join('');
-  return `<div class="card"><div class="ch"><h4>Σύγκριση αποδόσεων</h4><span class="sub">${bookset.length} βιβλία · <span style="color:var(--rise)">πράσινο</span> = υψηλότερη καταγραφή</span></div>
+  return `<div class="card"><div class="ch"><h4>Σύγκριση αποδόσεων</h4><span class="sub">${bookset.length} βιβλία · <span style="color:var(--rise)">πράσινο</span> = υψηλότερη πρόσφατη τιμή</span></div>
     <div class="cmpwrap"><table class="cmp"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
 }
 
 function timeago(ts){ const s=(Date.now()-new Date(ts))/1000; if(s<60)return Math.round(s)+'δ'; if(s<3600)return Math.round(s/60)+'′'; return Math.round(s/3600)+'ω'; }
+
+const checkedScores=new Map(), scoreCache=new Map();
+function scoreData(e) {
+  const sources=eventIds(e.id).flatMap(id=>[scoreCache.get(id),events.find(row=>row.id===id)]);
+  return sources.filter(v=>v?.score_as_of && v.score_home!=null && v.score_away!=null)
+    .sort((a,b)=>Date.parse(b.score_as_of)-Date.parse(a.score_as_of))[0];
+}
+function scoreLabel(e){
+  if(e.status!=='live') return '';
+  const row=scoreData(e);
+  if(!row) return 'Σκορ —';
+  const stale=Date.now()-Date.parse(row.score_as_of)>180000;
+  return row.score_home+'–'+row.score_away+(row.clock?' · '+row.clock:'')+' · '+(stale?'τελευταίο ':'')+clockTime(row.score_as_of);
+}
+function showScores(e){
+  for(const node of document.querySelectorAll('[data-score-id]')) if(eventIds(e.id).includes(Number(node.dataset.scoreId))){
+    const row=events.find(item=>item.id===Number(node.dataset.scoreId));
+    if(row) node.textContent=scoreLabel(row);
+  }
+  if(cur===e.id){const phase=document.getElementById('phase');if(phase) phase.textContent=[phaseLabel(e),scoreLabel(e)].filter(Boolean).join(' · ');}
+}
+async function refreshScore(e){
+  if(e.status!=='live' || document.hidden) return;
+  const ids=eventIds(e.id);
+  const own=ids.find(id=>events.find(x=>x.id===id)?.ext_key?.startsWith('is:'));
+  const source=own || (e.ext_key?.startsWith('1xbet:') ? pairedEvents.get(e.id) : e.id);
+  if(!source || Date.now()-(checkedScores.get(source)||0)<60000) return;
+  checkedScores.set(source,Date.now());
+  try{
+    const {data,error}=await sb.functions.invoke('poll-infersports',{body:{action:'score',id:source}});
+    if(!error && data?.ok && data.score?.score_as_of){scoreCache.set(source,data.score);showScores(e);}
+  }catch{}
+}
 
 function renderDetail(refresh=false){
   const e=events.find(x=>x.id===cur);
@@ -241,8 +274,7 @@ function renderDetail(refresh=false){
   pin.hidden=!e.league;pin.onclick=()=>{const key=leagueKey(e); if(favorites.has(key)) favorites.delete(key);else favorites.add(key);
     localStorage.setItem('sl-leagues',JSON.stringify([...favorites]));renderRows();renderDetail();};
   if(linkedMatch===e.id){ document.body.classList.add('match-open'); linkedMatch=null; }
-  const score=e.score_home!=null && e.score_away!=null ? ' · '+e.score_home+'–'+e.score_away : '';
-  document.getElementById('phase').textContent=phaseLabel(e)+score;
+  showScores(e); refreshScore(e);
   document.getElementById('match-alerts').innerHTML=boardAlerts(e).map(alertLine).join('') || '<div class="amore">Δεν υπάρχουν κινήσεις με τα επιλεγμένα φίλτρα.</div>';
   openDesk(e,refresh);
 }
@@ -252,7 +284,7 @@ async function load(){
   loading=true;
   const src=document.getElementById('src');
   try{
-    const fields='id,home,away,league,start_ts,status,sport,last_move_ts,score_home,score_away';
+    const fields='id,ext_key,home,away,league,start_ts,status,sport,last_move_ts,score_home,score_away,clock,score_as_of';
     const target=linkedMatch || hashMatch();
     const [ev,sg,vm,mv,clv,linkEvent,upcoming]=await Promise.all([
       sb.from('events').select(fields)

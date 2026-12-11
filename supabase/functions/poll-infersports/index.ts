@@ -3,11 +3,16 @@ const DB = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const KEY = Deno.env.get("INFERSPORTS_API_KEY")!;
 const BASE = "https://api.infersports.dev/v1";
 const H = { "Authorization": `Bearer ${KEY}`, "Accept": "application/json" };
-function json(o: unknown){ return new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } }); }
+const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST,GET,OPTIONS'};
+function json(o: unknown){ return new Response(JSON.stringify(o), { headers: { ...cors,"content-type": "application/json" } }); }
 async function api(path:string, body?:unknown) {
   const res=await fetch(BASE+path, {method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},
     body:body ? JSON.stringify(body) : undefined,signal:AbortSignal.timeout(12000)});
-  if(!res.ok) throw new Error('provider '+res.status+'; retry-after '+(res.headers.get('Retry-After')||'unknown'));
+  if(res.status===429) {
+    const delay=Number(res.headers.get('Retry-After')) || 90;
+    await DB.from('collector_state').update({retry_at:new Date(Date.now()+delay*1000).toISOString()}).eq('source','infersports');
+  }
+  if(!res.ok) throw new Error('provider '+res.status);
   return {body:await res.json(), rate:res.headers.get('X-RateLimit-Limit')};
 }
 
@@ -54,21 +59,69 @@ function selectFixtures(candidates:any[], limit:number, cycle:number) {
   return picked;
 }
 
-Deno.serve(async () => {
+async function scoreFor(id:number) {
+  const grant=await DB.rpc('reserve_score_read',{p_id:id});
+  if(grant.error) throw new Error('score reservation failed');
+  if(grant.data){
+    const state=(await api('/events/'+encodeURIComponent(grant.data)+'/state')).body;
+    const valid=state.event_id===grant.data && state.status==='live' && Number.isInteger(state.score?.home)
+      && Number.isInteger(state.score?.away) && state.score.home>=0 && state.score.away>=0 && Number.isFinite(Date.parse(state.as_of));
+    if(valid){
+      const update=await DB.from('events').update({score_home:state.score.home,score_away:state.score.away,
+        clock:state.clock || null,score_as_of:state.as_of}).eq('id',id).or('score_as_of.is.null,score_as_of.lt.'+new Date(state.as_of).toISOString());
+      if(update.error) throw new Error('score write failed');
+    }
+  }
+  const saved=await DB.from('events').select('score_home,score_away,clock,score_as_of').eq('id',id).maybeSingle();
+  if(saved.error) throw new Error('score read failed');
+  return saved.data;
+}
+
+Deno.serve(async (req:Request) => {
   try {
-    const lists=await Promise.all([api('/events?status=live&limit=200'),api('/events?status=scheduled&limit=200')]);
-    const now=Date.now(), byId=new Map<string,any>();
-    for(const {body} of lists) for(const e of body.data||[]) {
+    if(req.method==='OPTIONS') return new Response(null,{headers:cors});
+    if(req.method==='POST'){
+      const input=await req.json().catch(()=>({}));
+      if(input.action!=='score' || !Number.isSafeInteger(input.id) || input.id<1) return json({ok:false});
+      return json({ok:true,score:await scoreFor(input.id)});
+    }
+    const now=Date.now(), cycle=Math.floor(now/90000);
+    const slot=new Date((cycle+1)*90000).toISOString();
+    const claim=await DB.from('collector_state').update({next_poll_at:slot}).eq('source','infersports')
+      .lte('next_poll_at',new Date(now).toISOString()).select('fixtures,fetched_at,retry_at').maybeSingle();
+    if(claim.error) throw new Error('collector state unavailable');
+    if(!claim.data || Date.parse(claim.data.retry_at)>now) return json({ok:true,skipped:true});
+    let catalog=claim.data.fixtures || [];
+    let rate:string|null=null;
+    if(!claim.data.fetched_at || Math.floor(Date.parse(claim.data.fetched_at)/360000) < Math.floor(now/360000)) {
+      const touch=await DB.from('collector_state').update({fetched_at:new Date(now).toISOString()}).eq('source','infersports');
+      if(touch.error) throw new Error('catalog state unavailable');
+      const refreshPre=!catalog.length || !claim.data.fetched_at ||
+        Math.floor(Date.parse(claim.data.fetched_at)/1800000)<Math.floor(now/1800000);
+      const phases=refreshPre?['live','scheduled']:['live'];
+      const kept=catalog.filter((e:any)=>!phases.includes(e.status));
+      const lists=await Promise.all(['football','basketball'].flatMap(sport=>phases
+        .map(status=>api('/events?sport='+sport+'&status='+status+'&limit=200'))));
+      rate=lists[0].rate;
+      catalog=lists.flatMap(list=>list.body.data||[]).map(e=>({id:e.id,sport:e.sport,status:e.status,scheduled_at:e.scheduled_at,
+        home_team:{name:e.home_team?.name},away_team:{name:e.away_team?.name},league:{name:e.league?.name}}));
+      catalog=[...kept,...catalog];
+      const saved=await DB.from('collector_state').update({fixtures:catalog}).eq('source','infersports');
+      if(saved.error) throw new Error('catalog write failed');
+    }
+    const byId=new Map<string,any>();
+    for(const e of catalog) {
       const t=Date.parse(e.scheduled_at);
-      if(!['football','soccer','basketball'].includes(e.sport)||!e.home_team||!e.away_team) continue;
+      if(!e.home_team?.name || !e.away_team?.name) continue;
       if(e.status==='live' && t>now-6*3600000 || e.status==='scheduled' && t>now && t<now+72*3600000) byId.set(e.id,e);
     }
-    const selected=selectFixtures([...byId.values()],60,Math.floor(now/120000));
+    const selected=selectFixtures([...byId.values()],80,cycle);
     const counts:Record<string,number>={}, asOf:number[]=[];
     let updated=0, ticks=0, moves=0, stale=0, partial=0;
     for(let i=0;i<selected.length;i+=20){
       const ids=selected.slice(i,i+20).map(e=>e.id);
       const batch=await api('/odds/batch',{event_ids:ids,format:'decimal',period:'full_time'});
+      rate=batch.rate;
       if(!Array.isArray(batch.body.data)) throw new Error('unexpected odds batch');
       const readings:any[]=[];
       for(const entry of batch.body.data) {
@@ -79,7 +132,7 @@ Deno.serve(async () => {
         if(!rs.length) continue;
         const t=Date.parse(snap.as_of); if(Number.isFinite(t)) asOf.push(t);
         const band=ev.status+'_'+ev.sport; counts[band]=(counts[band]||0)+1;
-        readings.push(...rs); updated++;
+        readings.push(...rs.map(r=>({...r,as_of:Number.isFinite(t)?new Date(t).toISOString():null}))); updated++;
       }
       if(readings.length){
         const {data,error}=await DB.rpc('ingest_readings',{p:readings});
@@ -87,10 +140,16 @@ Deno.serve(async () => {
         ticks+=data?.ticks||0; moves+=data?.moves||0;
       }
     }
+    if(cycle%10===0){
+      const oldest=await DB.from('events').select('id').like('ext_key','is:%').eq('status','live')
+        .gte('start_ts',new Date(now-3*3600000).toISOString()).gte('updated_at',new Date(now-6*60000).toISOString())
+        .order('score_requested_at',{ascending:true,nullsFirst:true}).limit(1).maybeSingle();
+      if(oldest.data) await scoreFor(oldest.data.id).catch(()=>null);
+    }
     return json({ok:true,picked:selected.length,events_with_odds:updated,coverage:counts,ticks,moves,stale,partial,
-      provider_rate_limit:lists[0].rate,latest_as_of:asOf.length?new Date(Math.max(...asOf)).toISOString():null});
+      provider_rate_limit:rate,latest_as_of:asOf.length?new Date(Math.max(...asOf)).toISOString():null});
   } catch(err) {
-    return new Response(JSON.stringify({ok:false,error:String(err)}),{status:502,headers:{'content-type':'application/json'}});
+    return new Response(JSON.stringify({ok:false,error:String(err)}),{status:502,headers:{...cors,'content-type':'application/json'}});
   }
 });
 

@@ -47,3 +47,10 @@ function matchingPairs(rows) {
   }
   return pairs;
 }
+
+// The Asian feed stores both handicap prices on a home-relative line; 1xBet stores the selection's line.
+function selectionLine(book,market,side,line) {
+  if(line==null) return null;
+  const homeLineBooks=['PINNACLE','CROWN','M8BET','NOVA88','HKJC','MACAU','SBOBET'];
+  return market==='HDP' && side==='AWAY' && homeLineBooks.includes(book) ? -Number(line) : Number(line);
+}
