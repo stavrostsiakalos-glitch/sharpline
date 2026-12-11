@@ -1,0 +1,109 @@
+import {format, validAlert, type Alert} from './alerts.ts';
+import {profileReply} from './profiles.ts';
+
+interface Update {update_id:number; message?:{text?:string; date:number; chat:{type:string;id:number}; from?:{id:number;is_bot:boolean}}}
+interface Command {id:number;chat:number;date:string;cmd:string;hash?:string}
+interface BotResponse {ok:boolean;result?:unknown;error_code?:number;parameters?:{retry_after?:number}}
+const base=Deno.env.get('SUPABASE_URL')!+'/rest/v1/rpc/';
+const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const json=(state:string,status=200)=>Response.json({state},{status,headers:{'Cache-Control':'no-store'}});
+async function rpc(name:string,args:Record<string,unknown>={}) {
+  const res=await fetch(base+name,{method:'POST',headers:{apikey:service,Authorization:'Bearer '+service,
+    'Content-Profile':'sharp','Accept-Profile':'sharp','Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(12000)});
+  if(!res.ok)throw Error('storage');
+  const body=await res.text();return body?JSON.parse(body):null;
+}
+
+// The official bot API uses a token in the URL. Never return URLs, raw provider
+// errors, request bodies, tokens, private recipient IDs or pairing commands.
+async function telegram(token:string,method:'getUpdates'|'sendMessage',args:Record<string,unknown>):Promise<BotResponse> {
+  const r=await fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(args),redirect:'error',signal:AbortSignal.timeout(8000)});
+  const result=await r.json();
+  if(typeof result?.ok!=='boolean')throw Error('unconfirmed');
+  return result;
+}
+async function parseCommands(updates:Update[]) {
+  const commands:Command[]=[];
+  for(const u of updates){
+    const m=u.message;
+    if(!m || m.chat?.type!=='private' || !m.from || m.from.is_bot!==false || m.from.id!==m.chat.id ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id<=0 || !Number.isSafeInteger(m.date) || !m.text)continue;
+    const match=/^\/(start|stop)(?:@[a-zA-Z0-9_]+)?(?: ([a-zA-Z0-9_-]{32,64}))?$/.exec(m.text.trim());
+    if(!match || (match[1]==='stop' && match[2]))continue;
+    const command:Command={id:u.update_id,chat:m.chat.id,date:new Date(m.date*1000).toISOString(),cmd:match[1]==='stop'?'stop':'resume'};
+    if(match[2]){
+      command.cmd='pair'; const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(match[2]));
+      command.hash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+    }
+    commands.push(command);
+  }
+  return commands;
+}
+async function recordProviderFailure(r:BotResponse,attempt:string|null,wasSend:boolean) {
+  // 4xx with a documented API rejection confirms no message was accepted.
+  // An upstream 5xx or malformed acknowledgement does not justify a resend.
+  const code=Number(r.error_code);
+  const definitive=code>=400 && code<500;
+  const retry=code===429 ? Math.min(86400,Math.max(1,Number(r.parameters?.retry_after)||60)) : 0;
+  await rpc('telegram_finish',{p_attempt:attempt,p_outcome:definitive?'rejected':'unknown',p_blocked:wasSend&&code===403,p_retry_seconds:Math.ceil(retry)});
+}
+async function send(token:string,chat:number,text:string){
+  return await telegram(token,'sendMessage',{chat_id:chat,text,link_preview_options:{is_disabled:true}});
+}
+
+Deno.serve(async req=>{
+  if(req.method!=='POST')return json('method',405);
+  const ticket=req.headers.get('X-SharpLine-Cron');
+  if(!ticket || !/^[0-9a-f]{64}$/.test(ticket))return json('unauthorized',401);
+  let attempt:string|null=null;
+  try{
+    const {mode}=await req.json();
+    if(!['pair','alerts'].includes(mode))return json('invalid mode',400);
+    const ctx=await rpc('telegram_context',{p_mode:mode,p_ticket:ticket});
+    if(ctx==null)return json('unauthorized',401);
+    if(typeof ctx.token!=='string' || !/^\d{4,20}:[A-Za-z0-9_-]{20,}$/.test(ctx.token))return json('unconfigured',503);
+    let chat:number|null=ctx.chat, muted:boolean=ctx.muted, offset:number=ctx.offset, paired=false;
+    // Read owner /stop and /start before considering any market messages.
+    for(let page=0;page<3;page++){
+      const updates=await telegram(ctx.token,'getUpdates',{offset,timeout:0,limit:100,allowed_updates:['message']});
+      if(!updates.ok){await recordProviderFailure(updates,null,false);return json('telegram unavailable',502);}
+      if(!Array.isArray(updates.result))return json('invalid updates',502);
+      if(!updates.result.length)break;
+      if(!updates.result.every(u=>Number.isSafeInteger(u?.update_id) && u.update_id>=offset))return json('invalid cursor',502);
+      const next=Math.max(...updates.result.map(u=>u.update_id))+1;
+      const settings=await profileReply(updates.result,chat,rpc);
+      const result=await rpc('telegram_updates',{p_offset:offset,p_next:next,p_commands:await parseCommands(updates.result)});
+      if(result?.conflict)return json('concurrent update');
+      chat=result.chat; muted=result.muted; paired=paired||result.paired; offset=next;
+      if(settings && chat){
+        const ack=await send(ctx.token,chat,settings);
+        if(!ack.ok){await recordProviderFailure(ack,null,true);return json('settings reply unavailable',502);}
+      }
+      if(updates.result.length<100)break;
+      if(page===2)return json('pending commands');
+    }
+    if(paired&&chat&&!muted){
+      const r=await send(ctx.token,chat,'✅ Συνδέθηκε το προσωπικό σου SharpLine. Δες τα όρια πτώσης ανά άθλημα με /filters. Για αλλαγές στείλε /filter. Για παύση ειδοποιήσεων στείλε /stop και για επανέναρξη /start.');
+      if(!r.ok){await recordProviderFailure(r,null,true);return json('confirmation unavailable',502);}
+    }
+    if(mode==='pair' || !chat || muted)return json(paired?'paired':'idle');
+    const rows=await rpc('telegram_alert_candidates');
+    if(!Array.isArray(rows))throw Error('candidates unavailable');
+    const candidates:Alert[]=rows.map(r=>r.payload).filter(validAlert).slice(0,20);
+    if(!candidates.length)return json('quiet');
+    // Format first: a broken payload must not consume its deduplication claim.
+    const parts=new Map(candidates.map(a=>[a.signal_id,format(a)]));
+    attempt=crypto.randomUUID();
+    const reserved:string[]=await rpc('telegram_reserve',{p_chat:chat,p_attempt:attempt,p_items:candidates.map(a=>({key:a.key,signal_id:a.signal_id}))});
+    if(!reserved.length)return json('already handled');
+    const body='SharpLine · '+(reserved.length===1?'Πτώση απόδοσης':'Πτώσεις αποδόσεων')+' · ώρες Αθήνας\n\n'+reserved.map(k=>parts.get(k)).join('\n\n');
+    const result=await send(ctx.token,chat,body);
+    if(!result.ok){await recordProviderFailure(result,attempt,true);return json('telegram unavailable',502);}
+    await rpc('telegram_finish',{p_attempt:attempt,p_outcome:'sent'});
+    return json('delivered');
+  }catch{
+    if(attempt)try{await rpc('telegram_finish',{p_attempt:attempt,p_outcome:'unknown'});}catch{/* Reservation already excludes retries. */}
+    return json('unavailable',503);
+  }
+});
