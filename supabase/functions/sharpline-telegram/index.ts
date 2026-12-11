@@ -1,4 +1,4 @@
-import {digest, fitsCard, format, validAlert, type Alert} from './alerts.ts';
+import {digest, fitsCard, format, reservationItem, validAlert, type Alert} from './alerts.ts';
 import {profileReply} from './profiles.ts';
 
 interface Update {update_id:number; message?:{text?:string; date:number; chat:{type:string;id:number}; from?:{id:number;is_bot:boolean}}}
@@ -97,7 +97,7 @@ Deno.serve(async req=>{
     const eligible=candidates.filter(a=>fitsCard(parts.get(a.signal_id)!));
     if(!eligible.length)return json('quiet');
     attempt=crypto.randomUUID();
-    const reserved:string[]=await rpc('telegram_reserve',{p_chat:chat,p_attempt:attempt,p_items:eligible.map(a=>({key:a.key,signal_id:a.signal_id}))});
+    const reserved:string[]=await rpc('telegram_reserve',{p_chat:chat,p_attempt:attempt,p_items:eligible.map(reservationItem)});
     if(!reserved.length)return json('already handled');
     const body=digest(reserved.map(k=>parts.get(k)!));
     const result=await send(ctx.token,chat,body,true);

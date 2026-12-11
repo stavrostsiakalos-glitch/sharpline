@@ -13,6 +13,7 @@ export interface Alert {
   score_home: number | null; score_away: number | null; score_verified?: boolean;
   confirmation?: 'multi_book' | 'held_quote' | 'independent_quote'; confirmation_at?: string;
   odds_min?: number; odds_max?: number;
+  large_drop_below_160?: boolean; large_drop_at?: string | null;
 }
 const time = new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
 const sports: Record<string, string> = {futbol:'⚽ Ποδόσφαιρο', football:'⚽ Ποδόσφαιρο', soccer:'⚽ Ποδόσφαιρο', basket:'🏀 Μπάσκετ', basketball:'🏀 Μπάσκετ', tennis:'🎾 Τένις', table_tennis:'🏓 Πινγκ πονγκ', hockey:'🏒 Χόκεϊ', ice_hockey:'🏒 Χόκεϊ επί πάγου', handball:'🤾 Χάντμπολ', volleyball:'🏐 Βόλεϊ', baseball:'⚾ Μπέιζμπολ', rugby:'🏉 Ράγκμπι', cricket:'🏏 Κρίκετ', esports:'🎮 Esports'};
@@ -28,6 +29,29 @@ const clock = (stamp: string) => time.format(new Date(stamp));
 const observed = (stamp: string) => Date.parse(stamp) <= Date.now() + 5000;
 const score = (n: unknown) => Number.isInteger(n) && Number(n) >= 0;
 
+// Compare each source's original decimal prices. Rounded percentages can make 19.999% look like 20%.
+function qualifiesLargeDrop(e: Evidence) {
+  const before = e?.odds_from, after = e?.odds_to;
+  if (!Number.isFinite(before) || !Number.isFinite(after) || !(after > 1 && after < 1.60 && before > after)) return false;
+  if (before >= 2) return true;
+  // Both prices are strictly between 1 and 2, so String gives plain decimals with one integer digit.
+  const from = String(before).replace('.', ''), to = String(after).replace('.', '');
+  const width = Math.max(from.length, to.length);
+  return 5n * BigInt(to.padEnd(width, '0')) <= 4n * BigInt(from.padEnd(width, '0'));
+}
+
+function largeDropEvidence(a: Alert): Evidence | undefined {
+  if (a.large_drop_below_160 !== true || !Array.isArray(a.evidence)) return;
+  const matches = a.evidence.filter(qualifiesLargeDrop);
+  // SQL retains microseconds when different movements occur in the same millisecond.
+  return matches.find(e => e.moved_at === a.large_drop_at) ?? matches.sort((a,b) => Date.parse(b.moved_at) - Date.parse(a.moved_at))[0];
+}
+
+export function reservationItem(a: Alert) {
+  const large = largeDropEvidence(a);
+  return {key:a.key, signal_id:a.signal_id, moved_at:a.moved_at, ...(large ? {large_drop_at:large.moved_at} : {})};
+}
+
 export function validAlert(a: Alert) {
   if (!a || !Number.isSafeInteger(a.event_id) || a.event_id <= 0 || !a.key || !a.signal_id || !a.target_book) return false;
   if (a.stage === 'live') {
@@ -37,7 +61,8 @@ export function validAlert(a: Alert) {
   } else if (a.stage !== 'pre' || !(Date.parse(a.start_ts) > Date.now())) return false;
   const min = a.odds_min ?? 1.60, max = a.odds_max ?? 3;
   return observed(a.moved_at) && observed(a.target_seen_at) && (!a.confirmation_at || observed(a.confirmation_at)) &&
-    min > 1 && max <= 100 && a.target_odds >= min && a.target_odds <= max &&
+    min > 1 && min <= max && max <= 100 && a.target_odds > 1 && a.target_odds <= max &&
+    (a.target_odds >= min || (a.target_odds < 1.60 && Boolean(largeDropEvidence(a)))) &&
     Array.isArray(a.evidence) && a.evidence.length > 0 && a.evidence.every(e => e?.book &&
       observed(e.moved_at) && e.odds_from > e.odds_to && e.odds_to > 1 && Number.isFinite(e.drop_pct));
 }
@@ -64,8 +89,11 @@ export function format(a: Alert, now = Date.now()) {
   const pick = a.mtype === '1X2' && ['HOME','AWAY'].includes(a.selection) ? `Νίκη ${name}` : `${name}${line}`;
   const top = [`<b>${sports[a.sport] || `🏅 ${safe(a.sport, 24)}`}</b> · ${safe(a.league)}`, `<b>${home} — ${away}</b>`, stageLabel(a, now)];
   const chosen = [`🎯 <b>Επιλογή · ${pick}</b>`, `${market} · ${period}`];
-  const movement = [`<b>Πτώση σε ${a.books === 1 ? '1 στοιχηματική' : `${a.books} στοιχηματικές`}</b>`];
-  for (const e of a.evidence.slice(0, 3)) {
+  const large = largeDropEvidence(a);
+  const movement = [`<b>${large ? 'Μεγάλη πτώση' : 'Πτώση'} σε ${a.books === 1 ? '1 στοιχηματική' : `${a.books} στοιχηματικές`}</b>`];
+  const shown = a.evidence.slice(0, 3);
+  if (large && !shown.some(qualifiesLargeDrop)) shown[shown.length - 1] = large;
+  for (const e of shown) {
     const stamp = e.quote_at && observed(e.quote_at) ? e.quote_at : e.moved_at;
     movement.push(`${book(e.book)} · −${Math.abs(e.drop_pct).toFixed(1).replace('.', ',')}% · κίνηση ${clock(stamp)}`,
       `Πριν ${price(e.odds_from)} → Μετά <b>${price(e.odds_to)}</b>`);
