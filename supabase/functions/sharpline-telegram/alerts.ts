@@ -18,11 +18,12 @@ const time = new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', hour: 
 const sports: Record<string, string> = {futbol:'⚽ Ποδόσφαιρο', football:'⚽ Ποδόσφαιρο', soccer:'⚽ Ποδόσφαιρο', basket:'🏀 Μπάσκετ', basketball:'🏀 Μπάσκετ', tennis:'🎾 Τένις', table_tennis:'🏓 Πινγκ πονγκ', hockey:'🏒 Χόκεϊ', ice_hockey:'🏒 Χόκεϊ επί πάγου', handball:'🤾 Χάντμπολ', volleyball:'🏐 Βόλεϊ', baseball:'⚾ Μπέιζμπολ', rugby:'🏉 Ράγκμπι', cricket:'🏏 Κρίκετ', esports:'🎮 Esports'};
 const books: Record<string, string> = {M8BET:'M88', BET365_MOVI:'bet365 AU (MoviOdds)', BET365:'bet365', '1XBET':'1xBet', CROWN:'Crown', NOVA88:'Nova88', MACAU:'Macau', PINNACLE:'Pinnacle'};
 const startTime = new Intl.DateTimeFormat('el-GR', {timeZone:'Europe/Athens', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
-const odds = new Intl.NumberFormat('el-GR', {useGrouping:false, minimumFractionDigits:2, maximumFractionDigits:5});
+const odds = new Intl.NumberFormat('el-GR', {useGrouping:false, minimumFractionDigits:2, maximumFractionDigits:2});
+const exactOdds = new Intl.NumberFormat('el-GR', {useGrouping:false, minimumFractionDigits:2, maximumFractionDigits:3});
 // Clip feed fields before escaping without splitting a UTF-16 surrogate pair.
 const safe = (value: unknown, max = 72) => String(value ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const book = (v: string) => books[v] || safe(v, 21);
-const price = (v: number) => odds.format(v);
+const price = (v: number) => (v === Math.round(v * 1000) / 1000 ? exactOdds : odds).format(v);
 const clock = (stamp: string) => time.format(new Date(stamp));
 const observed = (stamp: string) => Date.parse(stamp) <= Date.now() + 5000;
 const score = (n: unknown) => Number.isInteger(n) && Number(n) >= 0;
