@@ -17,10 +17,10 @@
 <body>
 <div class="app">
   <header>
-    <div class="brand"><span class="mk"></span>sharpline <em>odds movement</em><span class="src" id="src">demo</span></div>
+    <div class="brand"><span class="mk"></span>sharpline <em>odds movement</em><span class="src" id="src">σύνδεση…</span></div>
     <div class="stats">
       <div class="stat"><b id="st-moves">—</b><s>κινήσεις / 10′</s></div>
-      <div class="stat"><b class="g" id="st-steams">—</b><s>sharp steams</s></div>
+      <div class="stat"><b class="g" id="st-steams">—</b><s>σήματα 12 ωρ.</s></div>
       <div class="stat"><b id="st-last">—</b><s>τελευταία</s></div>
     </div>
     <div class="status">
@@ -30,7 +30,7 @@
       </div>
       <button class="themebtn" id="filt" title="Φίλτρα">⚙ Φίλτρα</button>
       <button class="themebtn" id="snd" title="Ήχος ειδοποίησης">🔕</button>
-      <span class="clvbadge" id="clvb" title="Pre-match follow-through (CLV)">CLV —</span>
+      <span class="clvbadge" id="clvb" title="Ποσοστό συνέχειας pre-match">Συνέχεια —</span>
       <div class="live"><span class="dot"></span><span class="mono" id="clk">—</span></div>
       <button class="themebtn" id="theme" title="Εναλλαγή θέματος">◐</button>
     </div>
@@ -38,12 +38,23 @@
   <div class="fpanel" id="fpanel" hidden></div>
   <div class="split">
     <div class="board">
-      <div id="rows"></div>
+      <div class="board-tools">
+        <label class="sr-only" for="match-search">Αναζήτηση ομάδας ή λίγκας</label>
+        <input id="match-search" type="search" placeholder="Ομάδα ή λίγκα…" autocomplete="off">
+        <div class="board-options"><select id="sport-filter" aria-label="Άθλημα"><option value="">Όλα τα αθλήματα</option></select>
+        <label><input id="favorites-filter" type="checkbox"> ★ Λίγκες μου</label></div>
+        <div class="board-options"><label id="imminent-label"><input type="checkbox" id="imminent"> Επόμενη ώρα</label>
+        <label id="quiet-label"><input type="checkbox" id="quiet" checked> Και χωρίς σήμα</label>
+        <label><input type="checkbox" id="only-confirmed"> Μόνο confirmed</label><span id="board-count"></span></div><div class="feed-cadence">Πηγές · Ασιατικές ανά 2′ σε ομάδες αγώνων · 1xBet ανά 1′</div>
+      </div><div id="rows" aria-live="polite"></div>
     </div>
     <div class="detail"><div class="dpad" id="dpad"></div></div>
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="./alerts.js"></script>
+<script src="./match-desk.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
+
