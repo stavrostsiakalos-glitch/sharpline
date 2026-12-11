@@ -221,9 +221,10 @@ function movementName(a) {
 }
 function miniTrend(a){
   const source=eventById.get(a.sourceId);
-  if(!source || a.lineChanged || !['pre','live'].includes(a.stage)) return '';
+  if(!source || a.type==='logged' || a.lineChanged || !['pre','live'].includes(a.stage)) return '';
   const stream=(movesBy[source.id]||[]).filter(r=>r.book===a.book && r.period===a.period && r.mtype===a.mtype && r.selection===a.selection &&
     Date.parse(r.source_at||r.ts)<=Date.parse(a.ts)).sort((r,s)=>Date.parse(s.source_at||s.ts)-Date.parse(r.source_at||r.ts));
+  if(!stream.length || Date.parse(stream[0].source_at||stream[0].ts)!==Date.parse(a.ts))return '';
   const points=[];
   let expected=a.ot;
   for(let i=0;i<stream.length && points.length<8;i++){
