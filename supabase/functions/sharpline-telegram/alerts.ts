@@ -4,6 +4,7 @@ interface Evidence {
   odds_to: number;
   drop_pct: number;
   moved_at: string;
+  quote_at?: string | null;
 }
 export interface Alert {
   signal_id: string; key: string; event_id: number; sport: string; league: string; home: string; away: string; stage: string;
@@ -14,11 +15,15 @@ export interface Alert {
   odds_min?: number; odds_max?: number;
 }
 const time = new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
-const icons: Record<string, string> = {futbol:'⚽', football:'⚽', soccer:'⚽', basket:'🏀', basketball:'🏀', tennis:'🎾', table_tennis:'🏓', hockey:'🏒', ice_hockey:'🏒', handball:'🤾', volleyball:'🏐', baseball:'⚾', rugby:'🏉', cricket:'🏏', esports:'🎮'};
+const sports: Record<string, string> = {futbol:'⚽ Ποδόσφαιρο', football:'⚽ Ποδόσφαιρο', soccer:'⚽ Ποδόσφαιρο', basket:'🏀 Μπάσκετ', basketball:'🏀 Μπάσκετ', tennis:'🎾 Τένις', table_tennis:'🏓 Πινγκ πονγκ', hockey:'🏒 Χόκεϊ', ice_hockey:'🏒 Χόκεϊ επί πάγου', handball:'🤾 Χάντμπολ', volleyball:'🏐 Βόλεϊ', baseball:'⚾ Μπέιζμπολ', rugby:'🏉 Ράγκμπι', cricket:'🏏 Κρίκετ', esports:'🎮 Esports'};
 const books: Record<string, string> = {M8BET:'M88', BET365_MOVI:'bet365 AU (MoviOdds)', BET365:'bet365', '1XBET':'1xBet', CROWN:'Crown', NOVA88:'Nova88', MACAU:'Macau', PINNACLE:'Pinnacle'};
-const safe = (value: unknown, max = 85) => String(value ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, max).trim();
-const book = (v: string) => books[v] || safe(v, 20);
-const price = (v: number) => Number(v).toFixed(2).replace('.', ',');
+const startTime = new Intl.DateTimeFormat('el-GR', {timeZone:'Europe/Athens', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+const odds = new Intl.NumberFormat('el-GR', {useGrouping:false, minimumFractionDigits:2, maximumFractionDigits:2});
+const exactOdds = new Intl.NumberFormat('el-GR', {useGrouping:false, minimumFractionDigits:2, maximumFractionDigits:3});
+// Clip feed fields before escaping without splitting a UTF-16 surrogate pair.
+const safe = (value: unknown, max = 72) => String(value ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const book = (v: string) => books[v] || safe(v, 21);
+const price = (v: number) => (v === Math.round(v * 1000) / 1000 ? exactOdds : odds).format(v);
 const clock = (stamp: string) => time.format(new Date(stamp));
 const observed = (stamp: string) => Date.parse(stamp) <= Date.now() + 5000;
 const score = (n: unknown) => Number.isInteger(n) && Number(n) >= 0;
@@ -37,28 +42,52 @@ export function validAlert(a: Alert) {
       observed(e.moved_at) && e.odds_from > e.odds_to && e.odds_to > 1 && Number.isFinite(e.drop_pct));
 }
 
-export function format(a: Alert) {
-  const home = safe(a.home, 58), away = safe(a.away, 58);
-  const selections: Record<string, string> = {HOME: home, AWAY: away, DRAW:'Ισοπαλία', OVER:'Over', UNDER:'Under'};
-  const periods: Record<string, string> = {FT:'Αγώνας', '1H':'1ο ημίχρονο', B365_GAME:'Αγώνας · bet365'};
-  const pick = selections[a.selection] || safe(a.selection, 22);
+function stageLabel(a: Alert, now: number) {
+  if (a.stage === 'live') return a.score_verified === false ? 'Live · χωρίς επιβεβαιωμένο σκορ' : `Live · σκορ ${a.score_home}–${a.score_away}`;
+  const start = new Date(a.start_ts);
+  const delta = start.getTime() - now;
+  const minutes = Math.floor(delta / 60000);
+  const hours = Math.floor(minutes / 60), remaining = minutes % 60;
+  const wait = hours ? `${hours}ώ${remaining ? ` ${remaining}′` : ''}` : minutes ? `${minutes}′` : 'λιγότερο από 1′';
+  return `Πριν την έναρξη · ${startTime.format(start)}${delta > 0 && delta <= 72 * 3600000 ? ` · σε ${wait}` : ''}`;
+}
+
+export function format(a: Alert, now = Date.now()) {
+  const home = safe(a.home, 60), away = safe(a.away, 60);
+  const selections: Record<string, string> = {HOME:home, AWAY:away, DRAW:'Ισοπαλία', OVER:'Over', UNDER:'Under'};
+  const periods: Record<string, string> = {FT:'Αγώνας', '1H':'1ο ημίχρονο', B365_GAME:'Αγώνας'};
+  const name = selections[a.selection] || safe(a.selection, 22);
   const period = periods[a.period] || safe(a.period, 24);
-  const market = a.mtype === 'TOT' ? 'Σύνολο' : a.mtype === 'HDP' ? 'Χάντικαπ' : 'Νικητής';
+  const isFootball = ['futbol','football','soccer'].includes(a.sport);
+  const market = a.mtype === 'TOT' ? 'Σύνολο' : a.mtype === 'HDP' ? 'Χάντικαπ' : isFootball ? 'Αποτέλεσμα' : 'Νικητής';
   const line = a.line == null ? '' : ` ${a.mtype === 'HDP' && a.line > 0 ? '+' : ''}${String(a.line).replace('.', ',')}`;
-  let stage: string;
-  if (a.stage === 'pre') stage = `Πριν την έναρξη · ${clock(a.start_ts).slice(0, 5)}`;
-  else if (a.score_verified === false) stage = 'Live · Παρατήρηση χωρίς επιβεβαιωμένο σκορ';
-  else stage = `Live · σκορ ${a.score_home}–${a.score_away}`;
-  const level = a.books === 1 ? '1 στοιχηματική' : `${a.books} στοιχηματικές`;
-  const evidence = a.evidence.slice(0, 3).map(e => `${book(e.book)} ${price(e.odds_from)} → ${price(e.odds_to)} (−${Math.abs(e.drop_pct).toFixed(1).replace('.', ',')}%) · ${clock(e.moved_at)}`);
-  const target = `Διαθέσιμη τιμή · ${book(a.target_book)} ${price(a.target_odds)} · ${clock(a.target_seen_at)}`;
-  let confirmation = '';
-  if (a.confirmation && a.confirmation_at) {
-    const source = a.confirmation === 'held_quote' ? `επανέλεγχος στην ίδια, ${book(a.evidence[0].book)}` :
-      a.confirmation === 'independent_quote' ? `τιμή σε άλλη, ${book(a.target_book)}` : `${a.books} στοιχηματικές`;
-    confirmation = `Τελευταία επιβεβαίωση · ${clock(a.confirmation_at)} · ${source}`;
+  const pick = a.mtype === '1X2' && ['HOME','AWAY'].includes(a.selection) ? `Νίκη ${name}` : `${name}${line}`;
+  const top = [`<b>${sports[a.sport] || `🏅 ${safe(a.sport, 24)}`}</b> · ${safe(a.league)}`, `<b>${home} — ${away}</b>`, stageLabel(a, now)];
+  const chosen = [`🎯 <b>Επιλογή · ${pick}</b>`, `${market} · ${period}`];
+  const movement = [`<b>Πτώση σε ${a.books === 1 ? '1 στοιχηματική' : `${a.books} στοιχηματικές`}</b>`];
+  for (const e of a.evidence.slice(0, 3)) {
+    const stamp = e.quote_at && observed(e.quote_at) ? e.quote_at : e.moved_at;
+    movement.push(`${book(e.book)} · −${Math.abs(e.drop_pct).toFixed(1).replace('.', ',')}% · κίνηση ${clock(stamp)}`,
+      `Πριν ${price(e.odds_from)} → Μετά <b>${price(e.odds_to)}</b>`);
   }
-  return [`${icons[a.sport] || '🏅'} ${home} — ${away}`, `${safe(a.league,72)} · ${stage}`, `${period} · ${market} · ${pick}${line}`,
-    `Πτώση · ${level} · ${clock(a.moved_at)}`, ...evidence, confirmation, target,
-    `https://sharpline-virid-sigma.vercel.app/#match/${a.event_id}`].filter(Boolean).join('\n');
+  if (a.books > 3) movement.push(`+${a.books - 3} ακόμη`);
+  const target = [`<b>Τελευταία τιμή · ${price(a.target_odds)}</b>`, `${book(a.target_book)} · έλεγχος ${clock(a.target_seen_at)}`];
+  if (a.confirmation === 'held_quote' && a.confirmation_at) {
+    const first = a.evidence[0];
+    const sameTarget = first.book === a.target_book && Date.parse(a.confirmation_at) === Date.parse(a.target_seen_at);
+    if (sameTarget) target[1] = `${book(a.target_book)} · επανέλεγχος ${clock(a.target_seen_at)}`;
+    else target.push(`Επανέλεγχος πτώσης · ${book(first.book)} · ${clock(a.confirmation_at)}`);
+  } else if (a.confirmation === 'independent_quote') target[1] = `Άλλη στοιχηματική · ${book(a.target_book)} · έλεγχος ${clock(a.target_seen_at)}`;
+  const link = `<a href="https://sharpline-virid-sigma.vercel.app/#match/${a.event_id}">Άνοιγμα αγώνα στο SharpLine</a>`;
+  return [top.join('\n'), chosen.join('\n'), movement.join('\n'), target.join('\n'), link].join('\n\n');
+}
+
+// Telegram's limit applies after HTML entity parsing. Three reserved cards share one atomic send.
+export function fitsCard(html: string) {
+  const visible = html.replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt);/g, 'x');
+  return visible.length <= 1300;
+}
+
+export function digest(cards: string[]) {
+  return cards.join('\n\n────────────\n\n') + '\n\n<i>Ώρες Αθήνας</i>';
 }
