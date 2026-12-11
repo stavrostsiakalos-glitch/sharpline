@@ -220,7 +220,7 @@ function renderDetail(){
 async function load(){
   try{
     const { data: ev } = await sb.from('events').select('id,home,away,league,start_ts,status,sport,last_move_ts')
-      .order('last_move_ts',{ascending:false,nullsFirst:false}).order('start_ts',{ascending:true}).limit(80);
+      .order('last_move_ts',{ascending:false,nullsFirst:false}).order('start_ts',{ascending:true}).limit(500);
     events = ev||[];
     if(events.length){ const t=document.getElementById('src'); t.textContent='live'; t.classList.add('live'); }
     latestBy={}; movesBy={}; signalsBy={};
