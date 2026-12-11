@@ -5,10 +5,10 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { db: { sch
 
 const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sharp:true},
   CROWN:{name:'Crown',sharp:true}, M8BET:{name:'M8bet',sharp:true}, NOVA88:{name:'Nova88',sharp:true},
-  HKJC:{name:'HKJC',sharp:true}, MACAU:{name:'Macau',sharp:true},
+  HKJC:{name:'HKJC',sharp:true}, MACAU:{name:'Macau',sharp:true}, BET365_MOVI:{name:'bet365 AU · MoviOdds',freshMs:600000},
   '1XBET':{name:'1xBet',you:true}, '22BET':{name:'22Bet',you:true}, STOIXIMAN:{name:'Stoiximan'}, NOVIBET:{name:'Novibet'} };
 const MKT = {'1X2':'Τελικό αποτέλεσμα', HDP:'Χάντικαπ', TOT:'Σύνολο', COR:'Κόρνερ', CRD:'Κάρτες'};
-const PERIOD = {FT:'Αγώνας', '1H':'1ο ημίχρονο', '2H':'2ο ημίχρονο', H1:'1ο ημίχρονο', H2:'2ο ημίχρονο'};
+const PERIOD = {FT:'Αγώνας',B365_GAME:'Αγώνας · bet365', '1H':'1ο ημίχρονο', '2H':'2ο ημίχρονο', H1:'1ο ημίχρονο', H2:'2ο ημίχρονο'};
 const footballSports=new Set(['futbol','football','soccer']);
 const playerSports=new Set(['tennis','tenis','table_tennis','badminton','squash','snooker','darts','boxing','mma']);
 function marketLabel(mtype,sport) {
@@ -62,7 +62,7 @@ function saveBoardPrefs(){
   try{localStorage.setItem('sl-board',JSON.stringify(boardPrefs));}catch{}
 }
 
-let events=[], movesBy={}, signalsBy={}, pairedEvents=new Map(), cur=null;
+let events=[], movesBy={}, signalsBy={}, incidentsBy={}, pairedEvents=new Map(), cur=null;
 const hashMatch=()=>{const hit=location.hash.match(/^#match\/(\d+)$/); return hit ? Number(hit[1]) : null;};
 let linkedMatch=hashMatch(), transientMatch=null, loading=false;
 function closeMatch(){
@@ -85,6 +85,8 @@ const alertCache=new Map();
 const BOOK_UNIVERSE=['PINNACLE','CROWN','PANDA','SABA','FB','M8BET','SBOBET','IMSPORTS','TSPORTS','BTI','CMD368','WBET','UG','FONBET','BET365','1XBET','22BET','NOVA88','HKJC','MACAU','STOIXIMAN','NOVIBET'];
 const BOOKLABEL={M8BET:'M88',IMSPORTS:'IM Sports',TSPORTS:'T-Sports',WBET:'Wbet',FONBET:'Fonbet',BET365:'Bet365','1XBET':'1xBet','22BET':'22Bet',PANDA:'Panda',SABA:'SABA',FB:'FB',BTI:'BTI',CMD368:'CMD368',UG:'UG'};
 const bookName=b=>(BOOKS[b]&&BOOKS[b].name)||BOOKLABEL[b]||b;
+const quoteFreshMs=book=>BOOKS[book]?.freshMs??(BOOKS[book]?.you?90000:180000);
+const bookmakerCount=books=>new Set(books.map(bookmakerIdentity)).size;
 const FDEF={books:null, markets:['HDP','TOT','1X2','COR','CRD'], lineTypes:['Q','H','W'], oddsMin:1, oddsMax:0, minDrop:3, lineMin:0, lineMax:0, hoursMin:0, hoursMax:72, minLimit:0, basketLineMax:0};
 function loadF(){ try{ return Object.assign({},FDEF,JSON.parse(localStorage.getItem('sl-filters'))||{}); }catch(_){ return {...FDEF}; } }
 let F=loadF(); const saveF=()=>localStorage.setItem('sl-filters',JSON.stringify(F));
@@ -92,11 +94,10 @@ const bookOn=b=> !F.books || F.books.includes(b);
 function lineKind(x){ const f=Math.abs(+x)%1; if(f<0.12||f>0.88) return 'W'; if(f>0.38&&f<0.62) return 'H'; return 'Q'; }
 function normSig(r){ return {book:r.book,mtype:r.mtype,selection:r.selection,
   line:(r.line!=null?r.line:(r.line_to!=null?r.line_to:r.line_from)),odds_from:r.odds_from,pct:r.pct, lineChanged:r.line_from!=null && r.line_to!=null && +r.line_from!==+r.line_to}; }
-function passSig(o,sport){
+function passMarket(o,sport){
   if(!bookOn(o.book)) return false;
   if(!F.markets.includes(o.mtype)) return false;
   const of=+o.odds_from; if(!o.lineChanged && of && (of<F.oddsMin-1e-9 || (F.oddsMax>0 && of>F.oddsMax+1e-9))) return false;
-  if(!o.lineChanged && (+o.pct >= 0 || -(+o.pct || 0) < F.minDrop-1e-9)) return false;
   if(o.mtype==='HDP' && o.line!=null){ const al=Math.abs(+o.line);
     if(!F.lineTypes.includes(lineKind(o.line))) return false;
     if(sport==='basket' || sport==='basketball'){
@@ -105,6 +106,9 @@ function passSig(o,sport){
   return true;
 }
 
+function passSig(o,sport,minDrop=F.minDrop){
+  return passMarket(o,sport) && (o.lineChanged || (+o.pct<0 && -Number(o.pct)>=minDrop-1e-9));
+}
 
 function fmtKick(e){
   if(e.status==='live') return 'LIVE';
@@ -162,12 +166,24 @@ const sportEmoji={futbol:'⚽',football:'⚽',soccer:'⚽',basket:'🏀',basketb
 const sportIcon=sport=>`<span aria-hidden="true" class="sport-icon">${sportEmoji[sport]||'🏅'}</span>`;
 const leagueKey=e=>JSON.stringify([e.sport,e.league||'']);
 let favorites; try{favorites=new Set(JSON.parse(localStorage.getItem('sl-leagues')||'[]'));}catch{favorites=new Set();}
-const unusual=a=>a.patterns.some(p=>['large-drop','multi-book','reversal'].includes(p));
+let pinnedIds;
+try{pinnedIds=new Set(JSON.parse(localStorage.getItem('sl-pins')||'[]').filter(Number.isSafeInteger));}catch{pinnedIds=new Set();}
+function pinnedMatch(e){return sourcesFor(e).some(source=>pinnedIds.has(source.id));}
+function toggleMatchPin(e){
+  const wasPinned=pinnedMatch(e);
+  for(const source of sourcesFor(e)){
+    if(wasPinned)pinnedIds.delete(source.id);else pinnedIds.add(source.id);
+  }
+  try{localStorage.setItem('sl-pins',JSON.stringify([...pinnedIds]));}catch{}
+  renderRows();renderDetail();
+}
+const unusual=a=>a.patterns.some(p=>['large-drop','multi-book','reversal','market-status'].includes(p));
 function boardAlerts(e) {
   return buildAlerts(e).filter(a=>{
     if((filter==='pre' || filter==='live') && a.stage!==filter) return false;
     if(confirmedOnly && a.books.length<2) return false;
     if(moveMode==='patterns') return unusual(a);
+    if(a.type==='synchronized') return false;
     if(moveMode==='lines') return a.lineChanged;
     if(moveMode==='drops') return !a.lineChanged && a.type!=='reversal' && a.ot<a.of;
     return true;
@@ -216,20 +232,36 @@ function pingNew(list,notify){
   if(notify)firstLoad=false;
 }
 
-const BOOKCOLOR={PINNACLE:'#E9BC63',SBOBET:'#4A90D9',CROWN:'#C94FA0',M8BET:'#E0732F',NOVA88:'#3FA66A',HKJC:'#9B6FE0',MACAU:'#D14B4B','1XBET':'#2E74C6','22BET':'#2E74C6',BET365:'#7B4FB0',PANDA:'#E24AA0',FB:'#E0732F',BTI:'#6B7280',TSPORTS:'#2E74C6',SABA:'#2AA198',UG:'#B58900',WBET:'#859900',STOIXIMAN:'#1F9D64',NOVIBET:'#C0392B'};
+const BOOKCOLOR={PINNACLE:'#E9BC63',SBOBET:'#4A90D9',CROWN:'#C94FA0',M8BET:'#E0732F',NOVA88:'#3FA66A',HKJC:'#9B6FE0',MACAU:'#D14B4B','1XBET':'#2E74C6','22BET':'#2E74C6',BET365:'#7B4FB0',BET365_MOVI:'#A27CE5',PANDA:'#E24AA0',FB:'#E0732F',BTI:'#6B7280',TSPORTS:'#2E74C6',SABA:'#2AA198',UG:'#B58900',WBET:'#859900',STOIXIMAN:'#1F9D64',NOVIBET:'#C0392B'};
 const bookColor=b=>BOOKCOLOR[b]||'#8A98A6';
 const hhmm=ts=>ts?new Date(ts).toTimeString().slice(0,5):'';
 
-function observedAlerts(e){
-  const rows=sourcesFor(e).flatMap(source=>(movesBy[source.id]||[]).map(m=>{
+function observationRows(e){
+  return sourcesFor(e).flatMap(source=>(movesBy[source.id]||[]).map(m=>{
     const lf=selectionLine(m.book,m.mtype,m.selection,m.line_from,source.ext_key);
     const lt=selectionLine(m.book,m.mtype,m.selection,m.line_to,source.ext_key);
     return {eventId:e.id,sourceId:source.id,book:m.book,period:m.period,mtype:m.mtype,selection:m.selection,line:lt,
-      lf,lt,of:m.odds_from,ot:m.odds_to,ts:m.source_at || m.ts,collectedAt:m.ts,sourceAt:m.source_at,baselineStage:m.baseline_stage,baselineAt:m.baseline_at,stage:moveStage(source,m.source_at || m.ts,m.stage),
-      score_home:m.score_home,score_away:m.score_away,score_as_of:m.score_as_of};
+      lf,lt,of:m.odds_from,ot:m.odds_to,ts:m.source_at || m.ts,collectedAt:m.ts,observedAt:m.observed_at,sourceAt:m.source_at,baselineStage:m.baseline_stage,baselineAt:m.baseline_at,stage:moveStage(source,m.source_at || m.ts,m.stage),
+      score_home:m.score_home,score_away:m.score_away,score_as_of:m.score_as_of,clock:m.clock};
   }));
-  return groupPriceMoves(rows,3,{acceptMove:r=>passSig({book:r.book,mtype:r.mtype,line:r.lt,
-    odds_from:r.of,pct:r.pct,lineChanged:r.lf!==r.lt},e.sport)});
+}
+function observedAlerts(e){
+  const rows=observationRows(e);
+  const accept=(r,minDrop)=>passSig({book:r.book,mtype:r.mtype,line:r.lt,
+    odds_from:r.of,pct:r.pct,lineChanged:r.lf!==r.lt},e.sport,minDrop);
+  return groupPriceMoves(rows,3,{acceptMove:r=>accept(r,F.minDrop),acceptSyncMove:r=>accept(r,0),syncFloorPct:1});
+}
+function incidentAlerts(e){
+  const found=[];
+  for(const source of sourcesFor(e))for(const r of incidentsBy[source.id]||[]){
+    if(!['suspended','reopened'].includes(r.kind) || !['pre','live'].includes(r.stage) || !r.period || !r.book)continue;
+    const line=r.line==null?null:Number(r.line);
+    if((r.mtype!=='1X2' && (line===null || !Number.isFinite(line))) || (r.mtype==='1X2' && line!==null))continue;
+    if(!passSig({book:r.book,mtype:r.mtype,line,lineChanged:true},e.sport))continue;
+    found.push({...r,id:'incident-'+r.id,type:r.kind,incident:true,sourceId:source.id,line,books:[r.book],
+      lineChanged:false,patterns:['market-status'],evidence:[]});
+  }
+  return found;
 }
 function buildAlerts(e){
   if(alertCache.has(e.id)) return alertCache.get(e.id);
@@ -248,11 +280,14 @@ function buildAlerts(e){
     history.push({id:JSON.stringify([e.id,id]),type:'logged',sourceId:source.id,book:s.book,books:[s.book],period:s.period,mtype:s.mtype,selection:s.selection,
       line,of,ot,pct,ts:s.ts_now,baselineAt:s.baseline_at,baselineKind:s.baseline_kind,stage:moveStage(source,s.ts_now,s.stage),lineChanged:false,patterns:pct<=-15?['large-drop']:[],evidence:[]});
   }
-  const combined=observed.concat(history).sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts));
+  const combined=observed.concat(history,incidentAlerts(e)).sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts));
   alertCache.set(e.id,combined);
   return combined;
 }
 function movementName(a) {
+  if(a.type==='suspended')return 'Αναστολή αγοράς';
+  if(a.type==='reopened')return 'Επαναλειτουργία αγοράς';
+  if(a.type==='synchronized') return 'Συγχρονισμένη πτώση';
   if(a.lineChanged) return 'Αλλαγή γραμμής';
   if(a.type==='reversal') return 'Ανάκαμψη απόδοσης';
   if(a.baselineKind==='opening') return 'Πτώση από το άνοιγμα';
@@ -261,7 +296,7 @@ function movementName(a) {
 }
 function miniTrend(a){
   const source=eventById.get(a.sourceId);
-  if(!source || a.type==='logged' || a.lineChanged || !['pre','live'].includes(a.stage)) return '';
+  if(!source || a.incident || a.type==='logged' || a.lineChanged || !['pre','live'].includes(a.stage)) return '';
   const stream=(movesBy[source.id]||[]).filter(r=>r.book===a.book && r.period===a.period && r.mtype===a.mtype && r.selection===a.selection &&
     Date.parse(r.source_at||r.ts)<=Date.parse(a.ts)).sort((r,s)=>Date.parse(s.source_at||s.ts)-Date.parse(r.source_at||r.ts));
   if(!stream.length || Date.parse(stream[0].source_at||stream[0].ts)!==Date.parse(a.ts))return '';
@@ -287,22 +322,38 @@ function miniTrend(a){
   const path=points.map(([t,v])=>(2+66*(t-first)/span).toFixed(1)+','+(22-20*(v-low)/(high-low)).toFixed(1)).join(' ');
   return `<svg class="price-trend" role="img" aria-label="Πρόσφατες αποδόσεις στη ${escapeText(bookName(a.book))} · ${prices.map(num).join(' → ')}" viewBox="0 0 70 24" width="70" height="24"><polyline points="${path}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
+function incidentMarket(a,e){
+  const line=a.line==null?'':a.mtype==='HDP'?'Γραμμή γηπεδούχου '+sline(a.line):String(a.line);
+  return [PERIOD[a.period]||a.period,marketLabel(a.mtype,e.sport),line].filter(Boolean).join(' · ');
+}
+function reportedPrices(a,e){
+  if(a.type!=='reopened' || !a.prices || typeof a.prices!=='object')return '';
+  const allowed=a.mtype==='1X2'?['HOME','DRAW','AWAY']:a.mtype==='HDP'?['HOME','AWAY']:['OVER','UNDER'];
+  return allowed.filter(side=>Number.isFinite(Number(a.prices[side])) && Number(a.prices[side])>1).map(side=>{
+    const pick=selectionLabel(side,e), n=a.mtype==='HDP' && a.line!=null?' '+sline(side==='AWAY'?-a.line:a.line):'';
+    return pick+n+' '+num(a.prices[side]);
+  }).join(' · ');
+}
+function scoreAtMove(a){
+  const age=Date.parse(a.ts)-Date.parse(a.score_as_of);
+  if(a.stage!=='live' || !Number.isFinite(age) || age<0 || age>120000 || a.score_home==null || a.score_away==null)return '';
+  return 'Σκορ '+a.score_home+'–'+a.score_away+(a.clock?' · '+a.clock:'')+' στις '+clockTime(a.score_as_of);
+}
 function alertLine(a,compact=false,fixture){
   const isLine=a.lineChanged, isReversal=a.type==='reversal';
-  const desc=movementName(a), market=escapeText(marketText(a,fixture));
-  const primary=isLine?`${sline(a.lf)} → <b>${sline(a.lt)}</b>`:isReversal?`${num(a.reversal.from)} → ${num(a.reversal.low)} → <b>${num(a.reversal.to)}</b>`:`${num(a.of)} → <b>${num(a.ot)}</b> <span class="apct d">${a.pct.toFixed(1)}%</span>`;
+  const desc=movementName(a), market=escapeText(a.incident?incidentMarket(a,fixture):marketText(a,fixture));
+  const primary=a.incident?escapeText(reportedPrices(a,fixture)):isLine?`${sline(a.lf)} → <b>${sline(a.lt)}</b>`:isReversal?`${num(a.reversal.from)} → ${num(a.reversal.low)} → <b>${num(a.reversal.to)}</b>`:`${num(a.of)} → <b>${num(a.ot)}</b> <span class="apct d">${a.pct.toFixed(1)}%</span>`;
   const tags=[];
   if(a.patterns.includes('large-drop')) tags.push(a.largestDrop && a.largestDrop.book!==a.book ? 'Πτώση ≥15% · '+bookName(a.largestDrop.book) : 'Πτώση ≥15%');
   if(a.patterns.includes('multi-book')) tags.push(a.books.length+' στοιχηματικές σε 3′');
   if(isReversal) tags.push('Ανάκτηση '+Math.round(a.reversal.recoveredPct)+'% της πτώσης');
   const stage={pre:'Pre-match',live:'Live'}[a.stage]||'Άγνωστη φάση';
-  const score=a.stage==='live' && a.score_as_of && a.score_home!=null && a.score_away!=null
-    ? ` · Σκορ ${escapeText(a.score_home)}–${escapeText(a.score_away)} στις ${clockTime(a.score_as_of)}`:'';
+  const value=scoreAtMove(a), score=value?' · '+escapeText(value):'';
   const book=escapeText(bookName(a.book));
   const baselineKind={opening:'Απόδοση ανοίγματος',window:'Απόδοση αναφοράς στο τρίλεπτο'}[a.baselineKind] || 'Προηγούμενη απόδοση';
   const baseTime=a.baselineAt?new Date(a.baselineAt):null;
   const baseline=baseTime && Number.isFinite(baseTime.getTime()) ? `<div class="book-evidence">${baselineKind} · ${baseTime.toLocaleString('el-GR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}</div>`:'';
-  const evidence=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>o.book===r.book)===i).map(r=>`${escapeText(bookName(r.book))} · ${clockTime(r.ts)} · ${r.lf!==r.lt?sline(r.lf)+' → '+sline(r.lt):num(r.of)+' → '+num(r.ot)}`).join('<br>'):'';
+  const evidence=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).map(r=>`${escapeText(bookName(r.book))} · ${clockTime(r.ts)} · ${r.lf!==r.lt?sline(r.lf)+' → '+sline(r.lt):num(r.of)+' → '+num(r.ot)}`).join('<br>'):'';
   return `<div class="alert"><div class="atime mono"><time datetime="${escapeText(a.ts)}">${clockTime(a.ts)}</time><span class="alert-age">πριν <span data-age="${escapeText(a.ts)}">${timeago(a.ts)}</span></span></div><div class="abody">
     <div class="alert-title"><span class="atype">${desc}</span><span class="amove mono">${primary}</span>${compact?miniTrend(a):''}</div>
     <div class="amkt">${market}</div><div class="abooks"><i class="dot2" style="background:${bookColor(a.book)}"></i>${compact?a.books.map(b=>escapeText(bookName(b))).join(' · '):book} · ${stage}${score}</div>
@@ -326,9 +377,10 @@ function attachQuietAction(el){
 }
 function renderRows(notify=false){
   const focusedCard=document.activeElement?.closest?.('#rows .mcard')?.dataset.id;
+  const focusedPin=document.activeElement?.dataset.pinId;
   const historical=e=>filter==='pre' && historicalPre(e);
   const list=visible().map(e=>({e,ts:Date.parse(boardAlerts(e)[0]?.ts)||0})).sort((a,b)=>
-    Number(!!historical(a.e))-Number(!!historical(b.e)) || Number(!!b.ts)-Number(!!a.ts) || Number(favorites.has(leagueKey(b.e)))-Number(favorites.has(leagueKey(a.e))) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts)).map(x=>x.e);
+    Number(pinnedMatch(b.e))-Number(pinnedMatch(a.e)) || Number(!!historical(a.e))-Number(!!historical(b.e)) || Number(!!b.ts)-Number(!!a.ts) || Number(favorites.has(leagueKey(b.e)))-Number(favorites.has(leagueKey(a.e))) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts)).map(x=>x.e);
   pingNew(list,notify);
   document.getElementById('board-count').textContent=list.length+(list.length===1?' αγώνας':' αγώνες');
   const el=document.getElementById('rows');
@@ -350,21 +402,27 @@ function renderRows(notify=false){
   let lastSection=null;
   el.innerHTML=notice+list.map(e=>{
     const alerts=boardAlerts(e);
-    const nbooks=new Set(alerts.flatMap(a=>a.books)).size;
+    const nbooks=bookmakerCount(alerts.flatMap(a=>a.books));
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
-    const section=historical(e)?'Πριν από την έναρξη · αγώνες που ξεκίνησαν':'Επερχόμενοι αγώνες';
+    const pinned=pinnedMatch(e);
+    const section=pinned?'Καρφιτσωμένοι αγώνες':historical(e)?'Πριν από την έναρξη · αγώνες που ξεκίνησαν':'Επερχόμενοι αγώνες';
     const title=filter==='pre' && section!==lastSection?`<h3 class="board-section">${section}</h3>`:''; lastSection=section;
     const status=activeLive(e)?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2">${phaseLabel(e)}</span>`;
-    return `${title}<div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
+    return `${title}<div class="match-row"><div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
       <div class="mhead">
         <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+(alerts.length===1?' κίνηση':' κινήσεις'):'Σε παρακολούθηση'}</span></div>
         <div class="mteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</div>
         <div class="mmeta"><span class="sr-only">${escapeText(sportNames[e.sport]||e.sport)} · </span>${escapeText(e.league)} ${nbooks?' · '+nbooks+(nbooks===1?' στοιχηματική':' στοιχηματικές'):''}</div>
       </div>
       <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${more>0?`<div class="amore">+${more} ακόμα</div>`:''}</div>
-    </div>`;
+    </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?'Ξεκαρφίτσωμα':'Καρφίτσωμα'} αγώνα"
+      aria-label="Καρφίτσωμα αγώνα ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`;
   }).join('');
   attachQuietAction(el);
+  for(const pin of el.querySelectorAll('.match-pin')){
+    pin.onclick=()=>{const event=eventById.get(Number(pin.dataset.pinId));if(event)toggleMatchPin(event);};
+    if(pin.dataset.pinId===focusedPin)pin.focus({preventScroll:true});
+  }
   for(const card of el.querySelectorAll('.mcard')) {
     card.onclick=()=>{
       cur=Number(card.dataset.id);linkedMatch=null;transientMatch=null;history.replaceState({...history.state,slBoardMatch:cur},'','#match/'+cur); document.body.classList.add('match-open');
@@ -384,15 +442,15 @@ function compareCard(rows,fixture){
   const order={HDP:0,TOT:1,'1X2':2};
   const keys=Object.keys(groups).sort((a,b)=>{const A=a.split('|'),B=b.split('|');
     return (order[A[0]]-order[B[0]])||(A[1]>B[1]?1:A[1]<B[1]?-1:0)||((+A[2]||0)-(+B[2]||0));});
-  const head='<th class="mkcol">Αγορά</th>'+bookset.map(b=>{const m=BOOKS[b]||{name:b};const cls=m.sharp?'sharp':m.you?'you':'';
+  const head='<th class="mkcol">Αγορά</th>'+bookset.map(b=>{const m=BOOKS[b]||{name:bookName(b)};const cls=m.sharp?'sharp':m.you?'you':'';
     return `<th class="r bc ${cls}"><span class="dot2" style="background:${bookColor(b)}"></span>${escapeText(m.name)}</th>`;}).join('');
   const body=keys.map(k=>{const A=k.split('|'),mt=A[0],sel=A[1],ln=A[2];
     const cells=bookset.map(b=>groups[k][b]);
     const label=escapeText(A[4]+' · '+marketText({period:A[3],mtype:mt,selection:sel,line:ln===''?null:ln},fixture));
     const tds=cells.map(c=>{ if(!c) return '<td class="r num faint">—</td>';
-      const o=+c.odds; return `<td title="Τελευταία αλλαγή ${clockTime(c.ts)}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
+      const o=+c.odds; return `<td title="Τελευταία αλλαγή ${clockTime(c.quote_at||c.ts)}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
     return `<tr><td class="mkcol">${label}</td>${tds}</tr>`;}).join('');
-  return `<details class="card comparison"><summary>Πίνακας ανά στοιχηματική (${bookset.length})</summary>
+  return `<details class="card comparison"><summary>Πίνακας ανά στοιχηματική (${bookmakerCount(bookset)})</summary>
     <div class="cmpwrap"><table class="cmp"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
 }
 
@@ -433,9 +491,18 @@ async function refreshScore(e){
 
 function leadMove(a,fixture){
   if(!a)return '';
+  if(a.incident){
+    const prices=reportedPrices(a,fixture);
+    const previous=a.type==='reopened' && Date.parse(a.suspended_at)<Date.parse(a.ts)
+      ? ' · παρατηρήθηκε σε αναστολή στις '+clockTime(a.suspended_at):'';
+    return `<div class="lead-label">${movementName(a)}</div><div class="lead-market">${escapeText(incidentMarket(a,fixture))}</div>
+      ${prices?'<div class="incident-prices">'+escapeText(prices)+'</div>':''}
+      <div class="lead-meta"><span class="lead-source">${escapeText(bookName(a.book))} · ${a.stage==='pre'?'Pre-match':'Live'}</span>
+      <span class="lead-age">Παρατήρηση ${clockTime(a.ts)}${previous}</span></div>`;
+  }
   const reversal=a.type==='reversal';
   const from=a.lineChanged?sline(a.lf):num(reversal?a.reversal.from:a.of), to=a.lineChanged?sline(a.lt):num(a.ot);
-  const bookRows=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>o.book===r.book)===i).slice(0,3) : [];
+  const bookRows=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).slice(0,3) : [];
   const trail=bookRows.length ? `<div class="lead-books">${bookRows.map(r=>
     `<div class="lead-book"><span>${escapeText(bookName(r.book))}</span><b>${r.lineChanged?sline(r.lf)+' → '+sline(r.lt):num(r.of)+' → '+num(r.ot)}</b></div>`).join('')}</div>` : miniTrend(a);
   const step=reversal?`<span class="lead-low">${num(a.reversal.low)}</span><span class="lead-arrow" aria-hidden="true">→</span>`:'';
@@ -447,19 +514,62 @@ function leadMove(a,fixture){
     <span class="lead-age"><time datetime="${escapeText(a.ts)}">${clockTime(a.ts)}</time> · πριν <span data-age="${escapeText(a.ts)}">${timeago(a.ts)}</span></span></div>
     ${bookRows.length?trail:trail?'<div class="lead-trend">'+trail+'</div>':''}<div id="lead-latest" hidden></div>`;
 }
-function detailAlerts(e){return transientMatch===e.id?buildAlerts(e):boardAlerts(e);}
+function movementSequence(e,lead){
+  if(!lead || !['pre','live'].includes(lead.stage))return '';
+  const byObservation=new Map();
+  function add(row){
+    const key=JSON.stringify([row.sourceId,row.book,row.period,row.mtype,row.selection,row.line,row.lf,row.lt,row.ts,row.of,row.ot,row.incident?row.type:null]);
+    byObservation.set(key,row);
+  }
+  for(const r of observationRows(e)){
+    if(r.stage!==lead.stage || r.lf!==r.lt || !r.period || !r.book || !r.selection ||
+      (r.mtype==='1X2'?r.lt!==null:!Number.isFinite(r.lt)))continue;
+    const of=Number(r.of), ot=Number(r.ot), pct=100*(ot-of)/of;
+    if(!(Number.isFinite(ot) && Number.isFinite(of) && of>1 && ot>of && pct>=F.minDrop-1e-9))continue;
+    const source=eventById.get(r.sourceId);
+    const baseline=r.baselineStage || (source && r.baselineAt?moveStage(source,r.baselineAt):null);
+    if(baseline!==r.stage || !passMarket({book:r.book,mtype:r.mtype,line:r.lt,odds_from:of},e.sport))continue;
+    add({...r,of,ot});
+  }
+  for(const alert of buildAlerts(e)){
+    if(alert.stage!==lead.stage || (alert.type==='synchronized' && moveMode!=='patterns'))continue;
+    const observations=alert.evidence.length?alert.evidence:[alert];
+    for(const row of observations)add(row);
+  }
+  const rows=[...byObservation.values()].sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts) || String(a.book).localeCompare(String(b.book))).slice(0,3).reverse();
+  if(rows.length<2)return '';
+  const items=rows.map(r=>{
+    const score=scoreAtMove(r);
+    const value=r.incident?[movementName(r),reportedPrices(r,e)].filter(Boolean).join(' · '):r.lineChanged?
+      [sline(r.lf),'→',sline(r.lt)].join(' '):(r.ot>r.of?'Άνοδος · ':'')+num(r.of)+' → '+num(r.ot);
+    const market=r.incident?incidentMarket(r,e):marketText(r,e);
+    return `<li><time datetime="${escapeText(r.ts)}">${clockTime(r.ts)}</time><div>
+      <span class="seq-source">${escapeText(bookName(r.book))}</span> <b class="seq-value">${escapeText(value)}</b>
+      <small class="seq-market">${escapeText(market)}${score?' · <span class="seq-score">'+escapeText(score)+'</span>':''}</small></div></li>`;
+  }).join('');
+  return `<h3>Τελευταίες παρατηρήσεις · ${lead.stage==='live'?'Live':'Pre-match'}</h3><ol>${items}</ol>`;
+}
+function detailAlerts(e){return transientMatch===e.id?buildAlerts(e).filter(a=>a.type!=='synchronized'):boardAlerts(e);}
 function renderLeadQuote(e,alert=detailAlerts(e)[0]){
   const target=document.getElementById('lead-latest');
   if(!target)return;
   const phase={pre:'Pre-match',live:'Live'}[alert?.stage];
-  const quote=desk.id===e.id && phase && !alert.lineChanged && alert.type!=='reversal' && desk.rows.find(r=>
-    r.event_id===alert.sourceId && r.book===alert.book && r.phase===phase && r.period===alert.period && r.mtype===alert.mtype &&
+  const firstObservation=Date.parse(alert?.observedAt || alert?.collectedAt || alert?.ts);
+  const source=eventById.get(alert?.sourceId);
+  const state=source && (incidentsBy[source.id]||[]).filter(r=>r.book===alert.book && r.stage===alert.stage && r.period===alert.period &&
+    r.mtype===alert.mtype && selectionLine(r.book,r.mtype,alert.selection,r.line,source.ext_key)===alert.line)
+    .sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts) || Number(b.id)-Number(a.id))[0];
+  const earliest=Math.max(firstObservation,state?Date.parse(state.ts):0);
+  const quote=desk.id===e.id && phase && state?.kind!=='suspended' && !alert.lineChanged && alert.type!=='reversal' && desk.rows.find(r=>
+    r.seen_at && r.event_id===alert.sourceId && r.book===alert.book && r.phase===phase && r.period===alert.period && r.mtype===alert.mtype &&
     r.selection===alert.selection && r.line===alert.line && Number.isFinite(Number(r.odds)) && Number(r.odds)>1 &&
-    Date.parse(r.source_at || r.seen_at)>=Date.parse(alert.ts) && Date.parse(r.source_at || r.seen_at)<=Date.now()+5000);
+    Date.parse(r.source_at || r.seen_at)>=earliest && Date.parse(r.source_at || r.seen_at)<=Date.now()+5000);
   target.hidden=!quote;
   if(!quote){target.textContent='';return;}
-  const ts=quote.source_at || quote.seen_at, stale=Date.now()-Date.parse(ts)>(BOOKS[quote.book]?.you?90000:180000);
-  const label=stale?'Παλιά ένδειξη':Number(quote.odds)===alert.ot?'Ίδια απόδοση':'Νέα απόδοση';
+  const ts=quote.source_at || quote.seen_at, stale=Date.now()-Date.parse(ts)>quoteFreshMs(quote.book);
+  const equalTime=Date.parse(ts)===firstObservation;
+  if(equalTime && Number(quote.odds)!==alert.ot){target.hidden=true;target.textContent='';return;}
+  const label=equalTime?'Καταγραφή σήματος':stale?'Παλιά ένδειξη':Number(quote.odds)===alert.ot?'Ίδια απόδοση':'Νέα απόδοση';
   target.textContent=label+' · '+num(quote.odds)+' · '+bookName(quote.book)+' · '+clockTime(ts);
 }
 function renderDetail(refresh=false){
@@ -471,9 +581,11 @@ function renderDetail(refresh=false){
        <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="Αγαπημένη διοργάνωση"></button></div>
        <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
        <section id="lead-move" aria-label="Τελευταία κίνηση"></section>
+       <div id="pinnacle-drops" hidden aria-live="polite"></div>
+       <section id="move-sequence" aria-label="Ακολουθία παρατηρήσεων"></section>
        <details class="card move-log"><summary id="log-title">Κινήσεις αγώνα</summary><div id="match-alerts"></div></details>
        <section class="card desk-card"><div class="ch"><h4>Αποδόσεις και ιστορικό αγοράς</h4></div><div id="market-desk">Φόρτωση αποδόσεων…</div></section>
-       <div id="all-quotes"></div><section id="match-turnover" class="card desk-card" aria-label="Τζίρος ανταλλακτηρίων"></section>`;
+       <div id="all-quotes"></div><details class="card comparison" id="match-exchanges"><summary>Αποδόσεις ανταλλακτηρίων</summary><div class="body" data-exchange-body></div></details><section id="match-turnover" class="card desk-card" aria-label="Τζίρος ανταλλακτηρίων"></section>`;
     pad.dataset.event=String(e.id);
     document.getElementById('back-board').onclick=()=>{closeMatch();renderRows();renderDetail();};
   }
@@ -484,15 +596,18 @@ function renderDetail(refresh=false){
   showScores(e); refreshScore(e);
   const selectedAlerts=detailAlerts(e);
   const lead=document.getElementById('lead-move');lead.hidden=!selectedAlerts.length;lead.innerHTML=leadMove(selectedAlerts[0],e);renderLeadQuote(e,selectedAlerts[0]);
+  document.getElementById('move-sequence').innerHTML=movementSequence(e,selectedAlerts[0]);
   document.getElementById('log-title').textContent='Κινήσεις αγώνα ('+selectedAlerts.length+')';
   document.getElementById('match-alerts').innerHTML=selectedAlerts.map(a=>alertLine(a,false,e)).join('') || '<div class="amore">Δεν υπάρχουν κινήσεις με τα επιλεγμένα φίλτρα.</div>';
+  globalThis.renderPinnacleDrops?.(e);
+  globalThis.renderExchangeQuotes?.(e);
   globalThis.renderMatchTurnover?.(e);
   openDesk(e,refresh);
 }
 
 const EVENT_FIELDS='id,ext_key,home,away,league,start_ts,status,sport,updated_at,last_move_ts,score_home,score_away,clock,score_as_of';
 const RAW_WINDOW=10*60000;
-let cursor=null,checking=false,lastSnapshot=0,lastDeskRefresh=0;
+let cursor=null,incidentCursor=null,incidentsReadable=true,checking=false,lastSnapshot=0,lastDeskRefresh=0;
 function refreshStats(){
   const raw=Object.values(movesBy).flat();
   document.getElementById('st-moves').textContent=raw.length;
@@ -536,6 +651,20 @@ async function missingEvents(rows,known){
 function rawQuery(cutoff){
   return sb.from('line_moves').select('*').gte('ts',cutoff);
 }
+async function readIncidents(cutoff,{after=null,until=null}={}){
+  const status=document.getElementById('incident-health');
+  try{
+    const rows=await paged(()=>{
+      let q=sb.from('market_incidents').select('id,event_id,book,period,mtype,line,stage,kind,ts,suspended_at,prices,score_home,score_away,score_as_of,clock').gte('ts',cutoff);
+      if(after!=null)q=q.gt('id',after);
+      if(until)q=q.lte('ts',until);
+      return q.order('id');
+    });
+    incidentsReadable=true;status.hidden=true;return rows;
+  }catch{
+    incidentsReadable=false;status.hidden=false;return null;
+  }
+}
 async function load(){
   if(loading) return;
   loading=true;
@@ -543,7 +672,7 @@ async function load(){
   const target=linkedMatch || hashMatch();
   try{
     const now=Date.now(), cutoff=new Date(now-RAW_WINDOW).toISOString();
-    const [ev,sg,vm,mv,linkEvent,upcoming]=await Promise.all([
+    const [ev,sg,vm,mv,linkEvent,upcoming,incidentRows]=await Promise.all([
       sb.from('events').select(EVENT_FIELDS)
         .in('status',['pre','live']).order('last_move_ts',{ascending:false,nullsFirst:false}).order('id').limit(500),
       paged(()=>sb.from('v_board_signals').select('*').order('ts_now',{ascending:false}).order('id')),
@@ -551,21 +680,25 @@ async function load(){
       paged(()=>rawQuery(cutoff).lte('ts',new Date(now).toISOString()).order('id')),
       target ? sb.from('events').select(EVENT_FIELDS).eq('id',target).maybeSingle() : null,
       paged(()=>sb.from('events').select(EVENT_FIELDS).eq('status','pre')
-        .gte('start_ts',new Date(now).toISOString()).lte('start_ts',new Date(now+Math.max(1,F.hoursMax)*3600000).toISOString()).order('id'))
+        .gte('start_ts',new Date(now).toISOString()).lte('start_ts',new Date(now+Math.max(1,F.hoursMax)*3600000).toISOString()).order('id')),
+      readIncidents(cutoff,{until:new Date(now).toISOString()})
     ]);
     if(ev.error) throw ev.error;
     const nextEvents=new Map([...ev.data,...upcoming].map(e=>[e.id,e]));
     if(linkEvent?.data) nextEvents.set(linkEvent.data.id,linkEvent.data);
-    for(const e of await missingEvents(mv,nextEvents)) nextEvents.set(e.id,e);
-    const nextSignals={}, nextMoves={};
+    const statuses=incidentRows??Object.values(incidentsBy).flat().filter(r=>Date.parse(r.ts)>=Date.parse(cutoff));
+    for(const e of await missingEvents(mv.concat(statuses),nextEvents)) nextEvents.set(e.id,e);
+    const nextSignals={}, nextMoves={}, nextIncidents={};
+    for(const r of statuses)(nextIncidents[r.event_id]??=[]).push(r);
     for(const r of sg){
       (nextSignals[r.event_id]??=[]).push(r);
       if(!nextEvents.has(r.event_id)) nextEvents.set(r.event_id,{id:r.event_id,home:r.home,away:r.away,league:r.league,
         status:r.status,sport:r.sport,start_ts:r.start_ts,last_move_ts:r.ts_now});
     }
     for(const r of mv) (nextMoves[r.event_id]??=[]).push(r);
-    pairedEvents=matchingPairs(vm); events=[...nextEvents.values()]; signalsBy=nextSignals; movesBy=nextMoves; indexMatches(); alertCache.clear();
+    pairedEvents=matchingPairs(vm); events=[...nextEvents.values()]; signalsBy=nextSignals; movesBy=nextMoves;incidentsBy=nextIncidents; indexMatches(); alertCache.clear();
     cursor=mv.length?mv[mv.length-1].id:null;
+    if(incidentRows)incidentCursor=incidentRows.at(-1)?.id??null;
     document.getElementById('st-steams').textContent=sg.length;
     src.textContent='συνδεδεμένο';src.classList.add('live');
     document.getElementById('snapshot-time').textContent='ανάγνωση '+clockTime(Date.now());
@@ -625,23 +758,29 @@ async function checkUpdates(){
   try{
     if(Date.now()-lastSnapshot>=30000){await load(); return;}
     const cutoff=new Date(Date.now()-RAW_WINDOW).toISOString();
-    const fresh=await paged(()=>{
+    const [fresh,incidentPage]=await Promise.all([paged(()=>{
       let q=rawQuery(cutoff);
       if(cursor!=null) q=q.gt('id',cursor);
       return q.order('id');
-    });
-    if(!fresh.length) return;
+    }),incidentsReadable?readIncidents(cutoff,{after:incidentCursor}):null]);
+    const newStatuses=incidentPage??[];
+    if(!fresh.length && !newStatuses.length)return;
     const known=new Map(events.map(e=>[e.id,e]));
-    const more=await missingEvents(fresh,known);
+    const more=await missingEvents(fresh.concat(newStatuses),known);
     if(more.length){events.push(...more);indexMatches();alertCache.clear();}
     for(const r of fresh){
       (movesBy[r.event_id]??=[]).push(r);
       alertCache.delete(canonicalIds.get(r.event_id)??r.event_id);
     }
-    for(const [id,rows] of Object.entries(movesBy)) if(rows.some(r=>Date.parse(r.ts)<Date.parse(cutoff))){
-      movesBy[id]=rows.filter(r=>Date.parse(r.ts)>=Date.parse(cutoff));alertCache.delete(canonicalIds.get(Number(id))??Number(id));
+    for(const r of newStatuses){
+      (incidentsBy[r.event_id]??=[]).push(r);alertCache.delete(canonicalIds.get(r.event_id)??r.event_id);
     }
-    cursor=fresh[fresh.length-1].id;
+    const minTs=Date.parse(cutoff);
+    for(const records of [movesBy,incidentsBy])for(const [id,rows] of Object.entries(records))if(rows.some(r=>Date.parse(r.ts)<minTs)){
+      records[id]=rows.filter(r=>Date.parse(r.ts)>=minTs);alertCache.delete(canonicalIds.get(Number(id))??Number(id));
+    }
+    if(fresh.length)cursor=fresh.at(-1).id;
+    if(newStatuses.length)incidentCursor=newStatuses.at(-1).id;
     const refreshDesk=fresh.some(r=>cur!=null && eventIds(cur).includes(r.event_id)) && Date.now()-lastDeskRefresh>10000;
     document.getElementById('snapshot-time').textContent='ανάγνωση '+clockTime(Date.now());
     updateBoard(refreshDesk);

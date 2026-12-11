@@ -18,25 +18,67 @@ async function api(path:string, body?:unknown) {
 
 const SPORT: Record<string,string> = { football:"futbol", basketball:"basket", tennis:"tennis", soccer:"futbol" };
 
-function readingsFor(ev:any, odds:any[]){
-  const base = { ext_key:`is:${ev.id}`, sport: SPORT[ev.sport] ?? ev.sport, league: ev.league?.name ?? null,
-    home: ev.home_team?.name, away: ev.away_team?.name, start: ev.scheduled_at ?? null, status: ev.status==="live"?"live":"pre" };
-  if (!base.home || !base.away) return [];
-  // group full-time, open entries by book+market
-  const groups: Record<string, any[]> = {};
-  for (const o of odds){ if (o.period!=="full_time" || o.status==="suspended") continue; const bk=String(o.bookmaker||"").toUpperCase(); if(!bk) continue; (groups[`${bk}|${o.market_type}`] = groups[`${bk}|${o.market_type}`]||[]).push({...o, _bk:bk}); }
-  const out:any[] = [];
-  const spread = (o:any,a:string,b:string)=> Math.abs((+o.prices?.[a]||99)-(+o.prices?.[b]||99));
-  for (const key in groups){
-    const list = groups[key]; const bk = list[0]._bk; const mt = list[0].market_type;
-    const push=(m:string,sel:string,ln:any,od:any)=>{ const v=+od; if(v>1) out.push({ ...base, book:bk, period:"FT", mtype:m, selection:sel, line:ln??null, odds:v }); };
-    if (mt==="1x2"){ const o=list[0]; push("1X2","HOME",null,o.prices?.home); push("1X2","DRAW",null,o.prices?.draw); push("1X2","AWAY",null,o.prices?.away); }
-    else if (mt==="asian_handicap"){ const o=list.filter(x=>+x.prices?.home>1&&+x.prices?.away>1).sort((a,b)=>spread(a,"home","away")-spread(b,"home","away"))[0]; if(o){ push("HDP","HOME",o.line,o.prices.home); push("HDP","AWAY",o.line,o.prices.away); } }
-    else if (mt==="total"||mt==="totals"||mt==="over_under"){ const o=list.filter(x=>+x.prices?.over>1&&+x.prices?.under>1).sort((a,b)=>spread(a,"over","under")-spread(b,"over","under"))[0]; if(o){ push("TOT","OVER",o.line,o.prices.over); push("TOT","UNDER",o.line,o.prices.under); } }
-  }
-  return out;
+const PERIOD: Record<string,string> = {full_time:'FT', half_time:'1H'};
+const MARKET: Record<string,string> = { '1x2':'1X2', asian_handicap:'HDP', totals:'TOT', total:'TOT', over_under:'TOT' };
+const SIDES: Record<string,string[]> = { '1X2':['home','draw','away'], HDP:['home','away'], TOT:['over','under'] };
+
+function fixtureFields(ev:any) {
+  return { ext_key:'is:'+ev.id, sport:SPORT[ev.sport] ?? ev.sport, league:ev.league?.name ?? null,
+    home:ev.home_team?.name, away:ev.away_team?.name, start:ev.scheduled_at ?? null, status:ev.status==='live'?'live':'pre' };
 }
 
+type ContractObservation = {
+  book:string; period:string; mtype:string; line:number|null; availability:'open'|'suspended';
+  source_at:string; prices:Record<string,number>;
+};
+
+function observationsFor(odds:any[], snapshotTime:number) {
+  const unique = new Map<string, ContractObservation>();
+  const ambiguous = new Set<string>();
+  for (const quote of odds) {
+    const period=PERIOD[quote.period], mtype=MARKET[quote.market_type];
+    const book=String(quote.bookmaker || '').trim().toUpperCase();
+    const availability=quote.status, sourceTime=Date.parse(quote.as_of);
+    if (!period || !mtype || !book || !Number.isFinite(sourceTime) || sourceTime>snapshotTime ||
+        (availability!=='open' && availability!=='suspended')) continue;
+    const line=mtype==='1X2' ? null : quote.line;
+    if (mtype!=='1X2' && !Number.isFinite(line)) continue;
+    const prices:Record<string,number>={};
+    if (availability==='open') {
+      for (const side of SIDES[mtype]) {
+        const price=quote.prices?.[side];
+        if (typeof price==='number' && Number.isFinite(price) && price>1) prices[side.toUpperCase()]=price;
+      }
+    }
+    const row:ContractObservation={book,period,mtype,line,availability,source_at:new Date(sourceTime).toISOString(),prices};
+    const key=JSON.stringify([book,period,mtype,line]), prior=unique.get(key);
+    if (prior && prior.source_at>row.source_at) continue;
+    if (prior?.source_at===row.source_at) {
+      if (prior.availability!==availability || JSON.stringify(prior.prices)!==JSON.stringify(prices)) ambiguous.add(key);
+      continue;
+    }
+    ambiguous.delete(key);
+    unique.set(key,row);
+  }
+  return [...unique].filter(([key])=>!ambiguous.has(key)).map(([,row])=>row);
+}
+
+function readingsFor(fixture:ReturnType<typeof fixtureFields>, quotes:ContractObservation[]) {
+  // Retain one balanced line for each book, market and period, as in the original full-time collector.
+  const primary=new Map<string,{spread:number; row:ContractObservation}>();
+  for (const row of quotes) {
+    if (row.availability!=='open') continue;
+    const {book,period,mtype,prices}=row;
+    if (!Object.keys(prices).length) continue;
+    const sides=SIDES[mtype].map(side=>side.toUpperCase());
+    if (mtype!=='1X2' && sides.some(side=>prices[side]===undefined)) continue;
+    const spread=mtype==='1X2'?0:Math.abs(prices[sides[0]]-prices[sides[1]]);
+    const key=JSON.stringify([book,period,mtype]);
+    if (!primary.has(key) || spread<primary.get(key)!.spread) primary.set(key,{spread,row});
+  }
+  return [...primary.values()].flatMap(({row})=>Object.entries(row.prices).map(([selection,odds])=>
+    ({...fixture,book:row.book,period:row.period,mtype:row.mtype,line:row.line,quote_at:row.source_at,selection,odds})));
+}
 
 function selectFixtures(candidates:any[], limit:number, cycle:number) {
   // Allocate places across sport and stage before filling spare capacity.
@@ -117,27 +159,40 @@ Deno.serve(async (req:Request) => {
     }
     const selected=selectFixtures([...byId.values()],80,cycle);
     const counts:Record<string,number>={}, asOf:number[]=[];
-    let updated=0, ticks=0, moves=0, stale=0, partial=0;
+    let updated=0, ticks=0, moves=0, incidents=0, stale=0, partial=0;
     for(let i=0;i<selected.length;i+=20){
       const ids=selected.slice(i,i+20).map(e=>e.id);
-      const batch=await api('/odds/batch',{event_ids:ids,format:'decimal',period:'full_time'});
+      const batch=await api('/odds/batch',{event_ids:ids,format:'decimal'});
       rate=batch.rate;
       if(!Array.isArray(batch.body.data)) throw new Error('unexpected odds batch');
-      const readings:any[]=[];
+      const readings:any[]=[], observations:any[]=[];
       for(const entry of batch.body.data) {
         const ev=byId.get(entry.event_id), snap=entry.odds;
         if(!ev||entry.error||!snap){partial++; continue;}
         if(snap.stale){stale++;continue;}
-        const rs=readingsFor(ev,Array.isArray(snap.odds)?snap.odds:[]);
-        if(!rs.length) continue;
-        const t=Date.parse(snap.as_of); if(Number.isFinite(t)) asOf.push(t);
-        const band=ev.status+'_'+ev.sport; counts[band]=(counts[band]||0)+1;
-        readings.push(...rs.map(r=>({...r,as_of:Number.isFinite(t)?new Date(t).toISOString():null}))); updated++;
+        const t=Date.parse(snap.as_of);
+        if (!Number.isFinite(t) || !Array.isArray(snap.odds)) {partial++;continue;}
+        const fixture=fixtureFields(ev), quotes=observationsFor(snap.odds,t);
+        if(!quotes.length) continue;
+        const observedAt=new Date(t).toISOString();
+        observations.push({...fixture,as_of:observedAt,quotes});
+        const rs=readingsFor(fixture,quotes);
+        if(rs.length){
+          readings.push(...rs.map(r=>({...r,as_of:observedAt})));
+          const band=ev.status+'_'+ev.sport; counts[band]=(counts[band]||0)+1;
+          updated++;
+        }
+        asOf.push(t);
       }
       if(readings.length){
         const {data,error}=await DB.rpc('ingest_readings',{p:readings});
         if(error) throw new Error('ingestion failed');
         ticks+=data?.ticks||0; moves+=data?.moves||0;
+      }
+      if(observations.length){
+        const {data,error}=await DB.rpc('observe_market_availability',{p_snapshots:observations});
+        if(error) throw new Error('market status ingestion failed');
+        incidents+=data||0;
       }
     }
     if(cycle%10===0){
@@ -146,7 +201,7 @@ Deno.serve(async (req:Request) => {
         .order('score_requested_at',{ascending:true,nullsFirst:true}).limit(1).maybeSingle();
       if(oldest.data) await scoreFor(oldest.data.id).catch(()=>null);
     }
-    return json({ok:true,picked:selected.length,events_with_odds:updated,coverage:counts,ticks,moves,stale,partial,
+    return json({ok:true,picked:selected.length,events_with_odds:updated,coverage:counts,ticks,moves,incidents,stale,partial,
       provider_rate_limit:rate,latest_as_of:asOf.length?new Date(Math.max(...asOf)).toISOString():null});
   } catch(err) {
     return new Response(JSON.stringify({ok:false,error:String(err)}),{status:502,headers:{...cors,'content-type':'application/json'}});

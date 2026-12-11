@@ -46,10 +46,11 @@
         <input id="match-search" type="search" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
         <div class="board-options"><select id="sport-filter" aria-label="Άθλημα"><option value="">Όλα τα αθλήματα</option></select>
         <label id="quick-drop-label">Πτώση ≥ <input id="quick-drop" aria-label="Ελάχιστη πτώση απόδοσης σε ποσοστό" type="number" step="any" min="0" max="100" value="3"> %</label>
+        <label id="imminent-label"><input type="checkbox" id="imminent" checked> Επόμενη ώρα</label>
         <label><input id="favorites-filter" type="checkbox"> ★ Αγαπημένες διοργανώσεις</label></div>
-        <details class="quick-filters"><summary>Περισσότερα φίλτρα</summary><div class="board-options"><label id="imminent-label"><input type="checkbox" id="imminent" checked> Επόμενη ώρα</label>
+        <details class="quick-filters"><summary>Περισσότερα φίλτρα</summary><div class="board-options">
         <label id="quiet-label"><input type="checkbox" id="quiet"> Και αγώνες χωρίς κίνηση</label>
-        <label><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details><div class="feed-cadence" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span></div>
+        <label><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details><div class="feed-cadence" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span><span id="incident-health" hidden> · Αναστολές εκτός σύνδεσης</span></div>
       </div><div id="rows"><div class="empty">Φόρτωση αγώνων και αποδόσεων…</div></div>
     </div>
     <div class="detail"><div class="dpad" id="dpad"></div></div>
@@ -59,6 +60,8 @@
 <script src="./alerts.js"></script>
 <script src="./match-desk.js"></script>
 <script src="./turnover.js"></script>
+<script src="./exchange-quotes.js"></script>
+<script src="./pinnacle-drops.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
