@@ -186,7 +186,9 @@ const unusual=a=>a.patterns.some(p=>['large-drop','multi-book','reversal','marke
 function boardAlerts(e) {
   return buildAlerts(e).filter(a=>{
     if((filter==='pre' || filter==='live') && a.stage!==filter) return false;
-    if(filter==='pre' && !upcomingMatch(e) && !withinPrematchWindow(a.ts,a.kickoffAt??e.start_ts,imminent))return false;
+    if(!withinSelection(a.fixtureSnapshot||e))return false;
+    if(filter==='pre' && !upcomingMatch(e) && !withinPrematchWindow(a.ts,a.kickoffAt??e.start_ts,imminent) &&
+      !(imminent && imminentExceptions.has(observationKey(a))))return false;
     if(confirmedOnly && a.books.length<2) return false;
     if(moveMode==='patterns') return unusual(a);
     if(a.type==='synchronized') return false;
@@ -219,14 +221,13 @@ function historicalPre(e) {
 }
 function visible() {
   return boardMatches.filter(e=>{
-    if(!withinSelection(e)) return false;
     const alerts=boardAlerts(e);
     const showQuiet=includeQuiet && !confirmedOnly && filter!=='signals';
     if(alerts.length)return true;
     if(!showQuiet)return false;
-    if(filter==='pre')return upcomingMatch(e) || !!historicFixture(e,'pre');
-    if(filter==='live')return activeLive(e) || !!historicFixture(e,'live');
-    if(filter==='all')return hotEvents.has(e.id) || !!historicFixture(e,null);
+    if(filter==='pre')return (withinSelection(e) && upcomingMatch(e)) || !!historicFixture(e,'pre');
+    if(filter==='live')return (withinSelection(e) && activeLive(e)) || !!historicFixture(e,'live');
+    if(filter==='all')return (withinSelection(e) && hotEvents.has(e.id)) || !!historicFixture(e,null);
     return showQuiet || alerts.length>0;
   });
 }
@@ -253,7 +254,7 @@ function observationRows(e){
   return sourcesFor(e).flatMap(source=>recordsFor('move',source.id,movesBy).map(m=>{
     const lf=selectionLine(m.book,m.mtype,m.selection,m.line_from,source.ext_key);
     const lt=selectionLine(m.book,m.mtype,m.selection,m.line_to,source.ext_key);
-    return {eventId:e.id,sourceId:source.id,archiveContext:m.archiveContext,archived:m.archived,kickoffAt:m.kickoffAt??m.kickoff_at??source.start_ts,book:m.book,period:m.period,mtype:m.mtype,selection:m.selection,line:lt,
+    return {eventId:e.id,sourceId:source.id,rawId:m.id,fixtureSnapshot:m.fixtureSnapshot,archiveContext:m.archiveContext,archived:m.archived,kickoffAt:m.kickoffAt??m.kickoff_at??source.start_ts,book:m.book,period:m.period,mtype:m.mtype,selection:m.selection,line:lt,
       lf,lt,of:m.odds_from,ot:m.odds_to,ts:m.source_at || m.ts,collectedAt:m.ts,observedAt:m.observed_at,sourceAt:m.source_at,baselineStage:m.baseline_stage,baselineAt:m.baseline_at,stage:moveStage(source,m.source_at || m.ts,m.stage),
       score_home:m.score_home,score_away:m.score_away,score_as_of:m.score_as_of,clock:m.clock};
   }));
@@ -271,7 +272,7 @@ function incidentAlerts(e){
     const line=r.line==null?null:Number(r.line);
     if((r.mtype!=='1X2' && (line===null || !Number.isFinite(line))) || (r.mtype==='1X2' && line!==null))continue;
     if(!passSig({book:r.book,mtype:r.mtype,line,lineChanged:true},e.sport))continue;
-    found.push({...r,id:'incident-'+r.id,type:r.kind,incident:true,sourceId:source.id,line,books:[r.book],
+    found.push({...r,rawId:r.id,id:'incident-'+r.id,type:r.kind,incident:true,sourceId:source.id,line,books:[r.book],
       lineChanged:false,patterns:['market-status'],evidence:[]});
   }
   return found;
@@ -290,10 +291,17 @@ function buildAlerts(e){
     if(seen.has(id)) continue;
     seen.add(id);
     const pct=100*(ot-of)/of;
-    history.push({id:JSON.stringify([e.id,id]),type:'logged',sourceId:source.id,book:s.book,books:[s.book],period:s.period,mtype:s.mtype,selection:s.selection,
+    history.push({id:JSON.stringify([e.id,id]),type:'logged',rawId:s.id,fixtureSnapshot:s.fixtureSnapshot,sourceId:source.id,book:s.book,books:[s.book],period:s.period,mtype:s.mtype,selection:s.selection,
       line,of,ot,pct,ts:s.ts_now,archived:s.archived,kickoffAt:s.kickoffAt??s.kickoff_at??source.start_ts,baselineAt:s.baseline_at,baselineKind:s.baseline_kind,stage:moveStage(source,s.ts_now,s.stage),lineChanged:false,patterns:pct<=-15?['large-drop']:[],evidence:[]});
   }
-  const combined=observed.concat(history,incidentAlerts(e)).sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts));
+  const all=new Map();
+  for(const a of [...shelfAlerts(e),...observed,...history,...incidentAlerts(e)]){
+    const category=a.type==='synchronized' || a.type==='reversal' || a.incident || a.type==='logged'?a.type:'change';
+    const key=JSON.stringify([a.sourceId,a.rawId??a.id,category]);
+    const old=all.get(key);
+    if(!old || a.books.length>=old.books.length)all.set(key,a);
+  }
+  const combined=[...all.values()].sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts));
   alertCache.set(e.id,combined);
   return combined;
 }
@@ -353,8 +361,9 @@ function scoreAtMove(a){
   return 'Σκορ '+a.score_home+'–'+a.score_away+(a.clock?' · '+a.clock:'')+' στις '+clockTime(a.score_as_of);
 }
 function archivedSignal(a){return !!a && (Date.now()-Date.parse(a.ts)>RAW_WINDOW || a.archived===true);}
-function shownTime(ts){return new Date(ts).toDateString()===new Date().toDateString()?clockTime(ts):archiveStamp(ts)+' · '+clockTime(ts);}
+function shownTime(ts){const d=new Date(ts);return d.toDateString()===new Date().toDateString()?clockTime(ts):d.toLocaleString('el-GR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});}
 function alertLine(a,compact=false,fixture){
+  fixture=a.fixtureSnapshot||fixture;
   const isLine=a.lineChanged, isReversal=a.type==='reversal';
   const desc=movementName(a), market=escapeText(a.incident?incidentMarket(a,fixture):marketText(a,fixture));
   const primary=a.incident?escapeText(reportedPrices(a,fixture)):isLine?`${sline(a.lf)} → <b>${sline(a.lt)}</b>`:isReversal?`${num(a.reversal.from)} → ${num(a.reversal.low)} → <b>${num(a.reversal.to)}</b>`:`${num(a.of)} → <b>${num(a.ot)}</b> <span class="apct d">${a.pct.toFixed(1)}%</span>`;
@@ -377,10 +386,10 @@ function alertLine(a,compact=false,fixture){
 }
 
 const modeNames={drops:'πτώσεις αποδόσεων',patterns:'ασυνήθιστες κινήσεις',lines:'αλλαγές γραμμής',any:'κινήσεις'};
-function monitorNotice(count) {
+function monitorNotice(count,historicOnly=false) {
   const subject=filter==='live'?'live':'επερχόμενοι';
   const info=count===1?`1 ${filter==='live'?'live':'επερχόμενος'} αγώνας στα φίλτρα σου`:`${count} ${subject} αγώνες στα φίλτρα σου`;
-  return `<div class="empty"><strong>Δεν βρέθηκαν ${modeNames[moveMode]} με αυτά τα φίλτρα.</strong><p>${info}.</p>
+  return `<div class="empty"><strong>Δεν βρέθηκαν ${modeNames[moveMode]}${historicOnly?' σε επερχόμενους αγώνες':''} με αυτά τα φίλτρα.</strong><p>${info}.</p>
     ${count && (!includeQuiet || confirmedOnly)?'<button type="button" class="fbtn show-quiet">Δες τους αγώνες</button>':''}</div>`;
 }
 function attachQuietAction(el){
@@ -389,6 +398,24 @@ function attachQuietAction(el){
     includeQuiet=true;confirmedOnly=false;
     applyBoardPrefs();
   };
+}
+function syncRowNodes(el,entries){
+  const existing=new Map([...el.children].map(node=>[node.boardKey,node]));
+  let previous=null;
+  for(const [key,markup] of entries){
+    let node=existing.get(key);
+    if(!node || node.boardMarkup!==markup){
+      const template=document.createElement('template');template.innerHTML=markup;
+      const replacement=template.content.firstElementChild;
+      replacement.boardKey=key;replacement.boardMarkup=markup;
+      if(node)node.replaceWith(replacement);
+      node=replacement;
+    }
+    const place=previous?previous.nextElementSibling:el.firstElementChild;
+    if(node!==place)el.insertBefore(node,place);
+    previous=node;
+  }
+  while(previous?previous.nextElementSibling:el.firstElementChild)(previous?previous.nextElementSibling:el.firstElementChild).remove();
 }
 function renderRows(notify=false,keepPosition=notify){
   scheduleArchive();
@@ -404,7 +431,7 @@ function renderRows(notify=false,keepPosition=notify){
     return {e,signal:!!lead,ts:Date.parse(lead?.ts||quiet?.ts)||0};
   }).sort((a,b)=>Number(pinnedMatch(b.e))-Number(pinnedMatch(a.e)) ||
     Number(b.signal)-Number(a.signal) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts) || a.e.id-b.e.id).map(x=>x.e);
-  pingNew(list,notify);
+  rememberImminent(list);pingNew(list,notify);
   document.getElementById('board-count').textContent=list.length+(list.length===1?' αγώνας':' αγώνες');
   const el=document.getElementById('rows');
   const scoped=filter==='pre' || filter==='live';
@@ -417,48 +444,57 @@ function renderRows(notify=false,keepPosition=notify){
   if(showTransient)cur=transientMatch;
   if(!list.length){
     if(!showTransient)document.body.classList.remove('match-open');
-    el.innerHTML=scoped?monitorNotice(monitored):'<div class="empty"><strong>Δεν βρέθηκαν αγώνες με αυτά τα φίλτρα.</strong></div>';
+    syncRowNodes(el,[['notice',scoped?monitorNotice(monitored):'<div class="empty"><strong>Δεν βρέθηκαν αγώνες με αυτά τα φίλτρα.</strong></div>']]);
     attachQuietAction(el);
     return;
   }
-  const notice=filter==='pre' && list.every(historical)?monitorNotice(monitored):'';
+  const notice=filter==='pre' && list.every(historical)?monitorNotice(monitored,true):'';
+  const entries=notice?[['notice',notice]]:[];
   let lastSection=null;
-  el.innerHTML=notice+list.map(e=>{
+  for(const e of list){
     const alerts=boardAlerts(e);
     const nbooks=bookmakerCount(alerts.flatMap(a=>a.books));
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
+    const display=alerts[0]?.fixtureSnapshot||(!alerts.length && historicFixture(e,filter==='pre'||filter==='live'?filter:null)?.fixtureSnapshot)||e;
     const pinned=pinnedMatch(e);
     const section=pinned?'Καρφιτσωμένοι αγώνες':'';
     const title=section && section!==lastSection?`<h3 class="board-section">${section}</h3>`:'';lastSection=section;
     const historicalLabel=historical(e)?' · Πριν από την έναρξη · αγώνες που ξεκίνησαν':'';
     const status=activeLive(e)?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2">${phaseLabel(e)}</span>`;
-    return `${title}<div class="match-row"><div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
+    if(title)entries.push(['heading-'+section,title]);
+    entries.push([e.id,`<div class="match-row"><div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
       <div class="mhead">
         <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+(alerts.length===1?' κίνηση':' κινήσεις'):'Σε παρακολούθηση'}</span></div>
-        <div class="mteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</div>
-        <div class="mmeta"><span class="sr-only">${escapeText(sportNames[e.sport]||e.sport)} · </span>${escapeText(e.league)}${historicalLabel} ${nbooks?' · '+nbooks+(nbooks===1?' στοιχηματική':' στοιχηματικές')+' με καταγραφή':''}</div>
+        <div class="mteams">${sportIcon(display.sport)}${escapeText(display.home)} — ${escapeText(display.away)}</div>
+        <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)}${historicalLabel} ${nbooks?' · '+nbooks+(nbooks===1?' στοιχηματική':' στοιχηματικές')+' με καταγραφή':''}</div>
       </div>
       <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${more>0?`<div class="amore">+${more} ακόμα</div>`:''}</div>
     </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?'Ξεκαρφίτσωμα':'Καρφίτσωμα'} αγώνα"
-      aria-label="Καρφίτσωμα αγώνα ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`;
-  }).join('');
-  attachQuietAction(el);
-  if(anchor){const replacement=el.querySelector(`.mcard[data-id="${anchor.dataset.id}"]`);if(replacement)scroller.scrollTop+=replacement.getBoundingClientRect().top-anchorTop;}
-  for(const pin of el.querySelectorAll('.match-pin')){
-    pin.onclick=()=>{const event=eventById.get(Number(pin.dataset.pinId));if(event)toggleMatchPin(event);};
-    if(pin.dataset.pinId===focusedPin)pin.focus({preventScroll:true});
+      aria-label="Καρφίτσωμα αγώνα ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`]);
   }
-  for(const card of el.querySelectorAll('.mcard')) {
-    card.onclick=()=>{
+  syncRowNodes(el,entries);attachQuietAction(el);
+  if(anchor){const replacement=el.querySelector(`.mcard[data-id="${anchor.dataset.id}"]`);if(replacement)scroller.scrollTop+=replacement.getBoundingClientRect().top-anchorTop;}
+  if(!el.boundCards){
+    el.boundCards=true;
+    el.addEventListener('click',click=>{
+      const pin=click.target.closest('.match-pin');
+      if(pin){const event=eventById.get(Number(pin.dataset.pinId));if(event)toggleMatchPin(event);return;}
+      const card=click.target.closest('.mcard');
+      if(!card)return;
       cur=Number(card.dataset.id);linkedMatch=null;transientMatch=null;
       const event=eventById.get(cur);
       const stamp=boardAlerts(event)[0]?.ts || historicFixture(event,filter==='pre'||filter==='live'?filter:null)?.ts;
-      history.replaceState({...history.state,slBoardMatch:cur,slBoardStamp:stamp??null},'','#match/'+cur); document.body.classList.add('match-open');
-      renderRows(); renderDetail();
-    };
-    card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault(); card.click();}};
-    if(card.dataset.id===focusedCard && !document.body.classList.contains('match-open'))card.focus({preventScroll:true});
+      history.replaceState({...history.state,slBoardMatch:cur,slBoardStamp:stamp??null},'','#match/'+cur);
+      document.body.classList.add('match-open');renderRows();renderDetail();
+    });
+    el.addEventListener('keydown',key=>{
+      const card=key.target.closest('.mcard');
+      if(card && (key.key==='Enter'||key.key===' ')){key.preventDefault();card.click();}
+    });
   }
+  if(focusedPin)el.querySelector(`.match-pin[data-pin-id="${focusedPin}"]`)?.focus({preventScroll:true});
+  if(focusedCard && !document.body.classList.contains('match-open'))el.querySelector(`.mcard[data-id="${focusedCard}"]`)?.focus({preventScroll:true});
+
 }
 
 function compareCard(rows,fixture){
@@ -709,6 +745,7 @@ async function load(){
   if(loading) return;
   loading=true;
   const src=document.getElementById('src');
+  if(archiveSnapshotReady && Date.now()-lastSnapshot>RAW_WINDOW)activeArchiveKey='';
   const target=linkedMatch || hashMatch();
   try{
     const now=Date.now(), cutoff=new Date(now-RAW_WINDOW).toISOString();
@@ -736,12 +773,13 @@ async function load(){
     }
     for(const r of mv) (nextMoves[r.event_id]??=[]).push(r);
     retainExpired(movesBy,'move',cutoff);retainExpired(incidentsBy,'incident',cutoff);
-    for(const old of Object.values(signalsBy).flat()){
-      if(!nextSignals[old.event_id]?.some(r=>r.id===old.id)){
-        const source=eventById.get(old.event_id);
-        if(source){retained.events.set(source.id,source);retainRow('logged',{...old,kickoffAt:old.kickoff_at??source.start_ts,stage:moveStage(source,old.ts_now,old.stage)});}
-      }
+    const removedLogs={};
+    for(const [id,rows] of Object.entries(signalsBy)){
+      const current=new Set((nextSignals[id]||[]).map(r=>r.id));
+      const removed=rows.filter(r=>!current.has(r.id));
+      if(removed.length)removedLogs[id]=removed;
     }
+    retainExpired(removedLogs,'logged',new Date(now+60000).toISOString());
     hotPairs=vm;hotEvents=nextEvents;signalsBy=nextSignals;movesBy=nextMoves;incidentsBy=nextIncidents;
     refreshEventIndex();alertCache.clear();archiveSnapshotReady=true;
     cursor=mv.length?mv[mv.length-1].id:null;

@@ -81,7 +81,11 @@ async function loadHistory(expanded=false) {
     if(!sources.has(row.event_id))sources.set(row.event_id,new Map());
     sources.get(row.event_id).set(row.book,row);
   }
-  const end=Date.now(), start=end-desk.minutes*60000;
+  const e=eventById.get(desk.id), selected=JSON.parse(desk.key);
+  const reference=e && detailAlerts(e).find(a=>a.period===period && a.mtype===mtype && a.selection===selection &&
+    a.line===selected[4] && ({pre:'Pre-match',live:'Live'}[a.stage]===phase));
+  const end=archivedSignal(reference)?Math.min(Date.now(),Math.max(Date.parse(reference.ts),Date.parse(reference.collectedAt||reference.ts))):Date.now();
+  const start=end-desk.minutes*60000;
   area.textContent='Φόρτωση ιστορικού…';
   try {
     const batches=await Promise.all([...sources].map(async ([id,books])=>{

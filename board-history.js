@@ -29,24 +29,75 @@ function recordsFor(kind,id,hot){
   }
   return [...result.values()];
 }
+const sessionSignals=new Map();
+let sessionFilterSignature='';
+function rememberEvent(event){
+  const old=retained.events.get(event.id);
+  if(!old || (Date.parse(event.updated_at)||0)>=(Date.parse(old.updated_at)||0))retained.events.set(event.id,event);
+}
+function shelfSignature(){return JSON.stringify(F);}
+function shelfAlerts(e){
+  if(sessionFilterSignature!==shelfSignature())return [];
+  return sourcesFor(e).flatMap(source=>[...(sessionSignals.get(source.id)?.values()||[])].flat());
+}
 function retainExpired(hot,kind,cutoff){
-  const min=Date.parse(cutoff);
-  for(const rows of Object.values(hot))for(const r of rows){
-    if(Date.parse(kind==='logged'?r.ts_now:r.ts)>=min)continue;
-    const event=eventById.get(r.event_id);
-    if(!event)continue;
-    retained.events.set(event.id,event);
-    retainRow(kind,{...r,kickoffAt:r.kickoff_at??event.start_ts,stage:moveStage(event,r.ts_now||r.source_at||r.ts,r.stage)});
+  const min=Date.parse(cutoff),signature=shelfSignature();
+  if(sessionFilterSignature!==signature){sessionSignals.clear();sessionFilterSignature=signature;}
+  const affected=new Set();
+  for(const [id,rows] of Object.entries(hot))if(rows.some(r=>Date.parse(kind==='logged'?r.ts_now:r.ts)<min))affected.add(canonicalIds.get(Number(id))??Number(id));
+  for(const id of affected){
+    const fixture=eventById.get(id);
+    if(!fixture)continue;
+    const sourceIds=new Set(sourcesFor(fixture).map(e=>e.id));
+    const expired=new Set();
+    for(const sourceId of sourceIds)for(const r of hot[sourceId]||[])if(Date.parse(kind==='logged'?r.ts_now:r.ts)<min)expired.add(r.id);
+    for(const a of buildAlerts(fixture)){
+      if(a.archived)continue;
+      const used=kind==='move'?a.evidence.some(r=>expired.has(r.rawId)):kind==='incident'?a.incident && expired.has(a.rawId):a.type==='logged' && expired.has(a.rawId);
+      if(!used)continue;
+      const source=eventById.get(a.sourceId);
+      if(!source)continue;
+      rememberEvent(fixture);rememberEvent(source);
+      if(!sessionSignals.has(source.id))sessionSignals.set(source.id,new Map());
+      const groups=sessionSignals.get(source.id), bucket=[a.stage,a.type,a.lineChanged,a.patterns.includes('large-drop')].join('|');
+      const list=groups.get(bucket)||[];
+      if(list.some(x=>x.id===a.id))continue;
+      // Preserve current cards across the hot-window edge. Earlier evidence for
+      // any fixture is paged from the permanent archive when its log is opened.
+      const evidence=a.type==='reversal'?a.evidence:a.evidence.filter((r,i,rows)=>rows.findIndex(o=>o.book===r.book)===i);
+      list.push({...a,archived:true,evidence});list.sort((l,r)=>Date.parse(r.ts)-Date.parse(l.ts));
+      list.length=Math.min(4,list.length);groups.set(bucket,list);
+    }
+    alertCache.delete(id);
   }
 }
+let imminentExceptions;
+try{imminentExceptions=new Set(JSON.parse(localStorage.getItem('sl-imminent-observations')||'[]'));}catch{imminentExceptions=new Set();}
+function observationKey(a){return (a.incident?'i':a.type==='logged'?'s':'m')+String(a.rawId??a.id);}
+function rememberImminent(list){
+  if(filter!=='pre'||!imminent)return;
+  let changed=false;
+  for(const e of list){
+    if(!upcomingMatch(e))continue;
+    const eligible=boardAlerts(e);
+    const shown=cur===e.id && document.querySelector('.move-log[open]')?eligible:eligible.slice(0,1);
+    for(const a of shown){
+      if(withinPrematchWindow(a.ts,a.kickoffAt??e.start_ts,true))continue;
+      const key=observationKey(a);
+      if(!imminentExceptions.has(key)){imminentExceptions.add(key);changed=true;}
+    }
+  }
+  if(changed)try{localStorage.setItem('sl-imminent-observations',JSON.stringify([...imminentExceptions]));}catch{}
+}
 function unpackArchive(page){
-  for(const event of page.events||[])retained.events.set(event.id,event);
+  const snapshots=new Map((page.revisions||[]).map(r=>[r.revision,r]));
+  for(const event of page.events||[])rememberEvent(event);
   for(const pair of page.pairs||[])retained.pairs.set(JSON.stringify([pair.is_id,pair.xbet_id]),pair);
   function put(w,context){
     const data=w.data;
     if(!data || !['move','logged','incident','fixture'].includes(w.kind))return;
     const row={...data,id:data.id??w.id,event_id:w.event_id,stage:w.stage,kickoffAt:w.kickoff_at,
-      stageBasis:w.stage_basis,ts:data.ts||w.ts};
+      stageBasis:w.stage_basis,fixtureSnapshot:snapshots.get(w.revision),ts:data.ts||w.ts};
     if(w.kind==='fixture'){row.id=w.id;row.ts=w.ts;}
     if(w.kind==='logged')row.ts_now=data.ts_now||w.ts;
     if(w.kind==='move')row.source_at=data.source_at||w.ts;
@@ -58,6 +109,7 @@ function unpackArchive(page){
 function historicFixture(e,phase){
   let mostRecent=null;
   for(const source of sourcesFor(e))for(const row of retained.fixture.get(source.id)?.values()||[]){
+    if(!withinSelection(row.fixtureSnapshot||e))continue;
     if(phase && row.stage!==phase)continue;
     if(phase==='pre' && !withinPrematchWindow(row.ts,row.kickoffAt,imminent))continue;
     if(!mostRecent || Date.parse(row.ts)>Date.parse(mostRecent.ts))mostRecent=row;
@@ -73,7 +125,7 @@ function archiveScope(e=null){
   let state=archiveRequests.get(key);
   if(!state){
     const pref=archiveSettings[key]||{};
-    state={key,params,primary:{before:new Date(Date.now()-RAW_WINDOW).toISOString(),next:null,loaded:0,
+    state={key,params,primary:{before:pref.before&&Number.isFinite(Date.parse(pref.before))?pref.before:new Date(Date.now()-RAW_WINDOW).toISOString(),next:null,loaded:0,
       desired:Math.max(1,Number(pref.pages)||1)},jump:null,busy:false,error:false,used:false};
     if(!e && pref.jump && Number.isFinite(Date.parse(pref.jump)))state.jump={before:pref.jump,next:null,loaded:0,desired:Math.max(1,Number(pref.jumpPages)||1)};
     archiveRequests.set(key,state);
@@ -93,17 +145,17 @@ function updateArchiveControls(){
     segment.oldest?'Παλαιότερη σελίδα · '+archiveStamp(segment.oldest):'';
 }
 function storeArchiveProgress(state){
-  archiveSettings[state.key]={pages:state.primary.desired,jump:state.jump?.before,jumpPages:state.jump?.desired};
+  archiveSettings[state.key]={before:state.primary.before,pages:state.primary.desired,jump:state.jump?.before,jumpPages:state.jump?.desired};
   rememberArchive();
 }
 async function requestArchive(state){
   if(state.busy||!archiveSnapshotReady)return;
   state.busy=true;state.error=false;updateArchiveControls();
   try{
-    for(const segment of [state.primary,state.jump].filter(Boolean)){
+    for(const segment of [state.head,state.primary,state.jump].filter(Boolean)){
       while(segment.loaded<segment.desired && (!segment.loaded || segment.next)){
         const before=segment.next??{ts:segment.before,id:null};
-        const {data,error}=await sb.rpc('board_signal_archive',{...state.params,p_before_ts:before.ts,p_before_id:before.id,p_limit:180});
+        const {data,error}=await sb.rpc('board_signal_archive',{...state.params,p_before_ts:before.ts,p_before_id:before.id,p_limit:window.innerWidth<700?64:120});
         if(error || !data || !Array.isArray(data.rows))throw error||new Error('Unavailable archive');
         unpackArchive(data);segment.loaded++;
         segment.oldest=data.rows.at(-1)?.ts||segment.oldest;
@@ -122,6 +174,7 @@ function scheduleArchive(){
   const state=archiveScope();
   if(activeArchiveKey===state.key)return;
   activeArchiveKey=state.key;clearTimeout(archiveRefreshTimer);
+  if(Date.now()-Date.parse((state.head||state.primary).before)>RAW_WINDOW*2)state.head={before:new Date(Date.now()-RAW_WINDOW).toISOString(),loaded:0,desired:1,next:null};
   updateArchiveControls();
   archiveRefreshTimer=setTimeout(()=>{if(!document.hidden){state.used=true;requestArchive(state);}},160);
 }

@@ -23,6 +23,39 @@ function retrySeconds(retry: string | null) {
   return 600;
 }
 
+// Regular goals/games, corners and bookings can be separate event IDs with
+// identical teams and kickoff. Only the event catalog identifies those units.
+async function updateEventMetadata(key: string) {
+  const {data: pending, error} = await db.rpc('claim_pinnfeed_metadata');
+  if (error || !Array.isArray(pending)) return {status:'storage'};
+  if (!pending.length) return {status:'current'};
+  const ids = new Set<number>(pending.map(row => Number(row.provider_event)).filter(id => Number.isSafeInteger(id) && id > 0));
+  if (!ids.size) return {status:'current'};
+  const url = new URL('https://pinnfeed.io/v1/events');
+  url.search = new URLSearchParams({event:[...ids].join(','),include_started:'true',limit:'1000'}).toString();
+  // Free allows one request per second for the whole account.
+  await new Promise(resolve => setTimeout(resolve,1150));
+  const result = await fetch(url,{headers:{'x-api-key':key,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
+  if (!result.ok) {
+    await result.body?.cancel();
+    if (result.status === 429) await defer(retrySeconds(result.headers.get('retry-after')));
+    return {status:'provider',http:result.status};
+  }
+  const {events} = await result.json();
+  if (!Array.isArray(events)) return {status:'invalid_catalog'};
+  const rows = events.filter(e => e && ids.has(e.id) && typeof e.units === 'string' && e.units.trim() &&
+    typeof e.home === 'string' && e.home.trim() && typeof e.away === 'string' && e.away.trim() &&
+    typeof e.sport === 'string' && Number.isFinite(Date.parse(e.startTime)) && 'special' in e)
+    .map(e => ({provider_event:e.id,sport:e.sport,home:e.home.trim(),away:e.away.trim(),starts_at:e.startTime,
+      units:e.units.trim(),special:e.special !== null,parent_event:Number.isSafeInteger(e.parentId)?e.parentId:null,
+      league:typeof e.league === 'string'?e.league:(e.league?.name || '')}));
+  if (rows.length) {
+    const saved = await db.from('pinnfeed_events').upsert(rows,{onConflict:'provider_event',ignoreDuplicates:true});
+    if (saved.error) return {status:'storage'};
+  }
+  return {status:'ok',resolved:rows.length};
+}
+
 Deno.serve(async req => {
   if (req.method !== 'POST') return response(405,{status:'method'});
   const header = req.headers.get('X-SharpLine-Cron');
@@ -52,7 +85,9 @@ Deno.serve(async req => {
       if (result.error) return response(503,{status:'storage'});
       inserted = result.count ?? 0;
     }
-    return response(200,{status:'ok',observed:rows.length,inserted,delay_seconds:delay});
+    let metadata;
+    try { metadata = await updateEventMetadata(key); } catch { metadata = {status:'unavailable'}; }
+    return response(200,{status:'ok',observed:rows.length,inserted,delay_seconds:delay,metadata});
   } catch {
     return response(503,{status:'unavailable'});
   }
