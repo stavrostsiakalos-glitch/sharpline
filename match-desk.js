@@ -74,16 +74,16 @@ async function loadHistory(expanded=false) {
   const area=document.getElementById('desk-history');
   if (!area || !desk.key) return;
   const rev=++desk.history;
-  const [phase,period,mtype,selection]=JSON.parse(desk.key);
+  const [phase,period,mtype,selection,line]=JSON.parse(desk.key);
   const scope=desk.rows.filter(r=>contract(r)===desk.key);
   const sources=new Map();
   for(const row of scope){
     if(!sources.has(row.event_id))sources.set(row.event_id,new Map());
     sources.get(row.event_id).set(row.book,row);
   }
-  const e=eventById.get(desk.id), selected=JSON.parse(desk.key);
+  const e=eventById.get(desk.id);
   const reference=e && detailAlerts(e).find(a=>a.period===period && a.mtype===mtype && a.selection===selection &&
-    a.line===selected[4] && ({pre:'Pre-match',live:'Live'}[a.stage]===phase));
+    a.line===line && ({pre:'Pre-match',live:'Live'}[a.stage]===phase));
   const end=archivedSignal(reference)?Math.min(Date.now(),Math.max(Date.parse(reference.ts),Date.parse(reference.collectedAt||reference.ts))):Date.now();
   const start=end-desk.minutes*60000;
   area.textContent='Φόρτωση ιστορικού…';

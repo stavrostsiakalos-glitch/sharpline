@@ -250,12 +250,16 @@ const BOOKCOLOR={PINNACLE:'#E9BC63',SBOBET:'#4A90D9',CROWN:'#C94FA0',M8BET:'#E07
 const bookColor=b=>BOOKCOLOR[b]||'#8A98A6';
 const hhmm=ts=>ts?new Date(ts).toTimeString().slice(0,5):'';
 
+function recordedStage(source,ts,row){
+  if(row.archived || row.stageBasis)return ['pre','live'].includes(row.stage)?row.stage:'unknown';
+  return moveStage(source,ts,row.stage);
+}
 function observationRows(e){
   return sourcesFor(e).flatMap(source=>recordsFor('move',source.id,movesBy).map(m=>{
     const lf=selectionLine(m.book,m.mtype,m.selection,m.line_from,source.ext_key);
     const lt=selectionLine(m.book,m.mtype,m.selection,m.line_to,source.ext_key);
     return {eventId:e.id,sourceId:source.id,rawId:m.id,fixtureSnapshot:m.fixtureSnapshot,archiveContext:m.archiveContext,archived:m.archived,kickoffAt:m.kickoffAt??m.kickoff_at??source.start_ts,book:m.book,period:m.period,mtype:m.mtype,selection:m.selection,line:lt,
-      lf,lt,of:m.odds_from,ot:m.odds_to,ts:m.source_at || m.ts,collectedAt:m.ts,observedAt:m.observed_at,sourceAt:m.source_at,baselineStage:m.baseline_stage,baselineAt:m.baseline_at,stage:moveStage(source,m.source_at || m.ts,m.stage),
+      lf,lt,of:m.odds_from,ot:m.odds_to,ts:m.source_at || m.ts,collectedAt:m.ts,observedAt:m.observed_at,sourceAt:m.source_at,baselineStage:m.baseline_stage,baselineAt:m.baseline_at,stage:recordedStage(source,m.source_at || m.ts,m),
       score_home:m.score_home,score_away:m.score_away,score_as_of:m.score_as_of,clock:m.clock};
   }));
 }
@@ -292,7 +296,7 @@ function buildAlerts(e){
     seen.add(id);
     const pct=100*(ot-of)/of;
     history.push({id:JSON.stringify([e.id,id]),type:'logged',rawId:s.id,fixtureSnapshot:s.fixtureSnapshot,sourceId:source.id,book:s.book,books:[s.book],period:s.period,mtype:s.mtype,selection:s.selection,
-      line,of,ot,pct,ts:s.ts_now,archived:s.archived,kickoffAt:s.kickoffAt??s.kickoff_at??source.start_ts,baselineAt:s.baseline_at,baselineKind:s.baseline_kind,stage:moveStage(source,s.ts_now,s.stage),lineChanged:false,patterns:pct<=-15?['large-drop']:[],evidence:[]});
+      line,of,ot,pct,ts:s.ts_now,archived:s.archived,kickoffAt:s.kickoffAt??s.kickoff_at??source.start_ts,baselineAt:s.baseline_at,baselineKind:s.baseline_kind,stage:recordedStage(source,s.ts_now,s),lineChanged:false,patterns:pct<=-15?['large-drop']:[],evidence:[]});
   }
   const all=new Map();
   for(const a of [...shelfAlerts(e),...observed,...history,...incidentAlerts(e)]){

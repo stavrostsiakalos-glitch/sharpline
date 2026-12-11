@@ -21,12 +21,16 @@ function numberLine(value:unknown) {
   const raw=text(value);
   return /^[+-]?\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : null;
 }
-function selectQuotes(match:Json, observed:number, server:number):Reading[] {
+function selectQuotes(match:Json, server:number):Reading[] {
   const sport=text(match.sport), home=text(match.home), away=text(match.away), live=match.in_play===true;
+  const groupId=groups[sport][live?1:0];
+  const status=(match.group_status as Record<string,Json>|undefined)?.[groupId];
+  const observed=time(status?.polled_at);
+  if(status?.stale===true || observed>server)return [];
   const contracts=new Map<string,Reading>(), invalid=new Set<string>();
   const period=sport==="basketball" ? "B365_GAME" : "FT";
   for(const q of match.quotes as Json[]){
-    if(!q || text(q.fixture_id)!==match.id || text(q.group_id)!==groups[sport][live?1:0] || q.period || q.market_key ||
+    if(!q || text(q.fixture_id)!==match.id || text(q.group_id)!==groupId || q.period || q.market_key ||
       (live ? q.phase!=="inplay" : q.phase && q.phase!=="prematch")) continue;
     let mtype="1X2", selection:string|null, line:number|null=null;
     if(sport==="soccer" || sport==="tennis"){
@@ -47,8 +51,8 @@ function selectQuotes(match:Json, observed:number, server:number):Reading[] {
         !Number.isFinite(stamp) || stamp>server || (live && stamp<time(match.kickoff_utc) && !match.kickoff_estimated)){
       invalid.add(key);continue;
     }
-    // polled_at means the fixture was actually refreshed. server_time alone
-    // does not confirm that an older cached selection was re-read upstream.
+    // Fixture polled_at can reflect another market. Only a read of this group
+    // or the selection's own price change confirms the specific quote.
     const quote_at=new Date(stamp).toISOString(), as_of=new Date(Math.max(Number.isFinite(observed)?observed:stamp,stamp)).toISOString();
     const reading={period,mtype,selection,line,odds,quote_at,as_of};
     const prev=contracts.get(key);
@@ -80,7 +84,7 @@ export function normalizeBoard(payload:Json, now=Date.now()):Fixture[] {
       typeof m.in_play!=="boolean" || !Number.isFinite(start) || start>server+72*3600000 || start<server-12*3600000 ||
       (!m.in_play && start<=server) || (Number.isFinite(poll) && poll>server))continue;
     if(fixtures.has(id)) throw Error("Ambiguous fixture identity");
-    const readings=selectQuotes(m,poll,server);
+    const readings=selectQuotes(m,server);
     const score=m.in_play && ["soccer","basketball"].includes(m.sport) && Number.isFinite(poll)
       ? /^(\d{1,3})\s*[-:]\s*(\d{1,3})$/.exec(text(m.score)) : null;
     fixtures.set(id,{id,home,away,sport:sports[m.sport],league:text(m.league),start:new Date(start).toISOString(),

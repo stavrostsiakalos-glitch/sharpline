@@ -25,7 +25,7 @@ function recordsFor(kind,id,hot){
   const result=new Map(archive);
   for(const row of hot[id]||[]){
     const prior=result.get(row.id);
-    result.set(row.id,prior?{...row,stage:row.stage||prior.stage,kickoffAt:prior.kickoffAt,archiveContext:false}:row);
+    result.set(row.id,prior?{...row,stage:row.stage||prior.stage,stageBasis:prior.stageBasis,fixtureSnapshot:prior.fixtureSnapshot,kickoffAt:prior.kickoffAt,archiveContext:false}:row);
   }
   return [...result.values()];
 }
