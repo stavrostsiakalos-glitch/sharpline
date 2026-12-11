@@ -292,7 +292,7 @@ async function openDesk(e, refresh=false) {
     if (rev!==desk.revision || !el.isConnected) return;
     desk.rows=rows;renderLeadQuote(e);
     if(!desk.key){
-      const alert=boardAlerts(e)[0];
+      const alert=detailAlerts(e)[0];
       const row=alert && rows.find(r=>r.period===alert.period && r.mtype===alert.mtype && r.selection===alert.selection &&
         r.line===alert.line && ({pre:'Pre-match',live:'Live'}[alert.stage]===r.phase));
       if(row) desk.key=contract(row);
