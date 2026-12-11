@@ -184,3 +184,16 @@ td.num{font-family:var(--mono)}
   .alert{grid-template-columns:40px 1fr;gap:8px;padding:10px 13px}
   .dpad{padding:16px 14px 36px}
 }
+
+/* odds comparison grid */
+.cmpwrap{overflow-x:auto;margin:2px -2px 0}
+table.cmp{border-collapse:collapse;width:100%;font-size:12px;min-width:max-content}
+table.cmp th,table.cmp td{padding:6px 9px;border-bottom:1px solid var(--line2);white-space:nowrap}
+table.cmp th{font-weight:600;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.3px;position:sticky;top:0;background:var(--card)}
+table.cmp th.bc .dot2{margin-right:4px}
+table.cmp th.bc.sharp{color:var(--gold)}
+table.cmp th.bc.you{color:var(--you)}
+table.cmp td.mkcol,table.cmp th.mkcol{text-align:left;position:sticky;left:0;background:var(--card);font-weight:600;color:var(--text)}
+table.cmp td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.cmp td.faint{color:var(--faint)}
+table.cmp td.best{color:var(--rise);font-weight:800;background:rgba(31,157,100,.09);border-radius:4px}

@@ -156,6 +156,31 @@ function ladderCard(id){
     <table class="ladder"><thead><tr><th>Βιβλίο</th><th class="r">Επιλ.</th><th class="r">Γραμμή</th><th class="r">Τιμή</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+// odds comparison grid: for each market+selection+line, every book's price side by side (green = best price)
+function compareCard(id){
+  const rows=latestBy[id]||[];
+  if(!rows.length) return '';
+  const rank=b=>{const m=BOOKS[b]||{}; return m.sharp?0:(m.you?1:2);};
+  const bookset=[...new Set(rows.map(r=>r.book))].sort((a,b)=>(rank(a)-rank(b))||(a>b?1:-1));
+  const key=r=>r.mtype+'|'+r.selection+'|'+(r.line==null?'':r.line);
+  const groups={}; rows.forEach(r=>{(groups[key(r)]=groups[key(r)]||{})[r.book]=r;});
+  const order={HDP:0,TOT:1,'1X2':2};
+  const keys=Object.keys(groups).sort((a,b)=>{const A=a.split('|'),B=b.split('|');
+    return (order[A[0]]-order[B[0]])||(A[1]>B[1]?1:A[1]<B[1]?-1:0)||((+A[2]||0)-(+B[2]||0));});
+  const head='<th class="mkcol">Αγορά</th>'+bookset.map(b=>{const m=BOOKS[b]||{name:b};const cls=m.sharp?'sharp':m.you?'you':'';
+    return `<th class="r bc ${cls}"><span class="dot2" style="background:${bookColor(b)}"></span>${m.name}</th>`;}).join('');
+  const body=keys.map(k=>{const A=k.split('|'),mt=A[0],sel=A[1],ln=A[2];
+    const cells=bookset.map(b=>groups[k][b]);
+    const odds=cells.filter(Boolean).map(c=>+c.odds);
+    const best=odds.length>1?Math.max(...odds):null;
+    const label=`${MKT[mt]} ${selLabel(mt,sel)}${ln!==''?' '+sline(+ln):''}`;
+    const tds=cells.map(c=>{ if(!c) return '<td class="r num faint">—</td>';
+      const o=+c.odds; return `<td class="r num${o===best?' best':''}">${o.toFixed(2)}</td>`;}).join('');
+    return `<tr><td class="mkcol">${label}</td>${tds}</tr>`;}).join('');
+  return `<div class="card"><div class="ch"><h4>Σύγκριση αποδόσεων</h4><span class="sub">${bookset.length} βιβλία · <span style="color:var(--rise)">πράσινο</span> = καλύτερη τιμή</span></div>
+    <div class="cmpwrap"><table class="cmp"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+}
+
 function edgeCard(id){
   const rows=latestBy[id]||[];
   const you=rows.filter(r=>BOOKS[r.book]&&BOOKS[r.book].you);
@@ -214,6 +239,7 @@ function renderDetail(){
    ${signalsCard(e.id)}
    ${edgeCard(e.id)}
    ${needSharp?`<div class="card"><div class="body" style="color:var(--muted);font-size:12.5px;line-height:1.55">Μόνο <b style="color:var(--you)">1xBet</b> σε αυτό το ματς — δεν ταιριάχτηκε με sharp feed.</div></div>`:''}
+   ${compareCard(e.id)}
    ${movesCard(e.id)}
    ${ladderCard(e.id)}`;
 }
