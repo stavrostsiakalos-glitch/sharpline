@@ -4,11 +4,36 @@ function quoteNumber(value) {
   return Number(value);
 }
 
-function groupPriceMoves(moves, windowMinutes = 3, {acceptMove = () => true} = {}) {
-  const streams = new Map(), groups = new Map(), alerts = [];
+function bookmakerIdentity(book) {
+  const code = String(book || '').trim().toUpperCase();
+  return code === 'BET365_MOVI' ? 'BET365' : code;
+}
+
+// A lower quote can corroborate another book from its observation until it
+// rebounds, changes line/phase, or loses continuity with the next observation.
+function comparableUntil(history, index, windowMs, floorPct) {
+  const row = history[index], previous = history[index-1], stamp = Date.parse(row.ts);
+  const continuous = previous?.stage === row.stage && previous.sourceId === row.sourceId &&
+    previous.lt === row.lf && previous.ot === row.of;
+  const phase = row.baselineStage ?? row.baseline_stage ?? (continuous ? previous.stage : null);
+  const baseline = Date.parse(row.baselineAt ?? row.baseline_at ?? (continuous ? previous.ts : null));
+  if (phase !== row.stage || !Number.isFinite(baseline) || baseline >= stamp || stamp - baseline > windowMs ||
+      (previous && previous.sourceId === row.sourceId && !continuous)) return null;
+  for (let j=index+1; j<history.length; j++) {
+    const next = history[j], nextTime = Date.parse(next.ts);
+    if (nextTime > stamp + windowMs) break;
+    if (next.sourceId !== row.sourceId || next.stage !== row.stage || next.lf !== row.lt || next.lt !== row.lt ||
+        next.of !== history[j-1].ot || nextTime === Date.parse(history[j+1]?.ts) ||
+        !(next.ot > 1) || next.ot > row.of * (1 - floorPct / 100) + 1e-9) return nextTime;
+  }
+  return Infinity;
+}
+
+function groupPriceMoves(moves, windowMinutes = 3, {acceptMove = () => true, acceptSyncMove, syncFloorPct = 1} = {}) {
+  const streams = new Map(), groups = new Map(), syncGroups = new Map(), alerts = [];
   const windowMs = Math.max(0, windowMinutes) * 60000;
   for (const raw of moves) {
-    if (!raw.book || !raw.period || !raw.mtype || !raw.selection || !Number.isFinite(Date.parse(raw.ts))) continue;
+    if (typeof raw.book !== 'string' || !raw.book.trim() || !raw.period || !raw.mtype || !raw.selection || !Number.isFinite(Date.parse(raw.ts))) continue;
     const lf = raw.lf == null ? null : quoteNumber(raw.lf);
     const lt = raw.lt == null ? null : quoteNumber(raw.lt);
     const of = quoteNumber(raw.of), ot = quoteNumber(raw.ot);
@@ -25,16 +50,22 @@ function groupPriceMoves(moves, windowMinutes = 3, {acceptMove = () => true} = {
 
   function makeAlert(type, evidence) {
     const row = evidence[0]; // newest observation, including its own book and quote
-    const books = [...new Set(evidence.map(r => r.book))];
+    const sources = new Map();
+    for (const r of evidence) {
+      const family = bookmakerIdentity(r.book);
+      if (!sources.has(family)) sources.set(family,r.book);
+    }
+    const books = [...sources.values()];
     const patterns = [];
-    if (type === 'confirmed') patterns.push('multi-book');
+    if (type === 'confirmed' || type === 'synchronized') patterns.push('multi-book');
+    if (type === 'synchronized') patterns.push('synchronized-drop');
     if (row.lineChanged) patterns.push('line-shift');
     const largestDrop = type !== 'reversal' && !row.lineChanged
       ? evidence.reduce((best, r) => r.pct < best.pct ? r : best) : null;
     if (largestDrop && largestDrop.pct <= -15 + 1e-9) patterns.push('large-drop');
     if (type === 'reversal') patterns.push('reversal');
     const identity = [row.eventId, row.period, row.mtype, row.selection, row.stage, type, row.lf, row.lt, row.ts];
-    if (type !== 'confirmed') identity.push(row.book, row.of, row.ot);
+    if (type !== 'confirmed' && type !== 'synchronized') identity.push(row.book, row.of, row.ot);
     const id = JSON.stringify(identity);
     return {...row, id, type, evidence, books, firstTs:evidence[evidence.length - 1].ts, patterns, largestDrop};
   }
@@ -69,13 +100,22 @@ function groupPriceMoves(moves, windowMinutes = 3, {acceptMove = () => true} = {
         continue;
       }
 
-      if (!acceptMove(row)) continue;
-      if (!row.lineChanged) previousDrop = row;
+      const accepted = acceptMove(row);
+      if (accepted && !row.lineChanged) previousDrop = row;
       if (!knownStage) {
-        alerts.push(makeAlert(row.lineChanged ? 'line' : 'price', [row]));
+        if (accepted) alerts.push(makeAlert(row.lineChanged ? 'line' : 'price', [row]));
         continue;
       }
       const contract = JSON.stringify([row.eventId, row.stage, row.period, row.mtype, row.selection, row.lf, row.lt]);
+      if (acceptSyncMove && row.eventId != null && !row.lineChanged && syncFloorPct > 0 &&
+          row.pct <= -syncFloorPct + 1e-9 && acceptSyncMove(row)) {
+        const validUntil = comparableUntil(history,i,windowMs,syncFloorPct);
+        if (validUntil !== null) {
+          if (!syncGroups.has(contract)) syncGroups.set(contract, []);
+          syncGroups.get(contract).push({row, accepted, validUntil});
+        }
+      }
+      if (!accepted) continue;
       if (!groups.has(contract)) groups.set(contract, []);
       groups.get(contract).push(row);
     }
@@ -90,7 +130,7 @@ function groupPriceMoves(moves, windowMinutes = 3, {acceptMove = () => true} = {
       const first = rows[start];
       if (nextBook <= start) {
         nextBook = start + 1;
-        while (nextBook < rows.length && rows[nextBook].book === first.book) nextBook++;
+        while (nextBook < rows.length && bookmakerIdentity(rows[nextBook].book) === bookmakerIdentity(first.book)) nextBook++;
       }
       const time = Date.parse(first.ts);
       if (nextBook < rows.length && time - Date.parse(rows[nextBook].ts) <= windowMs) {
@@ -102,6 +142,41 @@ function groupPriceMoves(moves, windowMinutes = 3, {acceptMove = () => true} = {
         alerts.push(makeAlert(first.lineChanged ? 'line' : 'price', [first]));
         start++;
       }
+    }
+  }
+  // Ordinary two-book confirmations already present the same evidence. Track
+  // individual moves as well so a combined feed can replace a covered single.
+  const ordinary = new Map();
+  for (const alert of alerts) {
+    if (alert.type === 'price' || alert.type === 'confirmed') {
+      for (const row of alert.evidence) ordinary.set(row, alert);
+    }
+  }
+  for (const candidates of syncGroups.values()) {
+    candidates.sort((a,b) => Date.parse(b.row.ts) - Date.parse(a.row.ts) || a.row.book.localeCompare(b.row.book));
+    for (let start=0; start<candidates.length; start++) {
+      const stamp = Date.parse(candidates[start].row.ts);
+      let end = start;
+      const books = new Map(), confirmedBooks = new Map();
+      while (end<candidates.length && stamp - Date.parse(candidates[end].row.ts) <= windowMs) {
+        const candidate = candidates[end++];
+        if (candidate.validUntil <= stamp) continue;
+        const code = bookmakerIdentity(candidate.row.book);
+        if (!books.has(code)) books.set(code, candidate);
+        const existing = ordinary.get(candidate.row);
+        if (existing?.type === 'confirmed') {
+          if (!confirmedBooks.has(existing.id)) confirmedBooks.set(existing.id,new Set());
+          confirmedBooks.get(existing.id).add(code);
+        }
+      }
+      if (books.size < 3 || [...confirmedBooks.values()].some(set => set.size >= 2)) continue;
+      const participants = [...books.values()];
+      if (participants.every(c => c.accepted)) continue;
+      const evidence = participants.map(c => c.row);
+      const alert = makeAlert('synchronized', evidence);
+      alert.coveredAlertIds = evidence.map(row => ordinary.get(row)).filter(a => a?.type === 'price').map(a => a.id);
+      alerts.push(alert);
+      start = end - 1;
     }
   }
   return alerts.sort((a,b) => Date.parse(b.ts) - Date.parse(a.ts) || a.id.localeCompare(b.id));
@@ -128,6 +203,7 @@ function matchingPairs(rows) {
 function selectionLine(book,market,side,line,extKey) {
   if (line == null) return null;
   const value = quoteNumber(line);
+  if (book === 'BET365_MOVI') return value;
   const knownHomeBooks = ['PINNACLE','CROWN','M8BET','NOVA88','HKJC','MACAU','SBOBET'];
   const homeRelative = extKey?.startsWith('is:') || (!extKey?.startsWith('1xbet:') && knownHomeBooks.includes(book));
   return market === 'HDP' && side === 'AWAY' && homeRelative ? -value : value;
