@@ -8,6 +8,12 @@ const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sha
   '1XBET':{name:'1xBet',you:true}, '22BET':{name:'22Bet',you:true}, STOIXIMAN:{name:'Stoiximan'}, NOVIBET:{name:'Novibet'} };
 const MKT = { '1X2':'1Χ2', HDP:'Χάντικαπ', TOT:'Over/Under' };
 const SEL = { HOME:'1', DRAW:'X', AWAY:'2', OVER:'Over', UNDER:'Under' };
+// market-aware label: handicap shows the team side (not 1/2), totals Over/Under, 1X2 keeps 1/X/2
+function selLabel(mtype,sel){
+  if(mtype==='HDP') return sel==='HOME'?'Τοπική':'Φιλοξ.';
+  if(mtype==='TOT') return sel==='OVER'?'Over':'Under';
+  return SEL[sel]||sel;
+}
 
 let events=[], latestBy={}, movesBy={}, signalsBy={}, cur=null, filter='pre';
 let soundOn=false, audioCtx=null, seenConfirmed=new Set(), firstLoad=true;
@@ -96,7 +102,7 @@ function alertLine(a){
   const dots=a.books.map(b=>`<span class="dot2" style="background:${bookColor(b)}"></span>`).join('');
   const names=a.books.map(b=>(BOOKS[b]||{name:b}).name).join(', ');
   const icon=a.type==='confirmed'?'✔✔':'↱';
-  const mkt=`${MKT[a.mtype]} ${SEL[a.selection]||''}${a.line!=null?' '+sline(a.line):''}`;
+  const mkt=`${MKT[a.mtype]} ${selLabel(a.mtype,a.selection)}${a.line!=null?' '+sline(a.line):''}`;
   const linepart=(a.lf!=null&&a.lt!=null&&a.lf!==a.lt)?`<span class="a">${sline(a.lf)}</span> → ${sline(a.lt)} · `:'';
   const pct=a.pct!=null?`<span class="apct ${dir}">${(a.pct>0?'+':'')+a.pct.toFixed(1)}%</span>`:'';
   return `<div class="alert">
@@ -141,19 +147,40 @@ function ladderCard(id){
     body+=`<tr><td colspan="4" style="color:var(--faint);font-size:11px;padding-top:14px">${MKT[mt]}</td></tr>`;
     body+=groups[mt].sort((a,b)=>(a.selection>b.selection?1:-1)).map(r=>{const b=BOOKS[r.book]||{name:r.book};const cls=b.sharp?'sharp':b.you?'you':'';
       return `<tr><td><span class="bk ${cls}"><span class="tag"></span><b>${b.name}</b>${b.sharp?'<s>sharp</s>':b.you?'<s>εσύ</s>':''}</span></td>
-        <td class="r">${SEL[r.selection]||r.selection}</td><td class="r num">${sline(r.line)||'—'}</td><td class="r num">${num(r.odds)}</td></tr>`;}).join('');
+        <td class="r">${selLabel(r.mtype,r.selection)}</td><td class="r num">${sline(r.line)||'—'}</td><td class="r num">${num(r.odds)}</td></tr>`;}).join('');
   }
   if(!body) body='<tr><td colspan="4" class="age">χωρίς γραμμές</td></tr>';
   return `<div class="card"><div class="ch"><h4>Τρέχουσες γραμμές</h4><span class="sub">${new Set(rows.map(r=>r.book)).size} βιβλία</span></div>
     <table class="ladder"><thead><tr><th>Βιβλίο</th><th class="r">Επιλ.</th><th class="r">Γραμμή</th><th class="r">Τιμή</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+function edgeCard(id){
+  const rows=latestBy[id]||[];
+  const you=rows.filter(r=>BOOKS[r.book]&&BOOKS[r.book].you);
+  const sharps=rows.filter(r=>BOOKS[r.book]&&BOOKS[r.book].sharp);
+  if(!you.length || !sharps.length) return '';
+  const out=[];
+  you.forEach(y=>{
+    const sh=sharps.filter(s=>s.mtype===y.mtype && s.selection===y.selection && (y.mtype==='1X2' || (''+s.line)===(''+y.line)));
+    if(!sh.length) return;
+    const avgSharp=sh.reduce((a,s)=>a+ +s.odds,0)/sh.length;
+    out.push({mtype:y.mtype,selection:y.selection,line:y.line,you:+y.odds,sharp:avgSharp,gap:(+y.odds-avgSharp)});
+  });
+  if(!out.length) return '';
+  const body=out.sort((a,b)=>b.gap-a.gap).map(o=>`<tr>
+    <td>${MKT[o.mtype]} ${selLabel(o.mtype,o.selection)}${o.line!=null?' '+sline(o.line):''}</td>
+    <td class="r num" style="color:var(--you)">${o.you.toFixed(2)}</td>
+    <td class="r num" style="color:var(--gold)">${o.sharp.toFixed(2)}</td>
+    <td class="r"><span class="edge ${o.gap>=0?'u':'d'}">${o.gap>=0?'+':''}${o.gap.toFixed(2)}</span></td></tr>`).join('');
+  return `<div class="card"><div class="ch"><h4>Edge · 1xBet vs sharp</h4><span class="sub">+ = καλύτερη τιμή στη 1xBet</span></div>
+    <table class="ladder"><thead><tr><th>Αγορά</th><th class="r">1xBet</th><th class="r">sharp</th><th class="r">edge</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
 function signalsCard(id){
   const ss=(signalsBy[id]||[]).slice().sort((a,b)=>(+a.pct)-(+b.pct));
   if(!ss.length) return '';
   const body=`<table class="ladder"><tbody>${ss.map(s=>{const b=BOOKS[s.book]||{name:s.book};
     return `<tr><td><span class="bk ${b.sharp?'sharp':''}"><span class="tag"></span><b>${b.name}</b></span></td>
-      <td>${MKT[s.mtype]} ${SEL[s.selection]||''}${s.line!=null?' '+sline(s.line):''}</td>
+      <td>${MKT[s.mtype]} ${selLabel(s.mtype,s.selection)}${s.line!=null?' '+sline(s.line):''}</td>
       <td class="r num">${num(s.odds_from)}<span style="color:var(--drop)"> → </span>${num(s.odds_to)}</td>
       <td class="r"><span class="edge d">${(+s.pct).toFixed(1)}%</span></td></tr>`;}).join('')}</tbody></table>`;
   return `<div class="card" style="border-color:var(--drop)"><div class="ch"><h4 style="color:var(--drop)">⚡ Σήματα — απότομη πτώση</h4><span class="sub">${ss.length}</span></div><div class="body" style="padding:8px 6px">${body}</div></div>`;
@@ -163,7 +190,7 @@ function movesCard(id){
   let body;
   if(!ms.length) body='<div class="age" style="padding:6px 2px">Καμία κίνηση ακόμα — μόλις αλλάξει γραμμή θα εμφανιστεί εδώ.</div>';
   else body=`<table class="ladder"><tbody>${ms.map(m=>{const drop=(+m.odds_to)<(+m.odds_from);
-    return `<tr><td>${MKT[m.mtype]} ${SEL[m.selection]||''}</td>
+    return `<tr><td>${MKT[m.mtype]} ${selLabel(m.mtype,m.selection)}</td>
       <td class="r num">${sline(m.line_from)||'—'}<span style="color:var(--faint)"> → </span>${sline(m.line_to)||'—'}</td>
       <td class="r num">${num(m.odds_from)} → ${num(m.odds_to)}</td>
       <td class="r"><span class="edge ${drop?'d':'u'}">${m.pct!=null?(m.pct>0?'+':'')+(+m.pct).toFixed(1)+'%':''}</span></td>
@@ -183,7 +210,8 @@ function renderDetail(){
    <div class="dhead"><div><div class="dteams">${e.home} — ${e.away}</div><div class="dlg">${e.league||''}</div></div>
      <div class="dsc"><div class="s">${e.status==='live'?'LIVE':'·'}</div><div class="c ${e.status==='live'?'':'pre'}">${e.status==='live'?'':'ξεκινά '+fmtKick(e)}</div></div></div>
    ${signalsCard(e.id)}
-   ${needSharp?`<div class="card"><div class="body" style="color:var(--muted);font-size:12.5px;line-height:1.55">Μόνο <b style="color:var(--you)">1xBet</b> σε αυτό το ματς — δεν ταιριάχτηκε ακόμα με sharp feed.</div></div>`:''}
+   ${edgeCard(e.id)}
+   ${needSharp?`<div class="card"><div class="body" style="color:var(--muted);font-size:12.5px;line-height:1.55">Μόνο <b style="color:var(--you)">1xBet</b> σε αυτό το ματς — δεν ταιριάχτηκε με sharp feed.</div></div>`:''}
    ${movesCard(e.id)}
    ${ladderCard(e.id)}`;
 }
