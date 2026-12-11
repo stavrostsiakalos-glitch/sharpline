@@ -23,7 +23,7 @@ let soundOn=false, audioCtx=null, seenConfirmed=new Set(), firstLoad=true;
 const BOOK_UNIVERSE=['PINNACLE','CROWN','PANDA','SABA','FB','M8BET','SBOBET','IMSPORTS','TSPORTS','BTI','CMD368','WBET','UG','FONBET','BET365','1XBET','22BET','NOVA88','HKJC','MACAU','STOIXIMAN','NOVIBET'];
 const BOOKLABEL={M8BET:'M88',IMSPORTS:'IM Sports',TSPORTS:'T-Sports',WBET:'Wbet',FONBET:'Fonbet',BET365:'Bet365','1XBET':'1xBet','22BET':'22Bet',PANDA:'Panda',SABA:'SABA',FB:'FB',BTI:'BTI',CMD368:'CMD368',UG:'UG'};
 const bookName=b=>(BOOKS[b]&&BOOKS[b].name)||BOOKLABEL[b]||b;
-const FDEF={books:null, markets:['HDP','TOT','1X2'], lineTypes:['Q','H','W'], oddsMin:1.6, oddsMax:2.0, minDrop:10, lineMin:0.25, lineMax:0.75};
+const FDEF={books:null, markets:['HDP','TOT','1X2','COR','CRD'], lineTypes:['Q','H','W'], oddsMin:1.6, oddsMax:2.0, minDrop:8, lineMin:0.25, lineMax:0.75, hoursMin:0, hoursMax:72, minLimit:0};
 function loadF(){ try{ return Object.assign({},FDEF,JSON.parse(localStorage.getItem('sl-filters'))||{}); }catch(_){ return {...FDEF}; } }
 let F=loadF(); const saveF=()=>localStorage.setItem('sl-filters',JSON.stringify(F));
 const bookOn=b=> !F.books || F.books.includes(b);
@@ -70,7 +70,9 @@ function latestSigTs(id){ const s=signalsBy[id]; return s&&s.length? Math.max(..
 function visible(){
   if(filter==='all') return events;                 // all matches, by last move
   let evs=events.filter(e=>sigPass(e.id));           // only events with a signal that passes the filters
-  if(filter==='pre') evs=evs.filter(e=>e.status==='pre');
+  if(filter==='pre'){ evs=evs.filter(e=>e.status==='pre');
+    evs=evs.filter(e=>{ if(e.start_ts==null) return true; const h=(new Date(e.start_ts)-Date.now())/3600000;
+      return h>=F.hoursMin-0.02 && h<=F.hoursMax+0.02; }); }   // "hours before kickoff" window
   else if(filter==='live') evs=evs.filter(e=>e.status==='live');
   return evs.sort((a,b)=>latestSigTs(b.id)-latestSigTs(a.id));   // newest signal on top, older stay below
 }
@@ -339,7 +341,7 @@ function buildFilterPanel(){
   for(const id in latestBy) latestBy[id].forEach(s=>seen.add(s.book));
   const books=[...seen];
   const bk=books.map(b=>fchip('fbk',b,bookName(b),bookOn(b))).join('');
-  const mk=[['HDP','Χάντικαπ'],['TOT','Over/Under'],['1X2','1Χ2']].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');
+  const mk=[['HDP','Χάντικαπ'],['TOT','Over/Under'],['1X2','1Χ2'],['COR','Corners'],['CRD','Cards']].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');
   const lt=[['Q','Quarter (.25/.75)'],['H','Half (.5)'],['W','Whole (0,1,2…)']].map(a=>fchip('flt',a[0],a[1],F.lineTypes.includes(a[0]))).join('');
   const el=document.getElementById('fpanel');
   el.innerHTML=`
@@ -350,6 +352,8 @@ function buildFilterPanel(){
     <div class="frow"><span class="flab">Αρχική απόδοση</span><div class="fset">${fnum('foMin',F.oddsMin)}<span class="fdash">–</span>${fnum('foMax',F.oddsMax)}</div></div>
     <div class="frow"><span class="flab">Ελάχ. πτώση</span><div class="fset">${fnum('fdrop',F.minDrop)}<span class="funit">%</span></div></div>
     <div class="frow"><span class="flab">Χάντικαπ (γραμμή)</span><div class="fset">${fnum('flMin',F.lineMin)}<span class="fdash">–</span>${fnum('flMax',F.lineMax)}<span class="funit">goals</span></div></div>
+    <div class="frow"><span class="flab">Ώρες πριν (pre)</span><div class="fset">${fnum('fhMin',F.hoursMin)}<span class="fdash">–</span>${fnum('fhMax',F.hoursMax)}<span class="funit">h · μόνο ματς που ξεκινούν σε αυτό το παράθυρο (βάλε 0–1 για τα επικείμενα)</span></div></div>
+    <div class="frow"><span class="flab">Min. Pinnacle limit</span><div class="fset">${fnum('flim',F.minLimit)}<span class="funit">$ · ανενεργό μέχρι να τραβήξουμε τα limits από το feed</span></div></div>
     <div class="frow ffoot"><button class="fbtn" id="fReset">↺ Προτεινόμενα (AsianHub)</button><button class="fbtn prim" id="fClose">Εφαρμογή & κλείσιμο</button></div>`;
   el.oninput=el.onchange=readPanel;
   el.querySelectorAll('.fchip input').forEach(cb=>cb.addEventListener('change',()=>cb.closest('.fchip').classList.toggle('on',cb.checked)));
@@ -366,6 +370,8 @@ function readPanel(){
   if(!isNaN(g('foMin'))) F.oddsMin=g('foMin'); if(!isNaN(g('foMax'))) F.oddsMax=g('foMax');
   if(!isNaN(g('fdrop'))) F.minDrop=g('fdrop');
   if(!isNaN(g('flMin'))) F.lineMin=g('flMin'); if(!isNaN(g('flMax'))) F.lineMax=g('flMax');
+  if(!isNaN(g('fhMin'))) F.hoursMin=g('fhMin'); if(!isNaN(g('fhMax'))) F.hoursMax=g('fhMax');
+  if(!isNaN(g('flim'))) F.minLimit=g('flim');
   saveF(); renderRows(); renderDetail();
 }
 (function(){ const b=document.getElementById('filt'); if(!b) return;
