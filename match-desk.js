@@ -1,9 +1,8 @@
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[ch]);
 const contract = row => JSON.stringify([row.phase, row.period, row.mtype, row.selection, row.line == null ? null : Number(row.line)]);
-const contractLabel = r => [r.phase, r.period, MKT[r.mtype] || r.mtype, selLabel(r.mtype,r.selection),
-  r.line == null ? '' : r.mtype === 'TOT' ? Number(r.line) : sline(r.line)].filter(v => v !== '').join(' · ');
-const clockTime = ts => new Date(ts).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const contractLabel = r => r.phase+' · '+marketText(r,r.fixture);
+const clockTime = ts => new Date(ts).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const desk = {id:null, sourceKey:'', rows:[], key:null, minutes:60, book:'', revision:0, history:0};
 
 function groupsForDesk(rows) {
@@ -24,34 +23,39 @@ function freshQuote(r) {
   return age>=-5000 && age<=(BOOKS[r.book]?.you?90000:180000);
 }
 
+function quotePhase(stage,ts,source,book) {
+  if(stage==='pre') return 'Pre-match';
+  if(stage==='live') return 'Live';
+  if(source?.start_ts){
+    if(Date.parse(ts)<Date.parse(source.start_ts)) return 'Pre-match';
+    if(source.status==='live') return 'Live';
+  }
+  return 'Άγνωστη φάση · '+bookName(book);
+}
+
 function renderDeskControls() {
   const el=document.getElementById('market-desk');
   if (!el) return;
+  const historyExpanded=!!el.querySelector('#desk-history details[open]');
   const groups=groupsForDesk(desk.rows);
-  if (!groups.size) { el.textContent='Δεν υπάρχουν καταγεγραμμένες τιμές για τον αγώνα.'; return; }
+  if (!groups.size) { el.textContent='Δεν υπάρχουν καταγεγραμμένες αποδόσεις για τον αγώνα.'; return; }
   const options=[...groups].sort((a,b)=>b[1].size-a[1].size ||
     contractLabel([...a[1].values()][0]).localeCompare(contractLabel([...b[1].values()][0]),'el',{numeric:true}));
   if (!groups.has(desk.key)) desk.key=options[0][0];
-  const rows=[...groups.get(desk.key).values()].sort((a,b)=>Number(freshQuote(b))-Number(freshQuote(a)) || Number(b.odds)-Number(a.odds));
+  const rows=[...groups.get(desk.key).values()].sort((a,b)=>Number(freshQuote(b))-Number(freshQuote(a)) || Date.parse(b.ts)-Date.parse(a.ts) || bookName(a.book).localeCompare(bookName(b.book)));
   if (!rows.some(r=>r.book===desk.book)) desk.book='';
-  const sharps=rows.filter(r=>BOOKS[r.book]?.sharp && freshQuote(r));
-  const mean=sharps.length ? sharps.reduce((sum,r)=>sum+Number(r.odds),0)/sharps.length : null;
-  const spreads=mean==null ? '' : rows.filter(r=>BOOKS[r.book]?.you && freshQuote(r)).map(r=>{
-    const diff=Number(r.odds)-mean;
-    return `<div class="spread">${escapeText(bookName(r.book))} ${num(r.odds)} · μ.ό. sharp ${num(mean)} · διαφορά ${diff>=0?'+':''}${diff.toFixed(2)}</div>`;
-  }).join('');
   const quoteRows=rows.map(r=>`<tr><th scope="row"><i style="background:${bookColor(r.book)}"></i>${escapeText(bookName(r.book))}</th>
-      <td>${num(r.odds)}</td><td>${clockTime(r.ts)}</td><td class="${freshQuote(r)?'':'old-quote'}">${r.seen_at ? clockTime(r.source_at || r.seen_at)+(freshQuote(r)?'':' · παλιά'):'—'}</td></tr>`).join('');
-  el.innerHTML=`<label class="contract-select">Αγορά · περίοδος · επιλογή · γραμμή
+      <td>${num(r.odds)}</td><td>${clockTime(r.ts)}</td><td class="${freshQuote(r)?'':'old-quote'}">${r.seen_at ? clockTime(r.source_at || r.seen_at)+(freshQuote(r)?'':' · παλαιότερη καταγραφή'):'—'}</td></tr>`).join('');
+  el.innerHTML=`<label class="contract-select">Επιλογή αγοράς
     <select id="desk-contract">${options.map(([k,rs])=>`<option value="${escapeText(k)}" ${k===desk.key?'selected':''}>${escapeText(contractLabel([...rs.values()][0]))} (${rs.size})</option>`).join('')}</select></label>
-    <div class="desk-summary"><h3>Τελευταίες τιμές</h3><span>${rows.length} στοιχηματικές</span></div>
-    <table class="desk-table"><thead><tr><th>Στοιχηματική</th><th>Απόδοση</th><th>Αλλαγή</th><th>Πηγή / έλεγχος</th></tr></thead><tbody>${quoteRows}</tbody></table>${spreads}
     <div class="desk-summary"><h3>Ιστορικό αποδόσεων</h3>
-      <label><select id="desk-range" aria-label="Χρονικό παράθυρο">${[15,60,180,720].map(m=>`<option value="${m}" ${m===desk.minutes?'selected':''}>${m<60?m+' λεπτά':m/60+' ώρ.'}</option>`).join('')}</select></label></div>
-    <div id="desk-history" aria-live="polite"></div>`;
+      <label><select id="desk-range" aria-label="Χρονικό παράθυρο">${[15,60,180,720].map(m=>`<option value="${m}" ${m===desk.minutes?'selected':''}>${m<60?m+' λεπτά':m===60?'1 ώρα':m/60+' ώρες'}</option>`).join('')}</select></label></div>
+    <div id="desk-history" aria-live="polite"></div>
+    <div class="desk-summary"><h3>Τελευταίες αποδόσεις</h3><span>${rows.length} ${rows.length===1?'στοιχηματική':'στοιχηματικές'}</span></div>
+    <table class="desk-table"><thead><tr><th>Στοιχηματική</th><th>Απόδοση</th><th>Ώρα αλλαγής</th><th>Ώρα καταγραφής</th></tr></thead><tbody>${quoteRows}</tbody></table>`;
   el.querySelector('#desk-contract').onchange=e=>{desk.key=e.target.value; desk.book=''; renderDeskControls();};
   el.querySelector('#desk-range').onchange=e=>{desk.minutes=Number(e.target.value); loadHistory();};
-  loadHistory();
+  loadHistory(historyExpanded);
 }
 
 async function paged(query) {
@@ -65,27 +69,37 @@ async function paged(query) {
   }
 }
 
-async function loadHistory() {
+async function loadHistory(expanded=false) {
   const area=document.getElementById('desk-history');
   if (!area || !desk.key) return;
   const rev=++desk.history;
-  const [phase,period,mtype,selection,line]=JSON.parse(desk.key);
+  const [phase,period,mtype,selection]=JSON.parse(desk.key);
   const scope=desk.rows.filter(r=>contract(r)===desk.key);
-  // Query each source separately. Kickoff times may differ across providers.
-  const sources=new Map(scope.map(r=>[r.event_id,r]));
+  const sources=new Map();
+  for(const row of scope){
+    if(!sources.has(row.event_id))sources.set(row.event_id,new Map());
+    sources.get(row.event_id).set(row.book,row);
+  }
   const end=Date.now(), start=end-desk.minutes*60000;
   area.textContent='Φόρτωση ιστορικού…';
   try {
-    const batches=await Promise.all([...sources.values()].map(source=>paged(()=>{
-      let q=sb.from('ticks').select('id,book,ts,odds').eq('event_id',source.event_id)
-        .eq('period',period).eq('mtype',mtype).eq('selection',selection)
-        .gte('ts',new Date(start).toISOString()).lte('ts',new Date(end).toISOString());
-      if (source.kickoff) {
-        q=phase==='Pre-match' ? q.lt('ts',source.kickoff) : q.gte('ts',source.kickoff);
+    const batches=await Promise.all([...sources].map(async ([id,books])=>{
+      const all=await paged(()=>sb.from('ticks').select('id,event_id,book,ts,odds,line,stage').eq('event_id',id)
+        .in('book',[...books.keys()]).eq('period',period).eq('mtype',mtype).eq('selection',selection)
+        .gte('ts',new Date(start).toISOString()).lte('ts',new Date(end).toISOString())
+        .order('ts').order('id'));
+      const prev=new Map(), selected=[];
+      for(const tick of all){
+        const quote=books.get(tick.book);
+        const actualPhase=quotePhase(tick.stage,tick.ts,{start_ts:quote.kickoff,status:quote.sourceStatus},tick.book);
+        const actualLine=tick.line==null?null:Number(tick.line);
+        const rawLine=quote.rawLine==null?null:Number(quote.rawLine);
+        if(actualPhase!==phase || actualLine!==rawLine){prev.delete(tick.book);continue;}
+        selected.push({...tick,previousTickId:prev.get(tick.book)});
+        prev.set(tick.book,tick.id);
       }
-      q=line==null ? q.is('line',null) : q.eq('line',source.rawLine);
-      return q.order('ts',{ascending:false}).order('id',{ascending:false});
-    })));
+      return selected;
+    }));
     const ticks=batches.flat().sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts) || b.id-a.id);
     if (rev!==desk.history || !area.isConnected) return;
     if (!ticks.length) { area.textContent='Καμία καταγραφή στο επιλεγμένο διάστημα.'; return; }
@@ -98,10 +112,12 @@ async function loadHistory() {
         ${books.map(b=>`<option value="${escapeText(b)}" ${b===desk.book?'selected':''}>${escapeText(bookName(b))}</option>`).join('')}</select></label>
         <canvas aria-label="Καταγεγραμμένες αποδόσεις στον χρόνο"></canvas>
         <div class="chart-key">${books.filter(b=>!desk.book||desk.book===b).map(b=>`<span><i style="background:${bookColor(b)}"></i>${escapeText(bookName(b))}</span>`).join('')}</div>
-        <details><summary>Καταγραφές (${shown.length})</summary><div class="hist-scroll"><table class="desk-table"><thead><tr><th>Ώρα</th><th>Στοιχηματική</th><th>Απόδοση</th></tr></thead><tbody>${shown.map(t=>`<tr><td>${clockTime(t.ts)}</td><td>${escapeText(bookName(t.book))}</td><td>${num(t.odds)}</td></tr>`).join('')}</tbody></table></div></details>`;
+        <details ${expanded?'open':''}><summary>Καταγραφές (${shown.length})</summary><div class="hist-scroll"><table class="desk-table"><thead><tr><th>Ώρα</th><th>Στοιχηματική</th><th>Απόδοση</th></tr></thead><tbody>${shown.map(t=>`<tr><td>${clockTime(t.ts)}</td><td>${escapeText(bookName(t.book))}</td><td>${num(t.odds)}</td></tr>`).join('')}</tbody></table></div></details>`;
+      area.querySelector('details').ontoggle=e=>{expanded=e.currentTarget.open;};
       area.querySelector('#history-book').onchange=e=>{desk.book=e.target.value; draw();};
       const canvas=area.querySelector('canvas');
-      const paint=()=>paintTicks(canvas,points,start,end);
+      const paint=()=>{if(canvas.isConnected) paintTicks(canvas,points,start,end);};
+      desk.repaint=paint;
       paint();
       if (desk.observer) desk.observer.disconnect();
       desk.observer=new ResizeObserver(paint); desk.observer.observe(canvas);
@@ -111,28 +127,142 @@ async function loadHistory() {
 }
 
 function paintTicks(canvas, ticks, start, end) {
-  const w=Math.round(canvas.clientWidth), h=160, ratio=window.devicePixelRatio || 1;
-  if (!w) return;
-  canvas.width=Math.round(w*ratio); canvas.height=Math.round(h*ratio);
-  const ctx=canvas.getContext('2d'); ctx.scale(ratio,ratio);
-  const style=getComputedStyle(canvas);
-  const color=k=>style.getPropertyValue(k);
-  const low=Math.min(...ticks.map(t=>Number(t.odds)),Infinity);
-  const high=Math.max(...ticks.map(t=>Number(t.odds)),-Infinity);
-  if (!Number.isFinite(low)||!Number.isFinite(high)) return;
-  const pad=Math.max((high-low)*0.1,0.015), min=low-pad, max=high+pad;
-  const left=44,right=w-12,top=11,bottom=h-27;
-  ctx.font='11px system-ui'; ctx.textAlign='left';
-  for(let i=0;i<4;i++){
-    const y=top+(bottom-top)*i/3;
-    ctx.fillStyle=color('--muted'); ctx.fillText((max-(max-min)*i/3).toFixed(2),2,y+4);
-    ctx.strokeStyle=color('--line'); ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(right,y); ctx.stroke();
+  const width = canvas.clientWidth, height = canvas.clientHeight || 180;
+  if (!width || !height) return;
+  const ratio = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.scale(ratio, ratio);
+  const style = getComputedStyle(canvas);
+  const color = (key, fallback) => style.getPropertyValue(key).trim() || fallback;
+  const ink = color('--muted', '#657485'), grid = color('--line', '#dce0e5');
+  const paper = color('--panel', '#ffffff');
+  ctx.font = '12px ui-monospace, monospace';
+  ctx.textBaseline = 'middle';
+  canvas.setAttribute('role', 'img');
+
+  const points = [];
+  let low = Infinity, high = -Infinity;
+  for (const tick of ticks) {
+    const time = Date.parse(tick.ts), odds = Number(tick.odds);
+    if (!tick.book || !Number.isFinite(time) || time < start || time > end ||
+        !Number.isFinite(odds) || odds <= 1) continue;
+    points.push({tick, time, odds});
+    low = Math.min(low, odds);
+    high = Math.max(high, odds);
   }
-  ctx.fillText(hhmm(start),left,h-4); ctx.textAlign='right'; ctx.fillText(hhmm(end),right,h-4);
-  for(const t of ticks) {
-    const x=left+(Date.parse(t.ts)-start)/(end-start)*(right-left);
-    const y=bottom-(Number(t.odds)-min)/(max-min)*(bottom-top);
-    ctx.fillStyle=bookColor(t.book); ctx.beginPath(); ctx.arc(x,y,3.8,0,Math.PI*2); ctx.fill();
+  if (!points.length) {
+    const text = 'Καμία έγκυρη καταγραφή στο διάστημα.';
+    canvas.setAttribute('aria-label', text);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ink;
+    ctx.fillText(text, width / 2, height / 2, width - 12);
+    return;
+  }
+
+  points.sort((a,b) => a.time - b.time);
+  const first = points[0].time, last = points[points.length - 1].time;
+  const span = last - first;
+  const axisSpan = span ? Math.max(span, Math.min(30000, end - start)) : 0;
+  const axisStart = Math.max(start, Math.min(first - (axisSpan - span) / 2, end - axisSpan));
+  const axisEnd = axisStart + axisSpan;
+  const timeFormat = new Intl.DateTimeFormat('el-GR', {hour:'2-digit', minute:'2-digit',
+    ...(span < 300000 ? {second:'2-digit'} : {}), hourCycle:'h23'});
+  canvas.setAttribute('aria-label', 'Ιστορικό αποδόσεων, ' + points.length + ' καταγραφές, ' +
+    timeFormat.format(first) + ' έως ' + timeFormat.format(last) + ', αποδόσεις ' +
+    low.toFixed(2) + ' έως ' + high.toFixed(2) + '. Οι ακριβείς αποδόσεις δίνονται στον πίνακα καταγραφών.');
+
+  // Cover the observed time range. A lone snapshot sits in the middle of the plot.
+  const pad = Math.max((high - low) * 0.08, 0.01);
+  const idealStep = Math.max((high - low + 2 * pad) / 4, 0.01);
+  const power = 10 ** Math.floor(Math.log10(idealStep));
+  const step = [1,2,5,10].find(n => n * power >= idealStep - 1e-9) * power;
+  const min = Math.max(1, Math.floor((low - pad) / step + 1e-9) * step);
+  const max = Math.ceil((high + pad) / step - 1e-9) * step;
+  const left = Math.ceil(ctx.measureText(max.toFixed(2)).width) + 10, right = width - 8;
+  const top = 11, bottom = height - 31;
+  if (right <= left || bottom <= top) return;
+  const x = t => axisSpan ? left + (t - axisStart) / axisSpan * (right - left) : (left + right) / 2;
+  const y = odds => bottom - (odds - min) / (max - min) * (bottom - top);
+
+  ctx.textAlign = 'right';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= Math.round((max - min) / step); i++) {
+    const value = min + i * step, row = y(value);
+    ctx.fillStyle = ink;
+    ctx.fillText(value.toFixed(2), left - 8, row);
+    ctx.strokeStyle = grid;
+    ctx.beginPath(); ctx.moveTo(left, row); ctx.lineTo(right, row); ctx.stroke();
+  }
+
+  const timeLabel = (t, align) => {
+    ctx.strokeStyle = grid;
+    ctx.beginPath(); ctx.moveTo(x(t), bottom); ctx.lineTo(x(t), bottom + 4); ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.textAlign = align;
+    ctx.fillText(timeFormat.format(t), x(t), bottom + 17);
+  };
+  if (!axisSpan) {
+    timeLabel(first, 'center');
+  } else {
+    const labelWidth = Math.ceil(ctx.measureText(timeFormat.format(axisStart)).width);
+    timeLabel(axisStart, 'left');
+    // Keep interior labels on clock intervals and clear of both end labels.
+    const spacing = labelWidth + 18;
+    const idealMs = axisSpan * spacing / (right - left);
+    const interval = [1000,2000,5000,10000,15000,30000,60000,120000,300000,600000,900000,
+      1800000,3600000,7200000,10800000,21600000,43200000,86400000].find(v => v >= idealMs);
+    if (interval) {
+      for (let t = Math.ceil(axisStart / interval) * interval; t < axisEnd; t += interval) {
+        if (x(t) - left > spacing + labelWidth / 2 && right - x(t) > spacing + labelWidth / 2)
+          timeLabel(t, 'center');
+      }
+    }
+    timeLabel(axisEnd, 'right');
+  }
+
+  const streams = new Map(), locations = new Map();
+  for (const point of points) {
+    const {tick, time, odds} = point;
+    const key = JSON.stringify([tick.event_id, tick.book, tick.period, tick.mtype, tick.selection, tick.line, tick.stage]);
+    if (!streams.has(key)) streams.set(key, []);
+    streams.get(key).push(point);
+    const location = time + '|' + odds;
+    if (!locations.has(location)) locations.set(location, {time, odds, books:new Set()});
+    locations.get(location).books.add(tick.book);
+  }
+
+  ctx.setLineDash([2.5, 3]); ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6;
+  for (const stream of streams.values()) {
+    ctx.strokeStyle = bookColor(stream[0].tick.book);
+    ctx.beginPath();
+    for (let i = 1; i < stream.length; i++) {
+      const a = stream[i - 1], b = stream[i], gap = b.time - a.time;
+      if (gap <= 0 || gap > 90000 || a.time === stream[i - 2]?.time || b.time === stream[i + 1]?.time) continue;
+      // loadHistory checks every quote in this book's stream, including
+      // intervening line/phase changes, before supplying a predecessor.
+      if (b.tick.event_id == null || a.tick.id == null || b.tick.previousTickId == null ||
+          String(a.tick.id) !== String(b.tick.previousTickId)) continue;
+      ctx.moveTo(x(a.time), y(a.odds)); ctx.lineTo(x(b.time), y(b.odds));
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1; ctx.setLineDash([]);
+  const radius = locations.size > (right - left) / 4 ? 2.5 : 3.5;
+  for (const {time, odds, books} of locations.values()) {
+    const cx = x(time), cy = y(odds);
+    const size = books.size > 1 ? radius + 1.3 : radius;
+    const sweep = 2 * Math.PI / books.size;
+    let angle = -Math.PI / 2;
+    for (const book of books) {
+      ctx.fillStyle = bookColor(book);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, size, angle, angle + sweep); ctx.closePath(); ctx.fill();
+      angle += sweep;
+    }
+    ctx.strokeStyle = paper; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.arc(cx, cy, size, 0, 2 * Math.PI); ctx.stroke();
   }
 }
 
@@ -149,20 +279,27 @@ async function openDesk(e, refresh=false) {
   ++desk.history;
   if (desk.observer) desk.observer.disconnect();
   try {
-    const [quotes,metadata]=await Promise.all([paged(()=>sb.from('latest').select('event_id,book,period,mtype,selection,line,odds,ts,seen_at,source_at')
-      .in('event_id',ids).order('event_id').order('book').order('period').order('mtype').order('selection')), sb.from('events').select('id,start_ts,status').in('id',ids)]);
+    const [quotes,metadata]=await Promise.all([paged(()=>sb.from('latest').select('event_id,book,period,mtype,selection,line,odds,ts,seen_at,source_at,stage')
+      .in('event_id',ids).order('event_id').order('book').order('period').order('mtype').order('selection')), sb.from('events').select('id,start_ts,status,ext_key').in('id',ids)]);
     if(metadata.error) throw metadata.error;
     const sources=new Map(metadata.data.map(source=>[source.id,source]));
     const rows=quotes.map(row=>{
       const source=sources.get(row.event_id);
       const kickoff=source?.start_ts;
-      let phase='Άγνωστη φάση · '+bookName(row.book);
-      if(kickoff && Date.parse(row.source_at||row.seen_at||row.ts)<Date.parse(kickoff)) phase='Pre-match';
-      else if(kickoff && source?.status==='live') phase='Live';
-      return {...row,phase,kickoff,rawLine:row.line,line:selectionLine(row.book,row.mtype,row.selection,row.line)};
+      const phase=quotePhase(row.stage,row.source_at||row.seen_at||row.ts,source,row.book);
+      return {...row,fixture:e,phase,kickoff,sourceStatus:source?.status,rawLine:row.line,line:selectionLine(row.book,row.mtype,row.selection,row.line,source?.ext_key)};
     });
     if (rev!==desk.revision || !el.isConnected) return;
-    desk.rows=rows; el.dataset.ready='true'; renderDeskControls();
-    document.getElementById('all-quotes').innerHTML=compareCard(rows);
-  } catch {if (rev===desk.revision && el.isConnected) el.textContent='Δεν φορτώθηκαν οι τιμές του αγώνα.';}
+    desk.rows=rows;renderLeadQuote(e);
+    if(!desk.key){
+      const alert=boardAlerts(e)[0];
+      const row=alert && rows.find(r=>r.period===alert.period && r.mtype===alert.mtype && r.selection===alert.selection &&
+        r.line===alert.line && ({pre:'Pre-match',live:'Live'}[alert.stage]===r.phase));
+      if(row) desk.key=contract(row);
+    }
+    el.dataset.ready='true'; renderDeskControls();
+    const comparison=document.getElementById('all-quotes'), priorOpen=!!comparison.querySelector('details[open]');
+    comparison.innerHTML=compareCard(rows,e);
+    if(priorOpen && comparison.firstElementChild)comparison.firstElementChild.open=true;
+  } catch {if (rev===desk.revision && el.isConnected) el.textContent='Δεν φορτώθηκαν οι αποδόσεις του αγώνα.';}
 }
