@@ -41,6 +41,7 @@ const help = [
   '/filter 🏓 μαζί 2 10 — πτώση ≥10% σε καθεμία από τουλάχιστον 2 στοιχηματικές.',
   '/filter 🏓 αποδόσεις 1,60 3,00 — εύρος διαθέσιμης τιμής.',
   '/filter 🏓 αρχικά — επαναφορά του συγκεκριμένου αθλήματος.',
+  'Με /filter ⚽ βλέπεις ποιο όριο ισχύει ανάλογα με το πόσο απέχει η σέντρα.',
   largeDropNote,
   'Για άλλο άθλημα βάλε το δικό του emoji ή όνομα. /filters δείχνει τις ρυθμίσεις σου.',
 ].join('\n');
@@ -100,6 +101,13 @@ function parse(text: string, profiles: Profile[]): Action | undefined {
 }
 
 function summary(p: Profile) {
+  if (p.sport === 'futbol') {
+    const pre = p.single_pre_pct === null ? 'κλειστό' :
+      `τελευταίο 24ωρο ${pct(p.single_pre_pct)} · νωρίτερα ${pct(Math.max(15, p.single_pre_pct))}`;
+    return [label(p.sport), `Πριν και live · ${pct(p.multi_pct)} σε καθεμία από ${p.min_books}+ στοιχηματικές`,
+      `1 στοιχηματική πριν · ${pre}`, `1 στοιχηματική live · ${pct(p.single_live_pct)}`,
+      'Στο live απαιτείται ίδιο επιβεβαιωμένο σκορ πριν και μετά την πτώση.', `Τιμή ${price(p.odds_min)}–${price(p.odds_max)}`].join('\n');
+  }
   return `${label(p.sport)}\n${p.min_books}+ στοιχηματικές ${pct(p.multi_pct)} η καθεμία · Τιμή ${price(p.odds_min)}–${price(p.odds_max)}\n1 στοιχηματική · πριν ${pct(p.single_pre_pct)} · live ${pct(p.single_live_pct)}`;
 }
 
