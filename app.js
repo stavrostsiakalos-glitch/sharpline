@@ -132,6 +132,7 @@ function indexMatches() {
   }
   boardMatches=events.filter(e=>(canonicalIds.get(e.id)??e.id)===e.id);
   if(cur!=null) cur=canonicalIds.get(cur)??cur;
+  if(transientMatch!=null)transientMatch=canonicalIds.get(transientMatch)??transientMatch;
 }
 function sourcesFor(e){
   const peer=eventById.get(pairedEvents.get(e.id));
@@ -335,7 +336,7 @@ function renderRows(notify=false){
   const monitored=scoped?boardMatches.filter(e=>withinSelection(e) && (filter==='pre'?upcomingMatch(e):activeLive(e))).length:0;
   const showTransient=transientMatch!=null && eventById.has(transientMatch);
   if(!showTransient && !list.some(e=>e.id===cur)){
-    if(cur!=null && hashMatch()!=null)closeMatch();
+    if(cur!=null && linkedMatch==null && hashMatch()!=null)closeMatch();
     cur=list[0]?.id??null;
   }
   if(showTransient)cur=transientMatch;
@@ -539,8 +540,9 @@ async function load(){
   if(loading) return;
   loading=true;
   const src=document.getElementById('src');
+  const target=linkedMatch || hashMatch();
   try{
-    const target=linkedMatch || hashMatch(), now=Date.now(), cutoff=new Date(now-RAW_WINDOW).toISOString();
+    const now=Date.now(), cutoff=new Date(now-RAW_WINDOW).toISOString();
     const [ev,sg,vm,mv,linkEvent,upcoming]=await Promise.all([
       sb.from('events').select(EVENT_FIELDS)
         .in('status',['pre','live']).order('last_move_ts',{ascending:false,nullsFirst:false}).order('id').limit(500),
@@ -576,7 +578,10 @@ async function load(){
   }catch(err){
     src.textContent='εκτός σύνδεσης';src.classList.remove('live');
     if(!events.length) document.getElementById('rows').textContent='Δεν φορτώθηκε ο πίνακας. Αυτόματη επανάληψη σε 30″.';
-  }finally{loading=false;lastSnapshot=Date.now();}
+  }finally{
+    loading=false;lastSnapshot=Date.now();
+    if(linkedMatch!=null && linkedMatch!==target)load();
+  }
 }
 function resolveMatchLink(){
   const requested=linkedMatch;
