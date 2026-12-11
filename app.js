@@ -80,6 +80,8 @@ function boardAlerts(e) {
   return e.status==='pre'?alerts:[];
 }
 const sportNames={futbol:'Ποδόσφαιρο',basket:'Μπάσκετ',tennis:'Τένις'};
+const sportEmoji={futbol:'⚽',football:'⚽',soccer:'⚽',basket:'🏀',basketball:'🏀',tennis:'🎾',hockey:'🏒',volleyball:'🏐',handball:'🤾',baseball:'⚾',rugby:'🏉',cricket:'🏏',table_tennis:'🏓',esports:'🎮'};
+const sportIcon=sport=>`<span aria-hidden="true" class="sport-icon">${sportEmoji[sport]||'🏅'}</span>`;
 const leagueKey=e=>JSON.stringify([e.sport,e.league||'']);
 let favorites; try{favorites=new Set(JSON.parse(localStorage.getItem('sl-leagues')||'[]'));}catch{favorites=new Set();}
 function visible(){
@@ -187,7 +189,7 @@ function renderRows(){
     return `${title}<div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}">
       <div class="mhead">
         <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+' σήματα':'Χωρίς σήμα'}</span></div>
-        <div class="mteams">${escapeText(e.home)} — ${escapeText(e.away)}</div>
+        <div class="mteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</div>
         <div class="mmeta">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} ${nbooks?' · '+nbooks+' στοιχ. με καταγραφή':''}</div>
       </div>
       <div class="alist">${shown.map(alertLine).join('')||'<div class="amore">χωρίς σήμα ακόμα</div>'}${more>0?`<div class="amore">+${more} ακόμα</div>`:''}</div>
@@ -267,7 +269,7 @@ function renderDetail(refresh=false){
   if(pad.dataset.event!==String(e.id) || !pad.querySelector('#market-desk')){
     pad.innerHTML=`<button id="back-board" class="fbtn">← Αγώνες</button>
        <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="Αγαπημένη λίγκα"></button></div>
-       <h2 class="dteams">${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
+       <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
        <section class="card desk-card"><div class="ch"><h4>Ανάλυση αγοράς</h4></div><div id="market-desk">Φόρτωση τιμών…</div></section>
        <div id="all-quotes"></div><section class="card"><div class="ch"><h4>Κινήσεις αγώνα</h4></div><div id="match-alerts"></div></section>`;
     pad.dataset.event=String(e.id);

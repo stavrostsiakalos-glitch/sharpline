@@ -273,3 +273,5 @@ table.cmp td.best{color:var(--rise);font-weight:800;background:rgba(31,157,100,.
 .desk-table .old-quote{color:var(--muted);font-size:11px}
 
 .st.live2 b{font-weight:500;color:var(--text);margin-left:5px}.dsc{max-width:48%;text-align:right;font-size:12px}
+
+.sport-icon{display:inline-block;margin-inline-end:.4em;font-size:.95em;vertical-align:baseline}
