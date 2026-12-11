@@ -9,7 +9,8 @@ const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sha
 const MKT = { '1X2':'1Χ2', HDP:'Χάντικαπ', TOT:'Over/Under' };
 const SEL = { HOME:'1', DRAW:'X', AWAY:'2', OVER:'Over', UNDER:'Under' };
 
-let events=[], latestBy={}, movesBy={}, signalsBy={}, cur=null, filter='signals';
+let events=[], latestBy={}, movesBy={}, signalsBy={}, cur=null, filter='pre';
+let soundOn=false, audioCtx=null, seenConfirmed=new Set(), firstLoad=true;
 
 function fmtKick(e){
   if(e.status==='live') return 'LIVE';
@@ -36,11 +37,31 @@ function mainLine(id){ // current main HDP home line for an event, else 1X2 home
 
 function topSignal(id){ const s=signalsBy[id]; if(!s||!s.length) return null; return s.slice().sort((a,b)=>(+a.pct)-(+b.pct))[0]; }
 function visible(){
-  if(filter==='signals'){
-    return events.filter(e=>signalsBy[e.id]&&signalsBy[e.id].length)
-      .sort((a,b)=>(+topSignal(a.id).pct)-(+topSignal(b.id).pct));
+  if(filter==='all') return events;                 // all matches, by last move
+  let evs=events.filter(e=>signalsBy[e.id]&&signalsBy[e.id].length);
+  if(filter==='pre') evs=evs.filter(e=>e.status==='pre');
+  else if(filter==='live') evs=evs.filter(e=>e.status==='live');
+  return evs.sort((a,b)=>(+topSignal(a.id).pct)-(+topSignal(b.id).pct));
+}
+
+// ping: beep when a NEW Confirmed move appears (user keeps the tab open)
+function confirmedKeys(){
+  const keys=new Set();
+  for(const id in signalsBy){
+    const g={}; signalsBy[id].forEach(s=>{(g[s.mtype+'|'+s.selection]=g[s.mtype+'|'+s.selection]||[]).push(s);});
+    for(const k in g){ if(g[k].filter(x=>+x.odds_to<+x.odds_from).length>=2) keys.add(id+'|'+k); }
   }
-  return events.filter(e=> filter==='all'?true : filter==='live'?e.status==='live' : e.sport===filter);
+  return keys;
+}
+function beep(){ try{ if(!audioCtx) return; const o=audioCtx.createOscillator(),gn=audioCtx.createGain();
+  o.connect(gn); gn.connect(audioCtx.destination); o.type='sine'; o.frequency.value=880;
+  const t=audioCtx.currentTime; gn.gain.setValueAtTime(0.0001,t); gn.gain.exponentialRampToValueAtTime(0.22,t+0.02);
+  gn.gain.exponentialRampToValueAtTime(0.0001,t+0.35); o.start(t); o.stop(t+0.36); }catch(_){} }
+function pingNew(){
+  const keys=confirmedKeys();
+  if(firstLoad){ keys.forEach(k=>seenConfirmed.add(k)); firstLoad=false; return; }
+  let isNew=false; keys.forEach(k=>{ if(!seenConfirmed.has(k)){ seenConfirmed.add(k); isNew=true; } });
+  if(isNew && soundOn) beep();
 }
 
 function rowSpark(mv){
@@ -92,7 +113,7 @@ function renderRows(){
   const list=visible();
   if(list.length && !list.find(e=>e.id===cur)) cur=list[0].id;
   const el=document.getElementById('rows');
-  if(!list.length){ el.innerHTML='<div class="empty">'+(filter==='signals'?'Κανένα σήμα αυτή τη στιγμή. Πάτα «Όλα» για όλα τα ματς.':'Δεν υπάρχουν ακόμα δεδομένα — ο poller μαζεύει αγώνες.')+'</div>'; document.getElementById('dpad').innerHTML=''; return; }
+  if(!list.length){ el.innerHTML='<div class="empty">'+(filter==='all'?'Δεν υπάρχουν ακόμα δεδομένα — ο poller μαζεύει αγώνες.':'Κανένα '+(filter==='pre'?'pre-match ':filter==='live'?'live ':'')+'σήμα αυτή τη στιγμή. Δες «Όλα τα ματς».')+'</div>'; document.getElementById('dpad').innerHTML=''; return; }
   el.innerHTML=list.map(e=>{
     const alerts=buildAlerts(e);
     const nbooks=new Set((latestBy[e.id]||[]).map(r=>r.book)).size;
@@ -195,7 +216,7 @@ async function load(){
       document.getElementById('st-steams').textContent=(sg||[]).length;
       document.getElementById('st-last').textContent=(mv&&mv[0])?timeago(mv[0].ts):'—';
     }
-    renderRows(); renderDetail();
+    pingNew(); renderRows(); renderDetail();
   }catch(err){ document.getElementById('rows').innerHTML='<div class="empty">Σφάλμα σύνδεσης στη βάση.</div>'; console.error(err); }
 }
 
@@ -215,4 +236,11 @@ setInterval(load, 30000); // refresh every 30s
   if(btn) btn.onclick=()=>{ const dark=document.documentElement.getAttribute('data-theme')==='dark';
     if(dark){ document.documentElement.removeAttribute('data-theme'); localStorage.setItem('sl-theme','light'); }
     else { document.documentElement.setAttribute('data-theme','dark'); localStorage.setItem('sl-theme','dark'); } };
+})();
+
+// sound toggle: enable audio on click (user gesture), beep to confirm
+(function(){
+  const b=document.getElementById('snd'); if(!b) return;
+  b.onclick=function(){ soundOn=!soundOn; this.textContent=soundOn?'🔔':'🔕';
+    if(soundOn){ try{ audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume(); beep(); }catch(_){} } };
 })();
