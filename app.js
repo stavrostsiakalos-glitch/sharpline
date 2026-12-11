@@ -177,6 +177,7 @@ async function load(){
     latestBy={}; movesBy={}; signalsBy={};
     const { data: sg } = await sb.from('v_signals').select('*');
     (sg||[]).forEach(r=>{(signalsBy[r.event_id]=signalsBy[r.event_id]||[]).push(r);});
+    try{ const { data: clv } = await sb.from('v_clv_summary').select('*').single(); if(clv&&clv.ft_pct!=null) document.getElementById('clvb').textContent='CLV '+clv.ft_pct+'%'; }catch(_){}
     // matches: link 1xbet events to sharp (InferSports) events (exact normalized teams + ±10min)
     const { data: vm } = await sb.from('v_match').select('*');
     const matchMap={}; (vm||[]).forEach(r=>matchMap[r.is_id]=r.xbet_id);

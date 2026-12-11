@@ -171,3 +171,16 @@ td.num{font-family:var(--mono)}
 .apct{font-weight:700;margin-left:4px}
 .apct.d{color:var(--drop)} .apct.u{color:var(--rise)}
 .amore{padding:9px 15px;color:var(--faint);font-size:11.5px}
+
+/* CLV badge + mobile polish */
+.clvbadge{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--gold);border:1px solid var(--gold2);background:var(--goldglow);border-radius:6px;padding:3px 8px;white-space:nowrap}
+@media(max-width:820px){
+  header{flex-wrap:wrap;height:auto;min-height:54px;gap:10px 12px;padding:8px 14px}
+  .brand{font-size:16px}
+  .brand em{display:none}
+  .tabs{overflow-x:auto;max-width:100%}
+  .status{gap:10px;flex-wrap:wrap;margin-left:0;width:100%}
+  .mteams{font-size:15px}
+  .alert{grid-template-columns:40px 1fr;gap:8px;padding:10px 13px}
+  .dpad{padding:16px 14px 36px}
+}
