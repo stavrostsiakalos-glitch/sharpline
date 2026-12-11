@@ -1,24 +1,12 @@
-interface Evidence {book:string; odds_from:number; odds_to:number; drop_pct:number; moved_at:string}
-interface Alert {
-  signal_id:string; key:string; event_id:number; sport:string; league:string; home:string; away:string; stage:string;
-  period:string; mtype:string; selection:string; line:number|null; tier:string; books:number; moved_at:string;
-  evidence:Evidence[]; target_book:string; target_odds:number; target_seen_at:string; start_ts:string;
-  score_home:number|null; score_away:number|null; clock?:string|null;
-}
+import {format, validAlert, type Alert} from './alerts.ts';
+import {profileReply} from './profiles.ts';
+
 interface Update {update_id:number; message?:{text?:string; date:number; chat:{type:string;id:number}; from?:{id:number;is_bot:boolean}}}
 interface Command {id:number;chat:number;date:string;cmd:string;hash?:string}
 interface BotResponse {ok:boolean;result?:unknown;error_code?:number;parameters?:{retry_after?:number}}
 const base=Deno.env.get('SUPABASE_URL')!+'/rest/v1/rpc/';
 const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const json=(state:string,status=200)=>Response.json({state},{status,headers:{'Cache-Control':'no-store'}});
-const time=new Intl.DateTimeFormat('el-GR',{timeZone:'Europe/Athens',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-const books:Record<string,string>={M8BET:'M88',BET365_MOVI:'bet365 AU',BET365:'bet365','1XBET':'1xBet',CROWN:'Crown',NOVA88:'Nova88',MACAU:'Macau'};
-const icons:Record<string,string>={futbol:'⚽',soccer:'⚽',basket:'🏀',basketball:'🏀',tennis:'🎾',table_tennis:'🏓',hockey:'🏒',handball:'🤾',volleyball:'🏐',baseball:'⚾',rugby:'🏉',cricket:'🏏',esports:'🎮'};
-const safe=(value:unknown,max=85)=>String(value??'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,max).trim();
-const price=(v:number)=>Number(v).toFixed(2).replace('.',',');
-const clock=(stamp:string)=>time.format(new Date(stamp));
-const book=(v:string)=>books[v]||safe(v,20);
-
 async function rpc(name:string,args:Record<string,unknown>={}) {
   const res=await fetch(base+name,{method:'POST',headers:{apikey:service,Authorization:'Bearer '+service,
     'Content-Profile':'sharp','Accept-Profile':'sharp','Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(12000)});
@@ -52,23 +40,6 @@ async function parseCommands(updates:Update[]) {
   }
   return commands;
 }
-function validAlert(a:Alert) {
-  return a && Number.isSafeInteger(Number(a.event_id)) && Number(a.event_id)>0 && typeof a.key==='string' && typeof a.signal_id==='string' &&
-    ['pre','live'].includes(a.stage) && Date.parse(a.moved_at)<=Date.now()+5000 &&
-    Date.parse(a.target_seen_at)<=Date.now()+5000 && Number(a.target_odds)>=1.6 && Number(a.target_odds)<=3 &&
-    Array.isArray(a.evidence) && a.evidence.length>0;
-}
-function format(a:Alert) {
-  const home=safe(a.home,58),away=safe(a.away,58);
-  const label={HOME:home,AWAY:away,DRAW:'Ισοπαλία',OVER:'Over',UNDER:'Under'}[a.selection]||safe(a.selection,22);
-  const period={FT:'Αγώνας','1H':'1ο ημίχρονο',B365_GAME:'Αγώνας · bet365'}[a.period]||safe(a.period,24);
-  const market=a.mtype==='TOT'?'Σύνολο':a.mtype==='HDP'?'Χάντικαπ':'Νικητής';
-  const line=a.line==null?'':` ${a.mtype==='HDP'&&Number(a.line)>0?'+':''}${String(a.line).replace('.',',')}`;
-  const stage=a.stage==='pre'?'Pre-match · '+clock(a.start_ts).slice(0,5):'Live'+(a.score_home!=null&&a.score_away!=null?' · '+Number(a.score_home)+'–'+Number(a.score_away):'');
-  const evidence=a.evidence.slice(0,3).map(e=>`${book(e.book)} ${price(e.odds_from)} → ${price(e.odds_to)} (−${Math.abs(Number(e.drop_pct)).toFixed(1).replace('.',',')}%)`).join(' · ');
-  const level=a.tier==='single'?'Μία στοιχηματική':a.books+' στοιχηματικές';
-  return `${icons[a.sport]||'🏅'} ${home} — ${away}\n${safe(a.league,72)} · ${stage}\n${period} · ${market} · ${label}${line}\n${level} · ${clock(a.moved_at)}\n${evidence}\n${book(a.target_book)} ${price(a.target_odds)} · έλεγχος ${clock(a.target_seen_at)}\nhttps://sharpline-virid-sigma.vercel.app/#match/${Number(a.event_id)}`;
-}
 async function recordProviderFailure(r:BotResponse,attempt:string|null,wasSend:boolean) {
   // 4xx with a documented API rejection confirms no message was accepted.
   // An upstream 5xx or malformed acknowledgement does not justify a resend.
@@ -101,27 +72,32 @@ Deno.serve(async req=>{
       if(!updates.result.length)break;
       if(!updates.result.every(u=>Number.isSafeInteger(u?.update_id) && u.update_id>=offset))return json('invalid cursor',502);
       const next=Math.max(...updates.result.map(u=>u.update_id))+1;
+      const settings=await profileReply(updates.result,chat,rpc);
       const result=await rpc('telegram_updates',{p_offset:offset,p_next:next,p_commands:await parseCommands(updates.result)});
       if(result?.conflict)return json('concurrent update');
       chat=result.chat; muted=result.muted; paired=paired||result.paired; offset=next;
+      if(settings && chat){
+        const ack=await send(ctx.token,chat,settings);
+        if(!ack.ok){await recordProviderFailure(ack,null,true);return json('settings reply unavailable',502);}
+      }
       if(updates.result.length<100)break;
       if(page===2)return json('pending commands');
     }
     if(paired&&chat&&!muted){
-      const r=await send(ctx.token,chat,'✅ Συνδέθηκε το προσωπικό σου SharpLine. Θα λαμβάνεις σήματα για μονά 1,60–3,00 όταν πληρούν τα φίλτρα σου. Για παύση στείλε /stop και για επανέναρξη /start.');
+      const r=await send(ctx.token,chat,'✅ Συνδέθηκε το προσωπικό σου SharpLine. Δες τα όρια πτώσης ανά άθλημα με /filters. Για αλλαγές στείλε /filter. Για παύση ειδοποιήσεων στείλε /stop και για επανέναρξη /start.');
       if(!r.ok){await recordProviderFailure(r,null,true);return json('confirmation unavailable',502);}
     }
     if(mode==='pair' || !chat || muted)return json(paired?'paired':'idle');
     const rows=await rpc('telegram_alert_candidates');
     if(!Array.isArray(rows))throw Error('candidates unavailable');
-    const candidates:Alert[]=rows.map(r=>r.payload).filter(validAlert).slice(0,3);
+    const candidates:Alert[]=rows.map(r=>r.payload).filter(validAlert).slice(0,20);
     if(!candidates.length)return json('quiet');
     // Format first: a broken payload must not consume its deduplication claim.
     const parts=new Map(candidates.map(a=>[a.signal_id,format(a)]));
     attempt=crypto.randomUUID();
     const reserved:string[]=await rpc('telegram_reserve',{p_chat:chat,p_attempt:attempt,p_items:candidates.map(a=>({key:a.key,signal_id:a.signal_id}))});
     if(!reserved.length)return json('already handled');
-    const body='SharpLine · '+(reserved.length===1?'Μονό':'Μονές επιλογές')+' · ώρες Αθήνας\n\n'+reserved.map(k=>parts.get(k)).join('\n\n');
+    const body='SharpLine · '+(reserved.length===1?'Πτώση απόδοσης':'Πτώσεις αποδόσεων')+' · ώρες Αθήνας\n\n'+reserved.map(k=>parts.get(k)).join('\n\n');
     const result=await send(ctx.token,chat,body);
     if(!result.ok){await recordProviderFailure(result,attempt,true);return json('telegram unavailable',502);}
     await rpc('telegram_finish',{p_attempt:attempt,p_outcome:'sent'});
