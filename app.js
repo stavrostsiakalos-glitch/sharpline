@@ -19,6 +19,29 @@ function selLabel(mtype,sel){
 let events=[], latestBy={}, movesBy={}, signalsBy={}, cur=null, filter='pre';
 let soundOn=false, audioCtx=null, seenConfirmed=new Set(), firstLoad=true;
 
+// ── Filters (pre-set to AsianHub's recommended values, fully editable, saved locally) ──
+const BOOK_UNIVERSE=['PINNACLE','CROWN','PANDA','SABA','FB','M8BET','SBOBET','IMSPORTS','TSPORTS','BTI','CMD368','WBET','UG','FONBET','BET365','1XBET','22BET','NOVA88','HKJC','MACAU','STOIXIMAN','NOVIBET'];
+const BOOKLABEL={M8BET:'M88',IMSPORTS:'IM Sports',TSPORTS:'T-Sports',WBET:'Wbet',FONBET:'Fonbet',BET365:'Bet365','1XBET':'1xBet','22BET':'22Bet',PANDA:'Panda',SABA:'SABA',FB:'FB',BTI:'BTI',CMD368:'CMD368',UG:'UG'};
+const bookName=b=>(BOOKS[b]&&BOOKS[b].name)||BOOKLABEL[b]||b;
+const FDEF={books:null, markets:['HDP','TOT','1X2'], lineTypes:['Q','H','W'], oddsMin:1.6, oddsMax:2.0, minDrop:10, lineMin:0.25, lineMax:0.75};
+function loadF(){ try{ return Object.assign({},FDEF,JSON.parse(localStorage.getItem('sl-filters'))||{}); }catch(_){ return {...FDEF}; } }
+let F=loadF(); const saveF=()=>localStorage.setItem('sl-filters',JSON.stringify(F));
+const bookOn=b=> !F.books || F.books.includes(b);
+function lineKind(x){ const f=Math.abs(+x)%1; if(f<0.12||f>0.88) return 'W'; if(f>0.38&&f<0.62) return 'H'; return 'Q'; }
+function normSig(r){ return {book:r.book,mtype:r.mtype,selection:r.selection,
+  line:(r.line!=null?r.line:(r.line_to!=null?r.line_to:r.line_from)),odds_from:r.odds_from,pct:r.pct}; }
+function passSig(o){
+  if(!bookOn(o.book)) return false;
+  if(!F.markets.includes(o.mtype)) return false;
+  const of=+o.odds_from; if(of && (of<F.oddsMin-1e-9||of>F.oddsMax+1e-9)) return false;
+  if(Math.abs(+o.pct||0) < F.minDrop-1e-9) return false;
+  if(o.mtype==='HDP' && o.line!=null){ const al=Math.abs(+o.line);
+    if(!F.lineTypes.includes(lineKind(o.line))) return false;
+    if(al<F.lineMin-1e-9||al>F.lineMax+1e-9) return false; }
+  return true;
+}
+const sigPass=id=>(signalsBy[id]||[]).some(s=>passSig(normSig(s)));
+
 function fmtKick(e){
   if(e.status==='live') return 'LIVE';
   if(!e.start_ts) return '—';
@@ -46,7 +69,7 @@ function topSignal(id){ const s=signalsBy[id]; if(!s||!s.length) return null; re
 function latestSigTs(id){ const s=signalsBy[id]; return s&&s.length? Math.max(...s.map(x=>new Date(x.ts_now).getTime())) : 0; }
 function visible(){
   if(filter==='all') return events;                 // all matches, by last move
-  let evs=events.filter(e=>signalsBy[e.id]&&signalsBy[e.id].length);
+  let evs=events.filter(e=>sigPass(e.id));           // only events with a signal that passes the filters
   if(filter==='pre') evs=evs.filter(e=>e.status==='pre');
   else if(filter==='live') evs=evs.filter(e=>e.status==='live');
   return evs.sort((a,b)=>latestSigTs(b.id)-latestSigTs(a.id));   // newest signal on top, older stay below
@@ -85,8 +108,8 @@ const hhmm=ts=>ts?new Date(ts).toTimeString().slice(0,5):'';
 // AsianHub-style alerts per event: group same market+selection drops into "Confirmed move" (≥2 books), else "Line move".
 function buildAlerts(e){
   const id=e.id; let raw;
-  if(filter==='signals') raw=(signalsBy[id]||[]).map(s=>({book:s.book,mtype:s.mtype,selection:s.selection,line:s.line,of:+s.odds_from,ot:+s.odds_to,pct:+s.pct,ts:s.ts_now}));
-  else raw=(movesBy[id]||[]).map(m=>({book:m.book,mtype:m.mtype,selection:m.selection,line:(m.line_to!=null?m.line_to:m.line_from),lf:m.line_from,lt:m.line_to,of:+m.odds_from,ot:+m.odds_to,pct:+m.pct,ts:m.ts}));
+  if(filter==='signals') raw=(signalsBy[id]||[]).filter(s=>passSig(normSig(s))).map(s=>({book:s.book,mtype:s.mtype,selection:s.selection,line:s.line,of:+s.odds_from,ot:+s.odds_to,pct:+s.pct,ts:s.ts_now}));
+  else raw=(movesBy[id]||[]).filter(m=>passSig(normSig(m))).map(m=>({book:m.book,mtype:m.mtype,selection:m.selection,line:(m.line_to!=null?m.line_to:m.line_from),lf:m.line_from,lt:m.line_to,of:+m.odds_from,ot:+m.odds_to,pct:+m.pct,ts:m.ts}));
   const groups={}; raw.forEach(r=>{(groups[r.mtype+'|'+r.selection]=groups[r.mtype+'|'+r.selection]||[]).push(r);});
   const alerts=[];
   for(const k in groups){
@@ -121,7 +144,7 @@ function renderRows(){
   const list=visible();
   if(list.length && !list.find(e=>e.id===cur)) cur=list[0].id;
   const el=document.getElementById('rows');
-  if(!list.length){ el.innerHTML='<div class="empty">'+(filter==='all'?'Δεν υπάρχουν ακόμα δεδομένα — ο poller μαζεύει αγώνες.':'Κανένα '+(filter==='pre'?'pre-match ':filter==='live'?'live ':'')+'σήμα αυτή τη στιγμή. Δες «Όλα τα ματς».')+'</div>'; document.getElementById('dpad').innerHTML=''; return; }
+  if(!list.length){ el.innerHTML='<div class="empty">'+(filter==='all'?'Δεν υπάρχουν ακόμα δεδομένα — ο poller μαζεύει αγώνες.':'Κανένα '+(filter==='pre'?'pre-match ':filter==='live'?'live ':'')+'σήμα με τα τρέχοντα φίλτρα. Χαλάρωσε τα ⚙ Φίλτρα ή δες «Όλα τα ματς».')+'</div>'; document.getElementById('dpad').innerHTML=''; return; }
   el.innerHTML=list.map(e=>{
     const alerts=buildAlerts(e);
     const nbooks=new Set((latestBy[e.id]||[]).map(r=>r.book)).size;
@@ -305,4 +328,46 @@ setInterval(load, 30000); // refresh every 30s
   const b=document.getElementById('snd'); if(!b) return;
   b.onclick=function(){ soundOn=!soundOn; this.textContent=soundOn?'🔔':'🔕';
     if(soundOn){ try{ audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume(); beep(); }catch(_){} } };
+})();
+
+// ── Filter panel (pre-set to AsianHub values; editable; persisted) ──
+function fchip(cls,val,label,on){ return `<label class="fchip${on?' on':''}"><input type="checkbox" class="${cls}" value="${val}"${on?' checked':''}>${label}</label>`; }
+function fnum(id,val){ return `<input class="fnum" id="${id}" type="number" step="0.05" value="${val}">`; }
+function buildFilterPanel(){
+  const seen=new Set(BOOK_UNIVERSE);
+  for(const id in signalsBy) signalsBy[id].forEach(s=>seen.add(s.book));
+  for(const id in latestBy) latestBy[id].forEach(s=>seen.add(s.book));
+  const books=[...seen];
+  const bk=books.map(b=>fchip('fbk',b,bookName(b),bookOn(b))).join('');
+  const mk=[['HDP','Χάντικαπ'],['TOT','Over/Under'],['1X2','1Χ2']].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');
+  const lt=[['Q','Quarter (.25/.75)'],['H','Half (.5)'],['W','Whole (0,1,2…)']].map(a=>fchip('flt',a[0],a[1],F.lineTypes.includes(a[0]))).join('');
+  const el=document.getElementById('fpanel');
+  el.innerHTML=`
+    <div class="ftitle">⚙ Φίλτρα ειδοποιήσεων <span>προ-ρυθμισμένα στις τιμές του AsianHub — άλλαξέ τα ελεύθερα</span></div>
+    <div class="frow"><span class="flab">Στοιχηματικές</span><div class="fset">${bk}</div></div>
+    <div class="frow"><span class="flab">Αγορές</span><div class="fset">${mk}</div></div>
+    <div class="frow"><span class="flab">Τύπος γραμμής</span><div class="fset">${lt}</div></div>
+    <div class="frow"><span class="flab">Αρχική απόδοση</span><div class="fset">${fnum('foMin',F.oddsMin)}<span class="fdash">–</span>${fnum('foMax',F.oddsMax)}</div></div>
+    <div class="frow"><span class="flab">Ελάχ. πτώση</span><div class="fset">${fnum('fdrop',F.minDrop)}<span class="funit">%</span></div></div>
+    <div class="frow"><span class="flab">Χάντικαπ (γραμμή)</span><div class="fset">${fnum('flMin',F.lineMin)}<span class="fdash">–</span>${fnum('flMax',F.lineMax)}<span class="funit">goals</span></div></div>
+    <div class="frow ffoot"><button class="fbtn" id="fReset">↺ Προτεινόμενα (AsianHub)</button><button class="fbtn prim" id="fClose">Εφαρμογή & κλείσιμο</button></div>`;
+  el.oninput=el.onchange=readPanel;
+  el.querySelectorAll('.fchip input').forEach(cb=>cb.addEventListener('change',()=>cb.closest('.fchip').classList.toggle('on',cb.checked)));
+  document.getElementById('fReset').onclick=()=>{ F={...FDEF}; saveF(); buildFilterPanel(); renderRows(); renderDetail(); };
+  document.getElementById('fClose').onclick=()=>{ el.hidden=true; document.getElementById('filt').classList.remove('on'); };
+}
+function readPanel(){
+  const el=document.getElementById('fpanel');
+  const bks=[...el.querySelectorAll('.fbk')], onB=bks.filter(x=>x.checked).map(x=>x.value);
+  F.books = onB.length===bks.length ? null : onB;
+  F.markets=[...el.querySelectorAll('.fmk:checked')].map(x=>x.value);
+  F.lineTypes=[...el.querySelectorAll('.flt:checked')].map(x=>x.value);
+  const g=id=>parseFloat((document.getElementById(id)||{}).value);
+  if(!isNaN(g('foMin'))) F.oddsMin=g('foMin'); if(!isNaN(g('foMax'))) F.oddsMax=g('foMax');
+  if(!isNaN(g('fdrop'))) F.minDrop=g('fdrop');
+  if(!isNaN(g('flMin'))) F.lineMin=g('flMin'); if(!isNaN(g('flMax'))) F.lineMax=g('flMax');
+  saveF(); renderRows(); renderDetail();
+}
+(function(){ const b=document.getElementById('filt'); if(!b) return;
+  b.onclick=()=>{ const el=document.getElementById('fpanel'), show=el.hidden; if(show) buildFilterPanel(); el.hidden=!show; b.classList.toggle('on',show); };
 })();
