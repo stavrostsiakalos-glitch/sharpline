@@ -42,12 +42,13 @@ function mainLine(id){ // current main HDP home line for an event, else 1X2 home
 }
 
 function topSignal(id){ const s=signalsBy[id]; if(!s||!s.length) return null; return s.slice().sort((a,b)=>(+a.pct)-(+b.pct))[0]; }
+function latestSigTs(id){ const s=signalsBy[id]; return s&&s.length? Math.max(...s.map(x=>new Date(x.ts_now).getTime())) : 0; }
 function visible(){
   if(filter==='all') return events;                 // all matches, by last move
   let evs=events.filter(e=>signalsBy[e.id]&&signalsBy[e.id].length);
   if(filter==='pre') evs=evs.filter(e=>e.status==='pre');
   else if(filter==='live') evs=evs.filter(e=>e.status==='live');
-  return evs.sort((a,b)=>(+topSignal(a.id).pct)-(+topSignal(b.id).pct));
+  return evs.sort((a,b)=>latestSigTs(b.id)-latestSigTs(a.id));   // newest signal on top, older stay below
 }
 
 // ping: beep when a NEW Confirmed move appears (user keeps the tab open)
@@ -222,10 +223,16 @@ async function load(){
       .order('last_move_ts',{ascending:false,nullsFirst:false}).order('start_ts',{ascending:true}).limit(80);
     events = ev||[];
     if(events.length){ const t=document.getElementById('src'); t.textContent='live'; t.classList.add('live'); }
-    const ids = events.map(e=>e.id);
     latestBy={}; movesBy={}; signalsBy={};
-    const { data: sg } = await sb.from('v_signals').select('*');
-    (sg||[]).forEach(r=>{(signalsBy[r.event_id]=signalsBy[r.event_id]||[]).push(r);});
+    // persistent signals log — they stay until the match ends, newest on top
+    const { data: sg } = await sb.from('v_board_signals').select('*').order('ts_now',{ascending:false}).limit(1500);
+    const seenEv=new Set(events.map(e=>e.id));
+    (sg||[]).forEach(r=>{
+      (signalsBy[r.event_id]=signalsBy[r.event_id]||[]).push(r);
+      if(!seenEv.has(r.event_id)){ seenEv.add(r.event_id);
+        events.push({id:r.event_id,home:r.home,away:r.away,league:r.league,status:r.status,sport:r.sport,start_ts:r.start_ts,last_move_ts:r.ts_now}); }
+    });
+    const ids = events.map(e=>e.id);
     try{ const { data: clv } = await sb.from('v_clv_summary').select('*').single(); if(clv&&clv.ft_pct!=null) document.getElementById('clvb').textContent='CLV '+clv.ft_pct+'%'; }catch(_){}
     // matches: link 1xbet events to sharp (InferSports) events (exact normalized teams + ±10min)
     const { data: vm } = await sb.from('v_match').select('*');
