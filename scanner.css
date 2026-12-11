@@ -1800,3 +1800,7 @@ header {
   .match-pin{width:40px;height:40px;top:0;right:1px}
   #rows .match-row .atime{right:45px}
 }
+.history-tools{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;padding:12px 14px 20px;color:var(--muted)}
+.history-tools select,.history-tools button,#match-history-more{border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);padding:6px 8px;max-width:100%;font:500 11.5px var(--sans)}
+.history-tools button,#match-history-more{cursor:pointer}.history-tools button:disabled,#match-history-more:disabled{opacity:.55;cursor:default}
+#history-state{width:100%;font-size:11px}#history-state:empty{display:none}#match-history-more{margin:8px 12px}

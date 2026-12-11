@@ -11,15 +11,6 @@ async function secret(name: string) {
   return typeof data === 'string' && data.length ? data : null;
 }
 
-async function authorized(provided: string, expected: string) {
-  const bytes = new TextEncoder();
-  const [lhs, rhs] = await Promise.all([provided,expected].map(value => crypto.subtle.digest('SHA-256',bytes.encode(value))));
-  const left = new Uint8Array(lhs), right = new Uint8Array(rhs);
-  let diff = 0;
-  for (let i=0; i<left.length; i++) diff |= left[i] ^ right[i];
-  return diff === 0;
-}
-
 async function defer(seconds: number) {
   const {error} = await db.from('pinnfeed_poll').update({next_at:new Date(Date.now()+seconds*1000).toISOString()}).eq('singleton',true);
   if (error) throw Error('backoff storage');
@@ -35,10 +26,11 @@ function retrySeconds(retry: string | null) {
 Deno.serve(async req => {
   if (req.method !== 'POST') return response(405,{status:'method'});
   const header = req.headers.get('X-SharpLine-Cron');
-  if (!header || header.length > 512) return response(401,{status:'unauthorized'});
+  if (!header || header.length !== 64 || !/^[0-9a-f]{64}$/.test(header)) return response(401,{status:'unauthorized'});
   try {
-    const expected = await secret('cron');
-    if (!expected || !await authorized(header,expected)) return response(401,{status:'unauthorized'});
+    const ticket = await db.rpc('take_feed_ticket',{p_source:'pinnfeed',p_ticket:header});
+    if (ticket.error) return response(503,{status:'storage'});
+    if (ticket.data !== true) return response(401,{status:'unauthorized'});
     const key = Deno.env.get('PINNFEED_API_KEY') || await secret('pinnfeed');
     if (!key) return response(200,{status:'unconfigured'});
     const claim = await db.rpc('claim_pinnfeed_poll');

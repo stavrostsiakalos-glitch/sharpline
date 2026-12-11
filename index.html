@@ -52,6 +52,10 @@
         <label id="quiet-label"><input type="checkbox" id="quiet"> Και αγώνες χωρίς κίνηση</label>
         <label><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details><div class="feed-cadence" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span><span id="incident-health" hidden> · Αναστολές εκτός σύνδεσης</span></div>
       </div><div id="rows"><div class="empty">Φόρτωση αγώνων και αποδόσεων…</div></div>
+      <footer class="history-tools"><span id="history-state" role="status"></span><button class="fbtn" id="history-more">Παλαιότερες καταγραφές</button>
+        <select id="history-jump" aria-label="Αναζήτηση πριν από συγκεκριμένη ώρα"><option value="">Μετάβαση στο ιστορικό…</option>
+        <option value="1">Πριν από 1 ώρα</option><option value="6">Πριν από 6 ώρες</option><option value="24">Πριν από 24 ώρες</option>
+        <option value="48">Πριν από 2 ημέρες</option><option value="168">Πριν από 7 ημέρες</option></select></footer>
     </div>
     <div class="detail"><div class="dpad" id="dpad"></div></div>
   </div>
@@ -62,6 +66,7 @@
 <script src="./turnover.js"></script>
 <script src="./exchange-quotes.js"></script>
 <script src="./pinnacle-drops.js"></script>
+<script src="./board-history.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

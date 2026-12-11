@@ -9,23 +9,15 @@ async function rpc(name:string, args:Record<string,unknown> = {}) {
   const raw=await res.text();
   return raw ? JSON.parse(raw) : null;
 }
-async function equalSecret(a:string,b:string) {
-  const encoder=new TextEncoder();
-  const [aa,bb]=await Promise.all([a,b].map(v=>crypto.subtle.digest("SHA-256",encoder.encode(v))));
-  const x=new Uint8Array(aa),y=new Uint8Array(bb);
-  let different=0;
-  for(let i=0;i<x.length;i++) different |= x[i]^y[i];
-  return different===0;
-}
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return json({error:"method"},405);
   const token=req.headers.get("X-SharpLine-Cron");
-  if(!token || token.length>1024)return json({error:"unauthorized"},401);
+  if(!token || token.length!==64 || !/^[0-9a-f]{64}$/.test(token))return json({error:"unauthorized"},401);
   try{
-    const expected=await rpc("feed_secret",{p_name:"cron"});
-    if(typeof expected!=="string" || !expected || !await equalSecret(token,expected)) return json({error:"unauthorized"},401);
+    const authorized=await rpc("take_feed_ticket",{p_source:"moviodds",p_ticket:token});
+    if(authorized!==true)return json({error:"unauthorized"},401);
     const key=Deno.env.get("MOVIODDS_API_KEY") || await rpc("feed_secret",{p_name:"moviodds"});
     if(!key)return json({state:"unconfigured"});
     const slot=await rpc("reserve_movi_poll");
