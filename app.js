@@ -64,8 +64,12 @@ function matchingSignals(id) {
 function beforeKickoff(e, ts) {
   return e.start_ts && Date.parse(ts) < Date.parse(e.start_ts);
 }
+function activeLive(e) {
+  const age=Date.now()-Date.parse(e.updated_at || e.last_move_ts);
+  return e.status==='live' && Number.isFinite(age) && age>=-5000 && age<15*60000;
+}
 function phaseLabel(e) {
-  if(e.status==='live') return '● LIVE';
+  if(e.status==='live') return activeLive(e)?'● LIVE':'Τελευταία ένδειξη live';
   if(e.start_ts && Date.parse(e.start_ts)<=Date.now()) return 'Σε αναμονή ενημέρωσης';
   return fmtKick(e);
 }
@@ -95,7 +99,7 @@ function visible(){
       if(h!==null && (h<F.hoursMin || h>Math.min(F.hoursMax,imminent?1:Infinity))) return false;
       return includeQuiet || alerts.length>0;
     }
-    if(filter==='live') return e.status==='live' && (alerts.length>0 || includeQuiet);
+    if(filter==='live') return activeLive(e) && (alerts.length>0 || includeQuiet);
     return filter==='all' || alerts.length>0;
   });
 }
@@ -179,7 +183,7 @@ function renderRows(){
     const shown=alerts.slice(0,3), more=alerts.length-shown.length;
     const section=historical(e)?'Ιστορικό pre-match σημάτων':'Επερχόμενοι αγώνες';
     const title=filter==='pre' && section!==lastSection?`<h3 class="board-section">${section}</h3>`:''; lastSection=section;
-    const status=e.status==='live'?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2">${phaseLabel(e)}</span>`;
+    const status=activeLive(e)?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2">${phaseLabel(e)}</span>`;
     return `${title}<div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}">
       <div class="mhead">
         <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+' σήματα':'Χωρίς σήμα'}</span></div>
@@ -244,7 +248,7 @@ function showScores(e){
   if(cur===e.id){const phase=document.getElementById('phase');if(phase) phase.textContent=[phaseLabel(e),scoreLabel(e)].filter(Boolean).join(' · ');}
 }
 async function refreshScore(e){
-  if(e.status!=='live' || document.hidden) return;
+  if(!activeLive(e) || document.hidden) return;
   const ids=eventIds(e.id);
   const own=ids.find(id=>events.find(x=>x.id===id)?.ext_key?.startsWith('is:'));
   const source=own || (e.ext_key?.startsWith('1xbet:') ? pairedEvents.get(e.id) : e.id);
@@ -284,7 +288,7 @@ async function load(){
   loading=true;
   const src=document.getElementById('src');
   try{
-    const fields='id,ext_key,home,away,league,start_ts,status,sport,last_move_ts,score_home,score_away,clock,score_as_of';
+    const fields='id,ext_key,home,away,league,start_ts,status,sport,updated_at,last_move_ts,score_home,score_away,clock,score_as_of';
     const target=linkedMatch || hashMatch();
     const [ev,sg,vm,mv,clv,linkEvent,upcoming]=await Promise.all([
       sb.from('events').select(fields)
