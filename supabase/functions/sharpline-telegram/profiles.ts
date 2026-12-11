@@ -33,6 +33,7 @@ const pct = (n: number | null) => n === null ? 'κλειστό' : `≥${decimal(
 const label = (sport: string) => sports[sport] ? sports[sport].slice(0, 2).join(' ') : `🏅 ${sport}`;
 const shortcut = (sport: string) => sports[sport]?.[0] ?? sport;
 
+const largeDropNote = 'Αν η απόδοση πέσει ≥20% στην ίδια στοιχηματική και φτάσει κάτω από 1,60, μπορεί να έρθει σήμα κάτω από το ελάχιστό σου.';
 const help = [
   'Ρύθμιση ανά άθλημα',
   '/filter 🏓 πριν 12 — πτώση ≥12% σε μία στοιχηματική πριν την έναρξη.',
@@ -40,6 +41,7 @@ const help = [
   '/filter 🏓 μαζί 2 10 — πτώση ≥10% σε καθεμία από τουλάχιστον 2 στοιχηματικές.',
   '/filter 🏓 αποδόσεις 1,60 3,00 — εύρος διαθέσιμης τιμής.',
   '/filter 🏓 αρχικά — επαναφορά του συγκεκριμένου αθλήματος.',
+  largeDropNote,
   'Για άλλο άθλημα βάλε το δικό του emoji ή όνομα. /filters δείχνει τις ρυθμίσεις σου.',
 ].join('\n');
 
@@ -119,9 +121,9 @@ export async function profileReply(updates: Update[], owner: number | null, rpc:
     if (!action || action.kind === 'help') { reply = help; continue; }
     if (action.kind === 'list') {
       const entries = profiles.map(summary).join('\n\n');
-      reply = `Τα φίλτρα σου\n\n${entries}\n\nΓια αλλαγή στείλε /filter.\nΠ.χ. /filter 🏓 live 12`;
+      reply = `Τα φίλτρα σου\n\n${entries}\n\n${largeDropNote}\n\nΓια αλλαγή στείλε /filter.\nΠ.χ. /filter 🏓 live 12`;
       if (reply.length > 4000) {
-        reply = `Τα αθλήματά σου\n${profiles.map(p => label(p.sport)).join(' · ').slice(0, 3700)}\n\nΓια τις ρυθμίσεις ενός αθλήματος γράψε π.χ. /filter 🏓`;
+        reply = `Τα αθλήματά σου\n${profiles.map(p => label(p.sport)).join(' · ').slice(0, 3700)}\n\n${largeDropNote}\n\nΓια τις ρυθμίσεις ενός αθλήματος γράψε π.χ. /filter 🏓`;
       }
       continue;
     }
@@ -134,7 +136,8 @@ export async function profileReply(updates: Update[], owner: number | null, rpc:
     }
     const prefix = action.kind === 'edit' ? '✅ Αποθηκεύτηκαν\n' : '';
     const s = shortcut(action.sport);
-    reply = `${prefix}${summary(profiles[idx])}\n\nΠ.χ. /filter ${s} live 12 ή /filter ${s} live off\nΌλες οι επιλογές με /filter.`;
+    const note = action.kind === 'show' ? `\n${largeDropNote}` : '';
+    reply = `${prefix}${summary(profiles[idx])}${note}\n\nΠ.χ. /filter ${s} live 12 ή /filter ${s} live off\nΌλες οι επιλογές με /filter.`;
   }
   return reply;
 }
