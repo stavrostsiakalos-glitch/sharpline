@@ -2,7 +2,7 @@ const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[ch]);
 const contract = row => JSON.stringify([row.phase, row.period, row.mtype, row.selection, row.line == null ? null : Number(row.line)]);
 const contractLabel = r => r.phase+' · '+marketText(r,r.fixture);
-const clockTime = ts => new Date(ts).toLocaleTimeString(slLocale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const clockTime = ts => athens.clock(ts);
 const desk = {id:null, sourceKey:'', rows:[], key:null, minutes:60, book:'', revision:0, history:0};
 
 function groupsForDesk(rows) {
@@ -53,7 +53,8 @@ function renderDeskControls() {
       <label><select id="desk-range" aria-label="${slText('Χρονικό παράθυρο')}">${[15,60,180,720].map(m=>`<option value="${m}" ${m===desk.minutes?'selected':''}>${m<60?m+` ${slText('λεπτά')}`:m===60?slText('1 ώρα'):m/60+` ${slText('ώρες')}`}</option>`).join('')}</select></label></div>
     <div id="desk-history" aria-live="polite"></div>
     <div class="desk-summary"><h3>${slText('Τελευταίες αποδόσεις')}</h3><span>${operators} ${operators===1?slText('στοιχηματική'):slText('στοιχηματικές')}${rows.length>operators?' · '+rows.length+` ${slText('πηγές')}`:''}</span></div>
-    <table class="desk-table"><thead><tr><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th><th title="${slText('Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής')}">${slText('Ώρα αλλαγής')}</th><th>${slText('Ώρα καταγραφής')}</th></tr></thead><tbody>${quoteRows}</tbody></table>`;
+    <table class="desk-table"><thead><tr><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th><th title="${slText('Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής')}">${slText('Ώρα αλλαγής')}</th><th>${slText('Ώρα καταγραφής')}</th></tr></thead><tbody>${quoteRows}</tbody></table>
+    ${rows.some(r=>BOOKS[r.book]?.via==='PropLine')?`<div class="chart-key">${slText('Ελληνικές εταιρείες · PropLine · Μόνο πριν την έναρξη · Οι αποδόσεις έχουν μετατραπεί σε δεκαδικές.')}</div>`:''}`;
   el.querySelector('#desk-contract').onchange=e=>{desk.key=e.target.value; desk.book=''; renderDeskControls();};
   el.querySelector('#desk-range').onchange=e=>{desk.minutes=Number(e.target.value); loadHistory();};
   loadHistory(historyExpanded);
@@ -192,7 +193,7 @@ function paintTicks(canvas, ticks, start, end, changes=[]) {
   const axisSpan = span ? Math.max(span, Math.min(30000, end - start)) : 0;
   const axisStart = Math.max(start, Math.min(first - (axisSpan - span) / 2, end - axisSpan));
   const axisEnd = axisStart + axisSpan;
-  const timeFormat = new Intl.DateTimeFormat(slLocale, {hour:'2-digit', minute:'2-digit',
+  const timeFormat = new Intl.DateTimeFormat(slLocale, {timeZone:'Europe/Athens',hour:'2-digit', minute:'2-digit',
     ...(span < 300000 ? {second:'2-digit'} : {}), hourCycle:'h23'});
   canvas.setAttribute('aria-label', `${slText('Ιστορικό αποδόσεων,')} ` + points.length + ` ${slText('καταγραφές,')} ` +
     timeFormat.format(first) + ` ${slText('έως')} ` + timeFormat.format(last) + `${slText(', αποδόσεις')} ` +

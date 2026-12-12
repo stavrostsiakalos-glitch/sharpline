@@ -32,8 +32,8 @@ Deno.serve(async(req:Request)=>{
       await res.body?.cancel();
       return json({state:"provider_error",http:res.status},502);
     }
-    // The compressed response is only the allowlisted main group IDs. Bound
-    // decoded bytes as well to stay below the worker memory ceiling if that changes.
+    // A full free-tier board is about 12 MB decoded. Fail before any writes if
+    // the provider sends an oversized response.
     const reader=res.body?.getReader();
     if(!reader) return json({error:"empty board"},502);
     const decoder=new TextDecoder(), parts:string[]=[];
@@ -47,9 +47,12 @@ Deno.serve(async(req:Request)=>{
     }
     parts.push(decoder.decode());
     const fixtures=normalizeBoard(JSON.parse(parts.join("")));
+    // Never clear existing snapshots when the provider drops an entire core feed.
+    if(!["futbol","tennis","basket","table_tennis"].some(s=>fixtures.some(f=>f.sport===s && f.readings.length)))
+      return json({state:"incomplete_board"},502);
     let accepted=0;
-    for(let i=0;i<fixtures.length;i+=40){
-      accepted+=Number(await rpc("ingest_movi_fixtures",{p_slot:slot,p_fixtures:fixtures.slice(i,i+40)}));
+    for(let i=0;i<fixtures.length;i+=55){
+      accepted+=Number(await rpc("ingest_movi_fixtures",{p_slot:slot,p_fixtures:fixtures.slice(i,i+55)}));
     }
     if(!fixtures.length)return json({state:"empty_supported_board",fixtures:0,readings:0});
     await rpc("finish_movi_poll",{p_slot:slot});

@@ -1,0 +1,29 @@
+#viewWorld,#world button,#world select,#world input{min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;color:var(--text);background:var(--panel2);padding:8px 10px;font:550 13px/1.35 var(--sans);cursor:pointer}
+#viewWorld{margin-left:auto;color:var(--accent);background:var(--accent-soft);padding:6px 9px}
+#viewPauses{margin-left:0}
+#world{margin:auto;padding:clamp(12px,2.4vw,25px);width:min(920px,96vw);height:min(820px,92dvh);border:1px solid var(--line);border-radius:17px;background:var(--panel);color:var(--text);font:13px/1.45 var(--sans);overscroll-behavior:contain}
+#world[open]{display:flex;flex-direction:column;gap:12px}
+#world::backdrop{background:#020c18ad;backdrop-filter:blur(4px)}
+#world [hidden]{display:none}
+#world h2{margin:0;font:700 clamp(18px,4vw,24px)/1.28 var(--sans);letter-spacing:-.04em}
+#world .wHead{display:flex;align-items:center;gap:8px}
+#world .wHead>div{flex:1}
+#world small,#world .wNote{color:var(--muted);font:500 11.5px/1.45 var(--sans)}
+#world .wTools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#world input{grid-column:span 4;background:var(--bg);cursor:text}
+#world #wReset,#world #wBack{background:transparent;color:var(--muted)}
+#world #wCount{font-weight:620;font-variant-numeric:tabular-nums;color:var(--accent)}
+#world #wList{flex:1;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;align-content:start;padding:1px 5px 5px 1px}
+#world #wList.wGames{grid-template-columns:1fr}
+#world #wList button{padding:10px 11px;text-align:left;background:var(--rail);border-color:var(--line2);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+#world #wList button:hover,#world #wList button:focus-visible{background:var(--accent-soft);border-color:var(--accent-line)}
+#world #wList b{display:block;overflow-wrap:anywhere;font-weight:625;margin-bottom:3px}
+#world #wList strong{font:550 12px/1.5 var(--mono,monospace);color:var(--muted);text-align:right}
+#world #wList .wActive strong{color:var(--accent)}
+@media(max-width:680px){
+ #world #wList{grid-template-columns:1fr}
+ #world .wTools{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #world input{grid-column:span 2}
+ #world #wList strong{max-width:90px}
+ #world[open]{gap:8px}
+}
