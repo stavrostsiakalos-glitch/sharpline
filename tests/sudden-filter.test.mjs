@@ -64,3 +64,23 @@ test('A failed check has a real retry action and never treats unchecked cards as
  assert.deepEqual(t.env.shown,[]);assert.ok(t.status.button);
  t.env.failure=false;t.status.button.onclick();await t.drain();assert.deepEqual(t.env.shown,[1]);
 });
+
+test('A transient timeout is retried once in smaller batches, without re-reading successful games',async()=>{
+ const t=harness(Array.from({length:35},(_,i)=>game(i+1)));
+ const read=t.env.sb.rpc;
+ t.env.sb.rpc=async(...args)=>{
+  t.env.failure=t.calls.length===0;
+  return read(...args);
+ };
+ t.enable();await t.drain();
+ assert.deepEqual(t.calls.map(c=>c.length),[32,12,12,8,3]);
+ assert.equal(t.env.shown.length,35);assert.equal(t.status.hidden,true);
+});
+test('Repeated timeouts stop automatically and disabling the filter cancels scheduled retries',async()=>{
+ const t=harness([game(1)]);t.env.failure=true;t.enable();await t.drain();
+ assert.equal(t.calls.length,2);
+ const u=harness([game(2)]);u.env.failure=true;
+ const read=u.env.sb.rpc;
+ u.env.sb.rpc=async(...args)=>{const r=await read(...args);u.enable(false);return r};
+ u.enable();await u.drain();assert.equal(u.calls.length,1);assert.deepEqual(u.env.shown,[2]);
+});
