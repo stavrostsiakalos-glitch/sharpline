@@ -1,8 +1,8 @@
 // A fixture's derived Pinnacle percentages keep their original market, phase and time.
 (() => {
   const cache = new Map();
-  const percent = new Intl.NumberFormat('el-GR', {maximumFractionDigits: 1});
-  const time = new Intl.DateTimeFormat('el-GR', {timeZone:'Europe/Athens', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
+  const percent = new Intl.NumberFormat(slLocale, {maximumFractionDigits: 1});
+  const time = new Intl.DateTimeFormat(slLocale, {timeZone:'Europe/Athens', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
   const markets = {ml:'1X2', ah:'HDP', ou:'TOT'};
   const stamp = row => Date.parse(row.moved_at);
   const keyOf = row => JSON.stringify([row.moved_at,row.market_id,row.selection]);
@@ -21,20 +21,20 @@
     if (!rows.length) return;
     const heading = document.createElement('h3');
     heading.className = 'chart-key';
-    heading.textContent = 'Pinnacle · Πτώσεις από την υψηλότερη απόδοση του 3λέπτου';
+    heading.textContent = slText('Pinnacle · Πτώσεις από την υψηλότερη απόδοση του 3λέπτου');
     panel.append(heading);
     for (const row of rows) {
       const line = document.createElement('div');
       line.className = 'desk-summary';
       const market = marketText({mtype:markets[row.mtype],period:row.period,selection:row.selection.toUpperCase(),line:row.line},event);
-      line.textContent = '−' + percent.format(row.drop_pct) + '% · ' + market + ' · ' + time.format(stamp(row)) + ' Αθήνας · ' +
-        (row.stage === 'live' ? 'Live' : 'Pre-match') + ' · PinnFeed · καθυστέρηση πηγής ' + row.delay_seconds + '″';
+      line.textContent = '−' + percent.format(row.drop_pct) + '% · ' + market + ' · ' + time.format(stamp(row)) + ` ${slText('Αθήνας ·')} ` +
+        (row.stage === 'live' ? 'Live' : 'Pre-match') + ` ${slText('· PinnFeed · καθυστέρηση πηγής')} ` + row.delay_seconds + '″';
       panel.append(line);
     }
     if (entry.shown < entry.rows.length || entry.more || entry.failed) {
       const more = document.createElement('button');
       more.type = 'button'; more.className = 'fbtn';
-      more.textContent = entry.failed ? 'Επανάληψη φόρτωσης' : 'Παλαιότερες πτώσεις Pinnacle';
+      more.textContent = entry.failed ? slText('Επανάληψη φόρτωσης') : slText('Παλαιότερες πτώσεις Pinnacle');
       more.onclick = async () => {
         more.disabled = true;
         if (entry.failed || (entry.shown + 6 > entry.rows.length && entry.more)) await read(event,entry,Boolean(entry.more));

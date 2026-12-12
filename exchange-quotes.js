@@ -4,9 +4,9 @@
   const minute = 60000;
   const cache = new Map();
   const sports = {futbol:'soccer',football:'soccer',soccer:'soccer',basket:'basketball',basketball:'basketball',tenis:'tennis',tennis:'tennis'};
-  const labels = {HOME:'Γηπεδούχος',DRAW:'Ισοπαλία',AWAY:'Φιλοξενούμενη'};
-  const time = new Intl.DateTimeFormat('el-GR',{timeZone:'Europe/Athens',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-  const cents = new Intl.NumberFormat('el-GR',{maximumFractionDigits:2});
+  const labels = {HOME:slText('Γηπεδούχος'),DRAW:slText('Ισοπαλία'),AWAY:slText('Φιλοξενούμενη')};
+  const time = new Intl.DateTimeFormat(slLocale,{timeZone:'Europe/Athens',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  const cents = new Intl.NumberFormat(slLocale,{maximumFractionDigits:2});
   let timer;
 
   function venueTime(value) {
@@ -120,18 +120,18 @@
     }).sort((a,b)=>sideOrder[a.selection]-sideOrder[b.selection]);
     const html=[];
     if (pm.length) {
-      html.push('<h4>Polymarket · '+(sports[fixture.sport]==='soccer'?'Τελικό αποτέλεσμα':'Νικητής αγώνα')+'</h4><p class="chart-key">Τιμή αγοράς συμβολαίου σε σεντ για πληρωμή 1 δολαρίου αν επαληθευτεί η επιλογή. Ισοδύναμη απόδοση πριν από προμήθειες.</p>',
-        table(['Επιλογή','Τιμή αγοράς','Ισοδύναμη απόδοση','Ενημέρωση αγοράς (Αθήνα)'],
+      html.push('<h4>Polymarket · '+(sports[fixture.sport]==='soccer'?slText('Τελικό αποτέλεσμα'):slText('Νικητής αγώνα'))+`</h4><p class="chart-key">${slText('Τιμή αγοράς συμβολαίου σε σεντ για πληρωμή 1 δολαρίου αν επαληθευτεί η επιλογή. Ισοδύναμη απόδοση πριν από προμήθειες.')}</p>`,
+        table([slText('Επιλογή'),slText('Τιμή αγοράς'),slText('Ισοδύναμη απόδοση'),slText('Ενημέρωση αγοράς (Αθήνα)')],
           pm.map(q=>[sideText(q.side,fixture),cents.format(q.ask*100)+'¢',(1/q.ask).toFixed(2),time.format(q.at)])));
     }
     if (sm.length) {
-      html.push('<h4>Smarkets · Τελικό αποτέλεσμα</h4><p class="chart-key">Τελευταία τιμή συναλλαγής. Η ώρα δείχνει πότε διαβάστηκε από την πηγή.</p>',
-        table(['Επιλογή','Τιμή συναλλαγής','Ανάγνωση (Αθήνα)'],sm.map(q=>[sideText(q.selection,fixture),Number(q.price).toFixed(2),time.format(venueTime(q.observed_at))])));
+      html.push(`<h4>${slText('Smarkets · Τελικό αποτέλεσμα')}</h4><p class="chart-key">${slText('Τελευταία τιμή συναλλαγής. Η ώρα δείχνει πότε διαβάστηκε από την πηγή.')}</p>`,
+        table([slText('Επιλογή'),slText('Τιμή συναλλαγής'),slText('Ανάγνωση (Αθήνα)')],sm.map(q=>[sideText(q.selection,fixture),Number(q.price).toFixed(2),time.format(venueTime(q.observed_at))])));
     }
-    if (!state.pm || !state.sm) html.push('<p class="chart-key">Φόρτωση στοιχείων ανταλλακτηρίων…</p>');
-    else if (!html.length && !state.pm.error && !state.sm.error) html.push('<p class="chart-key">Δεν βρέθηκε πρόσφατη ένδειξη σε αντιστοιχισμένη αγορά.</p>');
+    if (!state.pm || !state.sm) html.push(`<p class="chart-key">${slText('Φόρτωση στοιχείων ανταλλακτηρίων…')}</p>`);
+    else if (!html.length && !state.pm.error && !state.sm.error) html.push(`<p class="chart-key">${slText('Δεν βρέθηκε πρόσφατη ένδειξη σε αντιστοιχισμένη αγορά.')}</p>`);
     const failed=[state.pm?.error?'Polymarket':'',state.sm?.error?'Smarkets':''].filter(Boolean);
-    if (failed.length) html.push('<p class="chart-key">Προσωρινά μη διαθέσιμη ενημέρωση από '+failed.join(', ')+'.</p>');
+    if (failed.length) html.push(`<p class="chart-key">${slText('Προσωρινά μη διαθέσιμη ενημέρωση από')} `+failed.join(', ')+'.</p>');
     const result=html.join('');
     if (result!==target.exchangeHtml) {target.innerHTML=result;target.exchangeHtml=result;}
   }
