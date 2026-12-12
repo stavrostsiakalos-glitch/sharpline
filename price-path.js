@@ -77,6 +77,7 @@ const pricePaths=(()=>{
  }
  if(typeof module!=='undefined'&&module.exports)return {key,measure,level,follow,signed,evidence};
  const cache=new Map(),prices=new Map(),pending=new Set(),queue=new Set(),visible=new Set(),tracked=new WeakSet();
+ const scanIds=new Set(),backlog=new Set();
  let timer=null,busy=false;
  const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
    for(const entry of entries){
@@ -102,6 +103,7 @@ const pricePaths=(()=>{
  }
  function update(){
   if(document.hidden)return;
+  if(backlog.size&&!timer&&!busy)timer=setTimeout(fetchBatch,80);
   for(const node of visible)if(node.isConnected)request(Number(node.dataset.pathId));
   const selected=eventById.get(cur);
   if(selected)request(key(primary(detailAlerts(selected)[0])));
@@ -119,12 +121,42 @@ const pricePaths=(()=>{
    request(id);
   }
  }
+ // Scan the full filtered list before pagination, including cards that have
+ // never intersected the viewport. Keep visible cards first in the queue.
+ function suddenCards(fixtures,lead){
+  scanIds.clear();backlog.clear();
+  const matches=[];
+  let waiting=0,failed=0;
+  for(const fixture of fixtures){
+   const alert=lead(fixture),move=primary(alert),id=key(move);
+   if(!id)continue;
+   scanIds.add(id);
+   const entry=prices.get(id);
+   if(entry?.failed||entry?.retryPace){failed++;continue}
+   const record=cache.get(id);
+   if(!cache.has(id)||(record&&entry?.version!==version(record.event))){
+    waiting++;
+    if(!pending.has(id))backlog.add(id);
+    continue;
+   }
+   const path=get(move,false,alert.type==='synchronized');
+   if(path?.pace?.kind==='sudden'&&!path.paceAtSignal&&!path.recovery)matches.push(fixture);
+  }
+  if(backlog.size&&!busy&&!timer)timer=setTimeout(fetchBatch,80);
+  return {matches,waiting,failed};
+ }
+ function retryScan(){
+  for(const id of scanIds){
+   const entry=prices.get(id);
+   if(entry?.failed||entry?.retryPace){cache.delete(id);prices.delete(id)}
+  }
+ }
  async function fetchBatch(){
   timer=null;
-  if(busy||!queue.size)return;
+  if(busy||(!queue.size&&!backlog.size))return;
   busy=true;
-  const ids=[...queue].slice(0,32),unknown=ids.filter(id=>!cache.has(id));
-  for(const id of ids){queue.delete(id);pending.add(id)}
+  const ids=[...new Set([...queue,...backlog])].slice(0,32),unknown=ids.filter(id=>!cache.has(id));
+  for(const id of ids){queue.delete(id);backlog.delete(id);pending.add(id)}
   try{
    if(unknown.length){
     const {data,error}=await sb.rpc('price_paths',{p_ids:unknown});
@@ -160,17 +192,24 @@ const pricePaths=(()=>{
      }
     }catch{for(const id of changed)prices.get(id).retryPace=true}
    }
-   while(cache.size>2400){const oldest=cache.keys().next().value;cache.delete(oldest);prices.delete(oldest)}
+   const capacity=Math.max(2400,scanIds.size+128);
+   if(cache.size>capacity)for(const id of cache.keys()){
+    if(cache.size<=capacity)break;
+    if(scanIds.has(id))continue;
+    cache.delete(id);prices.delete(id);
+   }
   }catch{
    // If the live lookup fails, label the immutable price as a historical signal.
-   for(const id of ids)prices.set(id,{checked:Date.now(),version:version(cache.get(id)?.event)});
+   for(const id of ids)prices.set(id,{checked:Date.now(),version:version(cache.get(id)?.event),failed:true});
   }finally{
    for(const id of ids)pending.delete(id);
    busy=false;
-   if(queue.size&&!timer)timer=setTimeout(fetchBatch,100);
+   if((queue.size||backlog.size&&!document.hidden)&&!timer)timer=setTimeout(fetchBatch,100);
   }
   if(document.hidden)return;
+  const previousSelection=cur;
   renderRows(false,true);
+  if(previousSelection!==cur){renderDetail();return}
   const fixture=eventById.get(cur),lead=document.getElementById('lead-move');
   if(fixture&&lead){
    const alert=detailAlerts(fixture)[0];
@@ -243,7 +282,7 @@ const pricePaths=(()=>{
   return '<div class="path-caption"><span>'+escapeText(label)+'</span><span>'+escapeText(ref)+'</span>'+
    (step?'<span>'+escapeText(step)+'</span>':'')+'</div>';
  }
- return {key,primary,get,watch,compact,detail,signed,badge,paceTag};
+ return {key,primary,get,watch,compact,detail,signed,badge,paceTag,suddenCards,retryScan};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=pricePaths;
 
