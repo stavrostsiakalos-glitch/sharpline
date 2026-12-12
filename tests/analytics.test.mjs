@@ -57,3 +57,7 @@ test('All analytics panels live in the single dialog and leave the board clean',
  assert.equal((main.match(/id="viewStats"/g)||[]).length,1);
 });
 
+test('The automatic selection favours complete timelines, preserving incident-only markets',()=>{
+ const mixed={selection:'AWAY',paused:ts(3)},blank={selection:null,paused:ts(4)},price={selection:'HOME'};
+ assert.deepEqual(analytics.orderChoices([blank,price,mixed]),[mixed,price,blank]);
+});

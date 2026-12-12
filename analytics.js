@@ -45,7 +45,12 @@ function traceData(ticks,events,choice){
  if(segment.length)segments.push(segment);
  return {log,segments,zones};
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={flowState,traceData};return;}
+function orderChoices(data){
+ // Lead with a stream that has both price ticks and incidents whenever one exists.
+ const rank=c=>c.selection?(c.paused?0:1):2;
+ return [...data].sort((a,b)=>rank(a)-rank(b));
+}
+if(typeof module!=='undefined'&&module.exports){module.exports={flowState,traceData,orderChoices};return;}
 const $=id=>document.getElementById(id),dialog=$('slStats');
 const set=(id,t)=>$(id).textContent=t;
 const n=x=>x.toLocaleString(slLocale),price=x=>x==null?'—':x.toLocaleString(slLocale,{minimumFractionDigits:2,maximumFractionDigits:3});
@@ -88,7 +93,7 @@ const lastAge=(x,ref)=>{
  const m=Math.max(0,Math.floor((ref-Date.parse(x))/60000));
  return m<1?'<1′':m<60?m+'′':Math.floor(m/60)+'h '+m%60+'′';
 };
-function coverageOptions(){
+function coverageOptions(reset=true){
  const survey=external();
  $('aBook').hidden=$('aStatus').hidden=survey;
  $('aExternal').hidden=!survey;
@@ -98,7 +103,7 @@ function coverageOptions(){
  optionList('aSport',[['',sportOptionLabel('')],...sports.map(s=>[s,sportOptionLabel(s)])]);
  const books=unique(coverage.rows.map(r=>r.book).filter(Boolean)).sort();
  optionList('aBook',[['',slText('Όλες οι εταιρείες')],...books.map(b=>[b,bookName(b)])]);
- renderCoverage();
+ renderCoverage(reset);
 }
 function renderCoverage(reset=true){
  if(!coverage)return;
@@ -143,7 +148,7 @@ function renderCoverage(reset=true){
  $('aMore').hidden=list.length<=coverageLimit;
  if(!$('aMore').hidden)set('aMore',slText('Περισσότερα')+' · '+coverageLimit+' / '+list.length);
 }
-async function loadCoverage(){
+async function loadCoverage(automatic=false){
  const rev=++coverVersion;
  set('aCaption',loading);
  try{
@@ -157,7 +162,7 @@ async function loadCoverage(){
     s.normal=({soccer:'futbol',basketball:'basket'})[s.sport]||s.sport.replaceAll('-','_');
     return (s.leagues||[]).map(r=>({...r,sport:s.normal,stamp:s.stamp,issue:s.issue}));
   }).sort((a,b)=>b.n-a.n||a.league.localeCompare(b.league));
-  coverage=data;coverAge=Date.now();coverageOptions();
+  coverage=data;coverAge=Date.now();coverageOptions(automatic!==true);
  }catch{if(rev===coverVersion)set('aCaption',failed)}
 }
 $('aSource').onchange=coverageOptions;
@@ -167,7 +172,8 @@ $('aMore').onclick=()=>{coverageLimit+=100;renderCoverage(false)};
 $('aReload').onclick=loadCoverage;
 
 let catalogue=[],fixture=null,choices=[],plot=null,logLimit=80,searchTimer,indexAt=0;
-const dayClock=t=>new Intl.DateTimeFormat(slLocale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Athens'}).format(new Date(t));
+const formatter=new Intl.DateTimeFormat(slLocale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Athens'});
+const dayClock=t=>formatter.format(new Date(t));
 function chart(){
  if(!plot||!active('history')||$('aTrace').hidden)return;
  const {log,segments,zones}=plot;
@@ -269,7 +275,10 @@ function marketOptions(prior){
  choices.forEach((c,i)=>{
   if(c.book!==book)return;
   const line=selectionLine(c.book,c.mtype,c.selection,c.line);
-  const title=c.selection?marketText({...c,line},fixture):incidentMarket(c,fixture)+' · '+slText('Μόνο συμβάντα');
+  let title=c.selection?marketText({...c,line},fixture):incidentMarket(c,fixture)+' · '+slText('Μόνο συμβάντα');
+  if(c.mtype==='1X2'&&['1H','H1','2H','H2'].includes(c.period)){
+   title=title.replace(slText('Τελικό αποτέλεσμα'),'1X2');
+  }
   items.push([i,(c.paused?'⏸ ':'')+(c.stage==='pre'?'Pre-match':'Live')+' · '+title]);
   if(sameMarket(prior,c))selected=i;
  });
@@ -288,8 +297,8 @@ async function selectFixture(preserve=false){
   const {data,error}=await sb.rpc('trace_menu',{p_id:id});
   if(!active('history')||rev!==menuVersion)return;
   if(error)throw error;
-  choices=data;
-  const books=unique(data.map(r=>r.book));
+  choices=orderChoices(data);
+  const books=unique(choices.map(r=>r.book));
   optionList('aOperator',books.map(b=>[b,bookName(b)]),previous?.book??books[0]);
   marketOptions(previous);
  }catch{if(rev===menuVersion)noTrace(failed)}
@@ -302,7 +311,7 @@ function filterFixtures(preferred){
  if(wanted&&!items.includes(wanted))items.unshift(wanted);
  const labels=items.map(e=>[e.id,(e.pause?'⏸ ':'')+(sportEmoji[e.sport]||'🏅')+' '+e.home+' – '+e.away+' · '+e.league+' · '+dayClock(e.start_ts)+' · #'+e.id]);
  optionList('aFixture',labels,preferred??'');
- $('aQuery').title=n(hits.length)+' · '+slText('Αγώνες')+' · '+slText('24 ώρες');
+ set('aHelpLabel',slText('Αγώνες')+' · '+n(hits.length));
  selectFixture(!!wanted&&fixture?.id===preferred);
 }
 async function loadIndex(){
@@ -335,6 +344,7 @@ function show(p){
  const key=Object.hasOwn(pages,p)?p:'coverage';
  if(!dialog.open){
   returnHash=/^#(analytics|statistics)/.test(location.hash)?'':location.hash;
+  if(returnHash.startsWith('#match/')&&cur!==fixture?.id){fixture=null;$('aQuery').value='';}
   dialog.showModal();
  }
  page=key;
@@ -346,7 +356,7 @@ function show(p){
  else if(key==='coverage'){
    if(!coverage||Date.now()-coverAge>60000)loadCoverage();else coverageOptions();
  }else if(!catalogue.length||Date.now()-indexAt>180000)loadIndex();
- else filterFixtures(fixture?.id);
+ else filterFixtures(fixture?.id??(returnHash.startsWith('#match/')?cur:null));
 }
 function route(){
  if(location.hash==='#statistics')show('leagues');
@@ -360,6 +370,6 @@ dialog.addEventListener('close',()=>{
 for(const button of dialog.querySelectorAll('[data-page]'))button.onclick=()=>show(button.dataset.page);
 $('viewStats').onclick=()=>show(page||'coverage');
 window.addEventListener('hashchange',route);
-setInterval(()=>{if(active('coverage')&&!document.hidden)loadCoverage()},300000);
+setInterval(()=>{if(active('coverage')&&!document.hidden)loadCoverage(true)},300000);
 route();
 })();
