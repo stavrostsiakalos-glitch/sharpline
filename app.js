@@ -41,7 +41,7 @@ function marketText(row,fixture={}) {
   return [PERIOD[row.period]||row.period, name,pick].filter(Boolean).join(' · ');
 }
 
-const phases=['pre','live','signals','all'], movementModes=['drops','patterns','any'];
+const phases=['pre','live','history','signals','all'], movementModes=['drops','patterns','any'];
 function readSettings(key) {
   try {
     const saved=JSON.parse(localStorage.getItem(key)||'{}');
@@ -145,8 +145,12 @@ const num=v=> v==null?'':(+v).toFixed(2);
 const sline=v=> v==null?'':(v>0?'+':'')+(+v);
 
 let eventById=new Map(), boardMatches=[], canonicalIds=new Map(),hotEvents=new Map(),hotPairs=[];
+let nextPhaseChange=Infinity;
 function refreshEventIndex(){
+  // Keep the last authoritative status even when a match ages out of the hot query.
+  for(const [id,e] of hotEvents)if(retained.events.has(id))rememberEvent(e);
   events=[...new Map([...retained.events,...hotEvents]).values()];
+  nextPhaseChange=fixturePhase.boundary(events);
   pairedEvents=matchingPairs([...retained.pairs.values(),...hotPairs]);indexMatches();
 }
 function indexMatches() {
@@ -172,14 +176,15 @@ function beforeKickoff(e, ts) {
   return e.start_ts && Date.parse(ts) < Date.parse(e.start_ts);
 }
 function activeLive(e) {
-  const age=Date.now()-Date.parse(e.updated_at || e.last_move_ts);
-  return e.status==='live' && Number.isFinite(age) && age>=-5000 && age<15*60000;
+  return fixturePhase.live(e);
 }
 function phaseLabel(e) {
-  if(['ended','finished','closed'].includes(e.status))return slText('Αρχείο αγώνα');
-  if(e.status==='live') return activeLive(e)?'● LIVE':slText('Τελευταία ένδειξη live');
-  if(e.start_ts && Date.parse(e.start_ts)<=Date.now()) return slText('Σε αναμονή ενημέρωσης');
-  return fmtKick(e);
+  const phase=fixturePhase.phase(e);
+  if(phase==='live')return '● LIVE';
+  if(phase==='pre')return fmtKick(e);
+  const state=fixturePhase.ended(e)?slText('Αρχείο αγώνα'):
+    e.status==='live'||e.snapshotOnly?slText('Χωρίς πρόσφατη ενημέρωση'):slText('Χωρίς επιβεβαίωση live');
+  return e.start_ts?state+' · '+athens.kickoff(e.start_ts,Date.now(),slText('σε')):state;
 }
 function moveStage(e,ts,stage) {
   if(stage==='pre' || stage==='live') return stage;
@@ -216,11 +221,11 @@ const unusual=a=>a.patterns.some(p=>['large-drop','multi-book','reversal','marke
 function boardAlerts(e,withLines=includeLineOnly) {
   const near=nextHourActive();
   if(near&&!startsWithinHour(e))return [];
+  if(!inCurrentTab(e))return [];
   const result=buildAlerts(e).filter(a=>{
     if(near&&a.stage!=='pre')return false;
-    if((filter==='pre' || filter==='live') && a.stage!==filter) return false;
+    if(filter==='pre' && a.stage!=='pre')return false;
     if(!withinSelection(a.fixtureSnapshot||e))return false;
-    if(!near && !worldOn() && filter==='pre' && !upcomingMatch(e) && !withinPrematchWindow(a.ts,a.kickoffAt??e.start_ts,false))return false;
     if(!worldOn() && confirmedOnly && bookmakerCount(a.books)<2) return false;
     if(moveMode==='patterns') return unusual(a);
     if(a.type==='synchronized') return false;
@@ -241,10 +246,10 @@ function boardAlerts(e,withLines=includeLineOnly) {
 // Use today's fixture status and kickoff, never the number of minutes to kickoff at signal time.
 function startsWithinHour(e,now=Date.now()){
   const remaining=Date.parse(e.start_ts)-now;
-  return e.status==='pre'&&remaining>0&&remaining<=3600000;
+  return fixturePhase.phase(e,now)==='pre'&&remaining<=3600000;
 }
 function nextHourActive(){
-  if(filter==='live')return false;
+  if(filter==='live'||filter==='history')return false;
   if(worldOn())return sportTabs[filter]?.nextHourWorld===true;
   return filter==='pre'?imminent:sportTabs[filter]?.nextHour===true;
 }
@@ -271,25 +276,31 @@ function withinPrematchWindow(ts,kickoff,nextHour){
 }
 function upcomingMatch(e) {
   if(nextHourActive())return startsWithinHour(e);
-  if(e.status!=='pre') return false;
-  if(!e.start_ts) return true;
+  if(fixturePhase.phase(e)!=='pre')return false;
+  if(worldOn())return true;
   const hours=(Date.parse(e.start_ts)-Date.now())/3600000;
   return hours>0 && hours>=F.hoursMin && hours<=F.hoursMax;
 }
+function inCurrentTab(e){
+  if(filter==='pre')return upcomingMatch(e);
+  if(filter==='live'||filter==='history')return fixturePhase.phase(e)===filter;
+  return true;
+}
 function historicalPre(e) {
-  return e.status==='live' || (e.start_ts && Date.parse(e.start_ts)<=Date.now());
+  return fixturePhase.phase(e)!=='pre';
 }
 function visible() {
   const near=nextHourActive();
   return boardMatches.filter(e=>{
+    if(!inCurrentTab(e))return false;
     if(near&&!startsWithinHour(e))return false;
     const alerts=boardAlerts(e);
     const showQuiet=!worldOn() && includeQuiet && !confirmedOnly && filter!=='signals';
     if(alerts.length)return true;
     if(!showQuiet)return false;
     if(near)return withinSelection(e);
-    if(filter==='pre')return (withinSelection(e) && upcomingMatch(e)) || !!historicFixture(e,'pre');
-    if(filter==='live')return (withinSelection(e) && activeLive(e)) || !!historicFixture(e,'live');
+    if(filter==='pre'||filter==='live')return withinSelection(e);
+    if(filter==='history')return withinSelection(e) && (hotEvents.has(e.id)||!!historicFixture(e,null));
     if(filter==='all')return (withinSelection(e) && hotEvents.has(e.id)) || !!historicFixture(e,null);
     return showQuiet || alerts.length>0;
   });
@@ -302,7 +313,7 @@ function pingNew(list,notify){
   const keys=new Set();
   for(const e of list)for(const a of boardAlerts(e)){
     const age=Date.now()-Date.parse(a.ts);
-    if(!a.archived && unusual(a) && age>=-5000 && age<180000 && !(filter==='pre' && historicalPre(e)))keys.add(a.id);
+    if(!a.archived && unusual(a) && age>=-5000 && age<180000 && a.stage===fixturePhase.phase(e))keys.add(a.id);
   }
   if(notify && !firstLoad && soundOn && [...keys].some(key=>!seenPatterns.has(key)))beep();
   seenPatterns=keys;
@@ -430,6 +441,7 @@ function scoreAtMove(a){
 function archivedSignal(a){return !!a && (Date.now()-Date.parse(a.ts)>RAW_WINDOW || a.archived===true);}
 function shownTime(ts){const d=new Date(ts);return athens.today(d)?clockTime(ts):d.toLocaleString(slLocale,{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});}
 function alertLine(a,compact=false,fixture){
+  const carried=fixture?.status==='live' && a.stage==='pre' && !a.incident && !a.lineChanged && a.type!=='reversal' && a.ot<a.of;
   fixture=a.fixtureSnapshot||fixture;
   const isLine=a.lineChanged, isReversal=a.type==='reversal';
   const desc=movementName(a), market=escapeText(a.incident?incidentMarket(a,fixture):marketText(a,fixture));
@@ -438,7 +450,7 @@ function alertLine(a,compact=false,fixture){
   if(a.patterns.includes('large-drop')) tags.push(a.largestDrop && a.largestDrop.book!==a.book ? `${slText('Πτώση ≥15% ·')} `+bookName(a.largestDrop.book) : slText('Πτώση ≥15%'));
   if(a.patterns.includes('multi-book')) tags.push(a.books.length+` ${slText('στοιχηματικές σε 3′')}`);
   if(isReversal) tags.push(`${slText('Ανάκτηση')} `+Math.round(a.reversal.recoveredPct)+slText('% της πτώσης'));
-  const stage={pre:'Pre-match',live:'Live'}[a.stage]||slText('Άγνωστη φάση');
+  const stage=carried?slText('Πτώση πριν την έναρξη'):({pre:'Pre-match',live:'Live'}[a.stage]||slText('Άγνωστη φάση'));
   const value=scoreAtMove(a), score=value?' · '+escapeText(value):'';
   const book=escapeText(bookName(a.book));
   const baselineKind={opening:slText('Απόδοση ανοίγματος'),window:slText('Απόδοση αναφοράς στο τρίλεπτο')}[a.baselineKind] || slText('Προηγούμενη απόδοση');
@@ -493,9 +505,8 @@ function renderRows(notify=false,keepPosition=notify){
   const anchorTop=anchor?anchor.getBoundingClientRect().top:0;
   const focusedCard=document.activeElement?.closest?.('#rows .mcard')?.dataset.id;
   const focusedPin=document.activeElement?.dataset.pinId;
-  const historical=e=>filter==='pre' && historicalPre(e);
   const list=visible().map(e=>{
-    const lead=boardAlerts(e)[0], quiet=lead?null:historicFixture(e,filter==='pre'||filter==='live'?filter:null);
+    const lead=boardAlerts(e)[0], quiet=lead?null:historicFixture(e,filter==='pre'?'pre':null);
     return {e,signal:!!lead,ts:Date.parse(lead?.ts||quiet?.ts)||0};
   }).sort((a,b)=>Number(pinnedMatch(b.e))-Number(pinnedMatch(a.e)) ||
     Number(b.signal)-Number(a.signal) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts) || a.e.id-b.e.id).map(x=>x.e);
@@ -516,25 +527,23 @@ function renderRows(notify=false,keepPosition=notify){
     attachQuietAction(el);
     return;
   }
-  const notice=!worldOn() && filter==='pre' && list.every(historical)?monitorNotice(monitored,true):'';
-  const entries=notice?[['notice',notice]]:[];
+  const entries=[];
   let lastSection=null;
   for(const e of listPage(list)){
     const alerts=boardAlerts(e);
     const {line:relatedLine,books:nbooks,moves:motionCount}=cardData(e,alerts);
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
-    const display=alerts[0]?.fixtureSnapshot||(!alerts.length && historicFixture(e,filter==='pre'||filter==='live'?filter:null)?.fixtureSnapshot)||e;
+    const display=alerts[0]?.fixtureSnapshot||(!alerts.length && historicFixture(e,filter==='pre'?'pre':null)?.fixtureSnapshot)||e;
     const pinned=pinnedMatch(e);
     const section=pinned?slText('Καρφιτσωμένοι αγώνες'):'';
     const title=section && section!==lastSection?`<h3 class="board-section">${section}</h3>`:'';lastSection=section;
-    const historicalLabel=historical(e)?` ${slText('· Πριν από την έναρξη · αγώνες που ξεκίνησαν')}`:'';
     const status=activeLive(e)?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2" title="${slText('Ώρα Ελλάδας')}">${phaseLabel(e)}</span>`;
     if(title)entries.push(['heading-'+section,title]);
     entries.push([e.id,`<div class="match-row"><div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
       <div class="mhead">
         <div class="mtop">${status}<span class="mcount">${motionCount?motionCount+(motionCount===1?` ${slText('κίνηση')}`:` ${slText('κινήσεις')}`):slText('Σε παρακολούθηση')}</span></div>
         <div class="mteams">${sportIcon(display.sport)}${escapeText(display.home)} — ${escapeText(display.away)}</div>
-        <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)}${historicalLabel} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${slText('με καταγραφή')}`:''}</div>
+        <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${slText('με καταγραφή')}`:''}</div>
       </div>
       <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${lineSummary(e,relatedLine)}${more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
     </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?slText('Ξεκαρφίτσωμα'):slText('Καρφίτσωμα')} ${slText('αγώνα')}"
@@ -552,7 +561,7 @@ function renderRows(notify=false,keepPosition=notify){
       if(!card)return;
       cur=Number(card.dataset.id);linkedMatch=null;transientMatch=null;
       const event=eventById.get(cur);
-      const stamp=boardAlerts(event)[0]?.ts || historicFixture(event,filter==='pre'||filter==='live'?filter:null)?.ts;
+      const stamp=boardAlerts(event)[0]?.ts || historicFixture(event,filter==='pre'?'pre':null)?.ts;
       history.replaceState({...history.state,slBoardMatch:cur,slBoardStamp:stamp??null},'','#match/'+cur);
       document.body.classList.add('match-open');renderRows();renderDetail();
     });
@@ -778,7 +787,8 @@ function syncBoardControls(){
   document.getElementById('filt').title=`${slText('Φίλτρα σημάτων ·')} `+sportOptionLabel(sportFilter);
   document.getElementById('quick-drop').value=F.minDrop;
   document.getElementById('quick-drop-label').hidden=moveMode!=='drops';
-  document.getElementById('board-title').textContent={pre:slText('Πριν από την έναρξη'),live:slText('Σε εξέλιξη'),signals:slText('Όλα τα σήματα'),all:slText('Όλοι οι αγώνες')}[filter];
+  document.getElementById('board-title').textContent={pre:slText('Πριν από την έναρξη'),live:slText('Σε εξέλιξη'),history:slText('Ιστορικό'),signals:slText('Όλα τα σήματα'),all:slText('Όλοι οι αγώνες')}[filter];
+  document.getElementById('imminent-label').hidden=filter==='history';
   document.getElementById('imminent-label').title=slText('Μόνο αγώνες που ξεκινούν στα επόμενα 60 λεπτά');
   document.getElementById('quiet-label').hidden=filter==='signals';
   document.getElementById('quiet').checked=includeQuiet;
@@ -827,7 +837,7 @@ async function load(){
   try{
     const now=Date.now(), cutoff=new Date(now-RAW_WINDOW).toISOString();
     const [ev,sg,vm,mv,linkEvent,upcoming,incidentRows]=await Promise.all([
-      paged(()=>sb.from('events').select(EVENT_FIELDS).in('status',['pre','live'])
+      paged(()=>sb.from('events').select(EVENT_FIELDS).in('status',['pre','live','ended'])
         .gte('updated_at',new Date(now-15*60000).toISOString()).order('id')),
       paged(()=>sb.from('v_board_signals').select('*').order('ts_now',{ascending:false}).order('id')),
       paged(()=>sb.from('v_match').select('is_id,xbet_id').order('is_id').order('xbet_id')),
@@ -837,7 +847,7 @@ async function load(){
         .gte('start_ts',new Date(now).toISOString()).lte('start_ts',new Date(now+Math.max(1,F.hoursMax)*3600000).toISOString()).order('id')),
       readIncidents(cutoff,{until:new Date(now).toISOString()})
     ]);
-    const nextEvents=new Map([...ev,...upcoming].map(e=>[e.id,e]));
+    const nextEvents=new Map([...upcoming,...ev].map(e=>[e.id,e]));
     if(linkEvent?.data) nextEvents.set(linkEvent.data.id,linkEvent.data);
     const statuses=incidentRows??Object.values(incidentsBy).flat().filter(r=>Date.parse(r.ts)>=Date.parse(cutoff));
     for(const e of await missingEvents(mv.concat(statuses,sg),nextEvents)) nextEvents.set(e.id,e);
@@ -917,7 +927,9 @@ window.addEventListener('hashchange',async ()=>{
 document.getElementById('tabs').addEventListener('click',e=>{
   const button=e.target.closest('button');
   if(!button || button.dataset.f===filter) return;
-  closeMatch();filter=button.dataset.f;restoreTabOptions();applyBoardPrefs();
+  closeMatch();filter=button.dataset.f;restoreTabOptions();
+  document.querySelector('.board').scrollTop=0;
+  applyBoardPrefs();
 });
 document.querySelector('.move-modes').onclick=e=>{
   const button=e.target.closest('button');
@@ -928,6 +940,9 @@ setInterval(()=>{
   if(document.hidden)return;
   const now=new Date();
   document.getElementById('clk').textContent=athens.clock(now);
+  if(now.getTime()>=nextPhaseChange){
+    refreshEventIndex();alertCache.clear();renderRows(false,true);renderDetail();
+  }
   if(now.getSeconds()%5===0)for(const age of document.querySelectorAll('[data-age]'))age.textContent=timeago(age.dataset.age);
 },1000);
 document.getElementById('clk').textContent=athens.clock(Date.now());
@@ -947,6 +962,8 @@ async function checkUpdates(){
     const newStatuses=incidentPage??[];
     if(!fresh.length && !newStatuses.length){if(Date.now()>=nextStatExpiry)refreshStats();return;}
     const known=new Map(events.map(e=>[e.id,e]));
+    // A first live observation can precede the next schedule refresh.
+    for(const row of fresh)if(row.stage==='live' && known.get(row.event_id)?.status==='pre')known.delete(row.event_id);
     const more=await missingEvents(fresh.concat(newStatuses),known);
     if(more.length){for(const e of more)hotEvents.set(e.id,e);refreshEventIndex();alertCache.clear();}
     for(const r of fresh){

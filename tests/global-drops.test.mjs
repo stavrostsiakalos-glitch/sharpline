@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import leagueScope from '../league-scope.js';
+import fixturePhase from '../fixture-phase.js';
 const source=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const app=source('app.js');
 function check(){
  const env={document:{getElementById:()=>({})},localStorage:{getItem:()=>null},F:{minDrop:3,hoursMin:0,hoursMax:72},
    moveMode:'drops',sportFilter:'',filter:'pre',searchText:'',imminent:true,sportTabs:{},
-   favoritesOnly:true,favorites:new Set(),confirmedOnly:true,leagueScope,leagueKey:e=>e.league,observationKey:a=>a.id,
+   favoritesOnly:true,favorites:new Set(),confirmedOnly:true,leagueScope,fixturePhase,leagueKey:e=>e.league,observationKey:a=>a.id,
    archiveScope:()=>({primary:{desired:1}}),bookmakerCount:()=>1,buildAlerts:e=>e.alerts};
  vm.runInNewContext(source('global-drops.js')+'\n'+app.slice(app.indexOf('function boardAlerts'),app.indexOf('function historicalPre')),env);
  return env;
@@ -20,7 +21,8 @@ test('Worldwide drops include unfamiliar leagues, later kickoffs and single sour
  const ctx=check();
  assert.equal(ctx.boardAlerts(e).length,1);
  assert.equal(ctx.imminent,true);
- ctx.filter='live';assert.equal(ctx.boardAlerts(e).length,1);
+ ctx.filter='live';assert.equal(ctx.boardAlerts(e).length,0);
+ assert.equal(ctx.boardAlerts({...e,status:'live',updated_at:a.ts}).length,2);
  ctx.filter='pre';vm.runInNewContext('worldwide=false;',ctx);
  assert.equal(ctx.boardAlerts(e).length,0);
 });
@@ -102,9 +104,10 @@ test('Next hour uses current kickoff, not an archived near-kickoff drop, includi
  for(const x of [item(-10000),item(7200000),item(600000,{status:'live'}),item(600000,{status:'finished'}),
   {...e,start_ts:null},item(600000,{alerts:[{...a,stage:'live'}]})])assert.equal(ctx.boardAlerts(x).length,0);
  ctx.sportTabs.pre.nextHourWorld=false;
- assert.equal(ctx.boardAlerts(item(-10000)).length,1);
+ assert.equal(ctx.boardAlerts(item(-10000)).length,0);
+ ctx.filter='history';assert.equal(ctx.boardAlerts(item(-10000)).length,2);
 });
-test('Direct Live shortcut opens pre-match in one action. Unchecking restores historical matches.',()=>{
+test('Direct Live shortcut opens pre-match without leaking started matches when unchecked',()=>{
  const ctx=check();
  Object.assign(ctx,{filter:'live',closeMatch(){},restoreTabOptions(){},applyBoardPrefs(){},favoritesOnly:false,confirmedOnly:false});
  vm.runInNewContext('worldwide=false;',ctx);
@@ -112,7 +115,8 @@ test('Direct Live shortcut opens pre-match in one action. Unchecking restores hi
  assert.equal(ctx.filter,'pre');assert.ok(ctx.nextHourActive());
  const old={...e,start_ts:new Date(Date.now()-60000).toISOString(),status:'live',alerts:[{...a,ts:new Date(Date.now()-450000).toISOString()}]};
  assert.equal(ctx.boardAlerts(old).length,0);
- ctx.changeHourFilter(false);assert.equal(ctx.boardAlerts(old).length,1);
+ ctx.changeHourFilter(false);assert.equal(ctx.boardAlerts(old).length,0);
+ ctx.filter='history';assert.equal(ctx.boardAlerts(old).length,1);
  ctx.filter='signals';ctx.changeHourFilter(true);
  assert.equal(ctx.boardAlerts({...e,start_ts:new Date(Date.now()+300000).toISOString()}).length,1);
  ctx.filter='live';assert.equal(ctx.nextHourActive(),false);

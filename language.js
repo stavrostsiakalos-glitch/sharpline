@@ -9,6 +9,11 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "Ιστορικό": "History",
+  "Σήματα": "Signals",
+  "Χωρίς επιβεβαίωση live": "Live unconfirmed",
+  "Χωρίς πρόσφατη ενημέρωση": "No recent update",
+  "Πτώση πριν την έναρξη": "Pre-match drop",
   "Χαμηλό": "Low",
   "Ενδιάμεση τιμή": "Intermediate price",
   "Ποσοστό της πτώσης που καλύφθηκε μετά το χαμηλό": "Share of the drop recovered from the low",
