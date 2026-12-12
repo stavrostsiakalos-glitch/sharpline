@@ -19,6 +19,7 @@
 @media(max-width:355px){.brand .mk{display:none}}
 </style>
 <link rel="stylesheet" href="./quality.css">
+<link rel="stylesheet" href="./world.css">
 </head>
 <body>
 <div class="app">
@@ -36,7 +37,7 @@
       </div>
       <button class="themebtn" id="filt" title="Φίλτρα">Φίλτρα</button>
       <button class="themebtn" id="snd" aria-pressed="false" aria-label="Ήχος για νέες ασυνήθιστες κινήσεις στα φίλτρα μου" title="Ήχος για νέες ασυνήθιστες κινήσεις στα φίλτρα μου">🔕</button>
-      <div class="live"><span class="dot"></span><span class="mono" id="clk">—</span></div>
+      <div class="live"><span class="dot"></span><span class="mono" id="clk" title="Ώρα Ελλάδας">—</span></div>
       <button class="themebtn" id="theme" title="Εναλλαγή θέματος">◐</button>
     </div>
   </header>
@@ -44,7 +45,7 @@
   <div class="split">
     <div class="board">
       <div class="board-tools">
-        <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span><button type="button" id="viewPauses">Αναστολές</button><button id="viewStats" type="button">Στατιστικά ↗</button></div>
+        <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span><button type="button" id="viewWorld" aria-haspopup="dialog">Διοργανώσεις</button><button type="button" id="viewPauses">Αναστολές</button><button id="viewStats" type="button">Στατιστικά ↗</button></div>
         <div class="move-modes" role="group" aria-label="Είδος κίνησης">
           <button type="button" data-mode="drops" aria-pressed="true">↘ Πτώσεις</button>
           <button type="button" data-mode="patterns" aria-pressed="false">Ασυνήθιστα</button>
@@ -52,7 +53,7 @@
           <button type="button" data-mode="any" aria-pressed="false">Όλες οι κινήσεις</button>
         </div>
         <label class="sr-only" for="match-search">Αναζήτηση ομάδας, παίκτη ή διοργάνωσης</label>
-        <input id="match-search" type="search" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
+        <input title="Για πολλαπλή αναζήτηση βάλε | ανάμεσα στα ονόματα" id="match-search" type="search" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
         <div class="board-options"><select id="sport-filter" aria-label="Άθλημα" title="Τα φίλτρα αποθηκεύονται χωριστά για κάθε άθλημα"><option value="">Όλα τα αθλήματα</option><option value="table_tennis">🏓 Πινγκ πονγκ</option></select>
         <label id="quick-drop-label">Πτώση ≥ <input id="quick-drop" aria-label="Ελάχιστη πτώση απόδοσης σε ποσοστό" type="number" step="any" min="0" max="100" value="3"> %</label>
         <label id="imminent-label"><input type="checkbox" id="imminent" checked> Επόμενη ώρα</label>
@@ -114,7 +115,28 @@
 <p>Ώρα Ελλάδας. Η διάρκεια μετρά από την αναστολή έως το άνοιγμα της ίδιας γραμμής στην ίδια εταιρεία, με βάση τους χρόνους της πηγής. Χωρίς πρόσφατη ενημέρωση το χρονόμετρο σταματά. Η ένδειξη «Όλες υπό αναστολή» αφορά τις αγορές που παρακολουθούμε στην εταιρεία. Απαιτεί κοινή πρόσφατη καταγραφή και τουλάχιστον δύο είδη αγοράς.</p>
 <p>Η πτώση αφορά τη μεγαλύτερη καταγεγραμμένη κίνηση στην ίδια γραμμή στα 60′ πριν την αναστολή. Η τιμή της κίνησης μπορεί να διαφέρει από την τελευταία τιμή πριν κλείσει η αγορά. Απουσία από το feed δεν σημαίνει αναστολή. Εμφανίζονται μόνο εταιρείες που αναφέρουν ρητά αλλαγή κατάστασης.</p></details>
 </dialog>
+<dialog id="world" aria-labelledby="wTitle">
+  <div class="wHead"><div><h2 id="wTitle">Διοργανώσεις</h2><small id="wStamp">Ώρα Ελλάδας</small></div>
+    <button id="wRefresh" aria-label="Ανανέωση">↻</button><button id="wClose" aria-label="Κλείσιμο">✕</button></div>
+  <div class="wTools">
+    <input id="wQuery" type="search" autocomplete="off" aria-label="Αναζήτηση ομάδας, παίκτη ή διοργάνωσης" placeholder="Ομάδα ή λίγκα · Για πολλές μαζί γράψε Chile | Ecuador">
+    <select id="wSport" aria-label="Άθλημα"><option value="">Όλα τα αθλήματα</option></select>
+    <select id="wScope" aria-label="Επίπεδο διοργάνωσης">
+      <option value="">Όλες οι διοργανώσεις</option>
+      <option value="lower">Χαμηλές κατηγορίες</option>
+      <option value="broad">Εκτός μεγάλων διοργανώσεων</option>
+      <option value="youth">Νέοι και ρεζέρβες</option>
+    </select>
+    <select id="wBook" aria-label="Στοιχηματική"><option value="">Όλες οι εταιρείες</option></select>
+    <button id="wReset">Καθαρισμός</button>
+  </div>
+  <div class="wHead"><button id="wBack" hidden>← Διοργανώσεις</button><span id="wCount" role="status"></span></div>
+  <div id="wList"></div>
+  <div class="wNote">Όλο το διαθέσιμο πρόγραμμα, ανεξάρτητα από πτώση και ώρα έναρξης. Το επίπεδο εκτιμάται από την ονομασία. Οι χρόνοι δίπλα στις εταιρείες δείχνουν την ηλικία των τιμών.</div>
+</dialog>
 <script src="./language.js"></script>
+<script src="./athens.js"></script>
+<script src="./league-scope.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="./alerts.js"></script>
 <script src="./quality.js"></script>
@@ -126,6 +148,7 @@
 <script src="./app.js"></script>
 <script src="./statistics.js"></script>
 <script src="./pauses.js"></script>
+<script src="./world.js"></script>
 </body>
 </html>
 

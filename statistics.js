@@ -2,7 +2,7 @@
 'use strict';
 const {slText,slLocale,slEnglish}=typeof module!=='undefined' && module.exports ? require('./language.js') : window;
 const sport={futbol:slText('⚽ Ποδόσφαιρο'),table_tennis:slText('🏓 Πινγκ πονγκ'),basket:slText('🏀 Μπάσκετ'),tennis:slText('🎾 Τένις')};
-const books={BET365_MOVI:'bet365 AU',M8BET:'M88','1XBET':'1xBet',CROWN:'Crown',NOVA88:'Nova88',MACAU:'Macau',PINNACLE:'Pinnacle'};
+const books={BET365_MOVI:'bet365 AU',M8BET:'M88','1XBET':'1xBet',CROWN:'Crown',NOVA88:'Nova88',MACAU:'Macau',PINNACLE:'Pinnacle',STOIXIMAN:'Stoiximan',NOVIBET:'Novibet',PAMESTOIXIMA:'Pame Stoixima'};
 const num=(n,k=2)=>n.toFixed(k).replace('.',slEnglish?'.':',');
 const signed=n=>(n>0?'+':'')+num(n,3);
 const percent=n=>num(n*100,1)+'%';

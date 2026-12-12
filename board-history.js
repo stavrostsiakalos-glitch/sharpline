@@ -132,7 +132,7 @@ function archiveScope(e=null){
   }
   return state;
 }
-function archiveStamp(ts){return new Date(ts).toLocaleString(slLocale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
+function archiveStamp(ts){return new Date(ts).toLocaleString(slLocale,{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
 function updateArchiveControls(){
   const state=archiveScope(), segment=state.jump||state.primary;
   const btn=document.getElementById('history-more'), note=document.getElementById('history-state');

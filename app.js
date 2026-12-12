@@ -6,9 +6,11 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { db: { sch
 const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sharp:true},
   CROWN:{name:'Crown',sharp:true}, M8BET:{name:'M8bet',sharp:true}, NOVA88:{name:'Nova88',sharp:true},
   HKJC:{name:'HKJC',sharp:true}, MACAU:{name:'Macau',sharp:true}, BET365_MOVI:{name:'bet365 AU · MoviOdds',freshMs:600000},
-  '1XBET':{name:'1xBet',you:true}, '22BET':{name:'22Bet',you:true}, STOIXIMAN:{name:'Stoiximan'}, NOVIBET:{name:'Novibet'} };
+  '1XBET':{name:'1xBet',you:true}, '22BET':{name:'22Bet',you:true},
+  STOIXIMAN:{name:'Stoiximan',freshMs:600000,via:'PropLine'}, NOVIBET:{name:'Novibet',freshMs:600000,via:'PropLine'},
+  PAMESTOIXIMA:{name:'Pame Stoixima',freshMs:600000,via:'PropLine'} };
 const MKT = {'1X2':slText('Τελικό αποτέλεσμα'), HDP:slText('Χάντικαπ'), TOT:slText('Σύνολο'), COR:slText('Κόρνερ'), CRD:slText('Κάρτες')};
-const PERIOD = {FT:slText('Αγώνας'),B365_GAME:slText('Αγώνας · bet365'), '1H':slText('1ο ημίχρονο'), '2H':slText('2ο ημίχρονο'), H1:slText('1ο ημίχρονο'), H2:slText('2ο ημίχρονο')};
+const PERIOD = {FT:slText('Αγώνας'),B365_GAME:slText('Αγώνας · bet365'),GR_GAME:slText('Αγώνας · ελληνικές εταιρείες'), '1H':slText('1ο ημίχρονο'), '2H':slText('2ο ημίχρονο'), H1:slText('1ο ημίχρονο'), H2:slText('2ο ημίχρονο')};
 const footballSports=new Set(['futbol','football','soccer']);
 const playerSports=new Set(['tennis','tenis','table_tennis','badminton','squash','snooker','darts','boxing','mma']);
 function marketLabel(mtype,sport) {
@@ -101,7 +103,7 @@ let soundOn=false, audioCtx=null, seenPatterns=new Set(), firstLoad=true;
 const alertCache=new Map();
 
 // The all-sports profile supplies starting settings for a sport's first visit.
-const BOOK_UNIVERSE=['PINNACLE','CROWN','PANDA','SABA','FB','M8BET','SBOBET','IMSPORTS','TSPORTS','BTI','CMD368','WBET','UG','FONBET','BET365','1XBET','22BET','NOVA88','HKJC','MACAU','STOIXIMAN','NOVIBET'];
+const BOOK_UNIVERSE=['PINNACLE','CROWN','PANDA','SABA','FB','M8BET','SBOBET','IMSPORTS','TSPORTS','BTI','CMD368','WBET','UG','FONBET','BET365','1XBET','22BET','NOVA88','HKJC','MACAU','STOIXIMAN','NOVIBET','PAMESTOIXIMA'];
 const BOOKLABEL={M8BET:'M88',IMSPORTS:'IM Sports',TSPORTS:'T-Sports',WBET:'Wbet',FONBET:'Fonbet',BET365:'Bet365','1XBET':'1xBet','22BET':'22Bet',PANDA:'Panda',SABA:'SABA',FB:'FB',BTI:'BTI',CMD368:'CMD368',UG:'UG'};
 const bookName=b=>(BOOKS[b]&&BOOKS[b].name)||BOOKLABEL[b]||b;
 const quoteFreshMs=book=>BOOKS[book]?.freshMs??(BOOKS[book]?.you?90000:180000);
@@ -131,11 +133,7 @@ function passSig(o,sport,minDrop=F.minDrop){
 function fmtKick(e){
   if(e.status==='live') return 'LIVE';
   if(!e.start_ts) return '—';
-  const d=new Date(e.start_ts), now=new Date(), diff=(d-now)/60000;
-  if(diff<0) return d.toTimeString().slice(0,5);
-  if(diff<60) return `${slText('σε')} `+Math.round(diff)+'′';
-  if(diff<1440) return d.toTimeString().slice(0,5);
-  return d.toLocaleDateString(slLocale,{day:'2-digit',month:'2-digit'})+' '+d.toTimeString().slice(0,5);
+  return athens.kickoff(e.start_ts,Date.now(),slText('σε'));
 }
 const num=v=> v==null?'':(+v).toFixed(2);
 const sline=v=> v==null?'':(v>0?'+':'')+(+v);
@@ -186,6 +184,13 @@ function moveStage(e,ts,stage) {
 }
 const sportNames={futbol:slText('Ποδόσφαιρο'),football:slText('Ποδόσφαιρο'),soccer:slText('Ποδόσφαιρο'),basket:slText('Μπάσκετ'),basketball:slText('Μπάσκετ'),tennis:slText('Τένις'),hockey:slText('Χόκεϊ'),ice_hockey:slText('Χόκεϊ επί πάγου'),volleyball:slText('Βόλεϊ'),handball:slText('Χάντμπολ'),baseball:slText('Μπέιζμπολ'),rugby:slText('Ράγκμπι'),cricket:slText('Κρίκετ'),table_tennis:slText('Πινγκ πονγκ'),esports:'Esports'};
 const sportEmoji={futbol:'⚽',football:'⚽',soccer:'⚽',basket:'🏀',basketball:'🏀',tennis:'🎾',hockey:'🏒',ice_hockey:'🏒',volleyball:'🏐',handball:'🤾',baseball:'⚾',rugby:'🏉',cricket:'🏏',table_tennis:'🏓',esports:'🎮'};
+Object.assign(sportNames,{
+ american_football:slText('Αμερικανικό ποδόσφαιρο'), baseball:slText('Μπέιζμπολ'), badminton:slText('Μπάντμιντον'),
+ rugby_union:'Rugby Union',rugby_league:'Rugby League',gaelic_sports:'Gaelic sports',australian_rules:'Aussie Rules',
+ bandy:'Bandy',snooker:slText('Σνούκερ'),floorball:'Floorball',mma:'MMA',darts:'Darts',boxing:slText('Πυγμαχία')
+});
+Object.assign(sportEmoji,{american_football:'🏈',badminton:'🏸',rugby_union:'🏉',rugby_league:'🏉',boxing:'🥊',mma:'🥋',
+ bandy:'🏑',snooker:'🎱',floorball:'🏑',darts:'🎯',australian_rules:'🏉',gaelic_sports:'🏐'});
 const sportOptionLabel=sport=>sport?(sportEmoji[sport]||'🏅')+' '+(sportNames[sport]||sport):slText('Όλα τα αθλήματα');
 const sportIcon=sport=>`<span aria-hidden="true" class="sport-icon">${sportEmoji[sport]||'🏅'}</span>`;
 const leagueKey=e=>JSON.stringify([e.sport,e.league||'']);
@@ -219,8 +224,7 @@ function boardAlerts(e) {
 function withinSelection(e) {
   if(sportFilter && e.sport!==sportFilter) return false;
   if(favoritesOnly && !favorites.has(leagueKey(e))) return false;
-  const q=searchText.trim().toLocaleLowerCase('el');
-  return !q || [e.home,e.away,e.league].join(' ').toLocaleLowerCase('el').includes(q);
+  return leagueScope.search(e,searchText.trim());
 }
 function withinPrematchWindow(ts,kickoff,nextHour){
   if(!kickoff)return !nextHour;
@@ -265,9 +269,9 @@ function pingNew(list,notify){
   if(notify)firstLoad=false;
 }
 
-const BOOKCOLOR={PINNACLE:'#E9BC63',SBOBET:'#4A90D9',CROWN:'#C94FA0',M8BET:'#E0732F',NOVA88:'#3FA66A',HKJC:'#9B6FE0',MACAU:'#D14B4B','1XBET':'#2E74C6','22BET':'#2E74C6',BET365:'#7B4FB0',BET365_MOVI:'#A27CE5',PANDA:'#E24AA0',FB:'#E0732F',BTI:'#6B7280',TSPORTS:'#2E74C6',SABA:'#2AA198',UG:'#B58900',WBET:'#859900',STOIXIMAN:'#1F9D64',NOVIBET:'#C0392B'};
+const BOOKCOLOR={PINNACLE:'#E9BC63',SBOBET:'#4A90D9',CROWN:'#C94FA0',M8BET:'#E0732F',NOVA88:'#3FA66A',HKJC:'#9B6FE0',MACAU:'#D14B4B','1XBET':'#2E74C6','22BET':'#2E74C6',BET365:'#7B4FB0',BET365_MOVI:'#A27CE5',PANDA:'#E24AA0',FB:'#E0732F',BTI:'#6B7280',TSPORTS:'#2E74C6',SABA:'#2AA198',UG:'#B58900',WBET:'#859900',STOIXIMAN:'#1F9D64',NOVIBET:'#C0392B',PAMESTOIXIMA:'#CE8321'};
 const bookColor=b=>BOOKCOLOR[b]||'#8A98A6';
-const hhmm=ts=>ts?new Date(ts).toTimeString().slice(0,5):'';
+const hhmm=ts=>ts?athens.hhmm(ts):'';
 
 function recordedStage(source,ts,row){
   if(row.archived || row.stageBasis)return ['pre','live'].includes(row.stage)?row.stage:'unknown';
@@ -384,7 +388,7 @@ function scoreAtMove(a){
   return `${slText('Σκορ')} `+a.score_home+'–'+a.score_away+(a.clock?' · '+a.clock:'')+` ${slText('στις')} `+clockTime(a.score_as_of);
 }
 function archivedSignal(a){return !!a && (Date.now()-Date.parse(a.ts)>RAW_WINDOW || a.archived===true);}
-function shownTime(ts){const d=new Date(ts);return d.toDateString()===new Date().toDateString()?clockTime(ts):d.toLocaleString(slLocale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});}
+function shownTime(ts){const d=new Date(ts);return athens.today(d)?clockTime(ts):d.toLocaleString(slLocale,{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});}
 function alertLine(a,compact=false,fixture){
   fixture=a.fixtureSnapshot||fixture;
   const isLine=a.lineChanged, isReversal=a.type==='reversal';
@@ -399,7 +403,7 @@ function alertLine(a,compact=false,fixture){
   const book=escapeText(bookName(a.book));
   const baselineKind={opening:slText('Απόδοση ανοίγματος'),window:slText('Απόδοση αναφοράς στο τρίλεπτο')}[a.baselineKind] || slText('Προηγούμενη απόδοση');
   const baseTime=a.baselineAt?new Date(a.baselineAt):null;
-  const baseline=baseTime && Number.isFinite(baseTime.getTime()) ? `<div class="book-evidence">${baselineKind} · ${baseTime.toLocaleString(slLocale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}</div>`:'';
+  const baseline=baseTime && Number.isFinite(baseTime.getTime()) ? `<div class="book-evidence">${baselineKind} · ${baseTime.toLocaleString(slLocale,{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}</div>`:'';
   const evidence=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).map(r=>`${escapeText(bookName(r.book))} · ${clockTime(r.ts)} · ${r.lf!==r.lt?sline(r.lf)+' → '+sline(r.lt):num(r.of)+' → '+num(r.ot)}`).join('<br>'):'';
   return `<div class="alert"><div class="atime mono"><time datetime="${escapeText(a.ts)}">${shownTime(a.ts)}</time><span class="alert-age">${archivedSignal(a)?archiveStamp(a.ts):`${slEnglish?'':'πριν '}<span data-age="`+escapeText(a.ts)+'">'+timeago(a.ts)+'</span>'+slAgo}</span></div><div class="abody">
     <div class="alert-title"><span class="atype">${desc}</span><span class="amove mono">${primary}</span>${compact?miniTrend(a):''}</div>
@@ -483,7 +487,7 @@ function renderRows(notify=false,keepPosition=notify){
     const section=pinned?slText('Καρφιτσωμένοι αγώνες'):'';
     const title=section && section!==lastSection?`<h3 class="board-section">${section}</h3>`:'';lastSection=section;
     const historicalLabel=historical(e)?` ${slText('· Πριν από την έναρξη · αγώνες που ξεκίνησαν')}`:'';
-    const status=activeLive(e)?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2">${phaseLabel(e)}</span>`;
+    const status=activeLive(e)?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2" title="${slText('Ώρα Ελλάδας')}">${phaseLabel(e)}</span>`;
     if(title)entries.push(['heading-'+section,title]);
     entries.push([e.id,`<div class="match-row"><div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
       <div class="mhead">
@@ -535,7 +539,7 @@ function compareCard(rows,fixture){
     const cells=bookset.map(b=>groups[k][b]);
     const label=escapeText(A[4]+' · '+marketText({period:A[3],mtype:mt,selection:sel,line:ln===''?null:ln},fixture));
     const tds=cells.map(c=>{ if(!c) return '<td class="r num faint">—</td>';
-      const o=+c.odds; return `<td title="${slText('Τελευταία αλλαγή')} ${clockTime(c.quote_at||c.ts)}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
+      const o=+c.odds; return `<td title="${slText('Τελευταία αλλαγή')} ${clockTime(c.quote_at||c.ts)}${c.source_at?' · '+slText('Ώρα καταγραφής')+' '+clockTime(c.source_at):''}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
     return `<tr><td class="mkcol">${label}</td>${tds}</tr>`;}).join('');
   return `<details class="card comparison"><summary>${slText('Πίνακας ανά στοιχηματική (')}${bookmakerCount(bookset)})</summary>
     <div class="cmpwrap"><table class="cmp"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
@@ -874,10 +878,10 @@ document.querySelector('.move-modes').onclick=e=>{
 setInterval(()=>{
   if(document.hidden)return;
   const now=new Date();
-  document.getElementById('clk').textContent=now.toTimeString().slice(0,8);
+  document.getElementById('clk').textContent=athens.clock(now);
   if(now.getSeconds()%5===0)for(const age of document.querySelectorAll('[data-age]'))age.textContent=timeago(age.dataset.age);
 },1000);
-document.getElementById('clk').textContent=new Date().toTimeString().slice(0,8);
+document.getElementById('clk').textContent=athens.clock(Date.now());
 syncBoardControls();
 load();
 async function checkUpdates(){
