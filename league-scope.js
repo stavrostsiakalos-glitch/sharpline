@@ -51,7 +51,7 @@ const leagueScope = (() => {
   }
   const scopes=new Set(['lower','broad','youth']);
   const cache=new Map();
-  function matches(e,scope) {
+  function automatic(e,scope) {
     if(!scopes.has(scope))return true;
     const key=e.sport+'|'+e.league;
     if(!cache.has(key))cache.set(key,classify(e.sport,e.league));
@@ -68,6 +68,93 @@ const leagueScope = (() => {
     const haystack=clean([e.home,e.away,e.league].join(' '));
     return !terms.length||terms.some(t=>haystack.includes(t));
   }
-  return {matches,search,valid:v=>scopes.has(v)?v:''};
+  const key=e=>JSON.stringify([e.sport,e.league||'']);
+  const named=e=>typeof e?.sport==='string' && e.sport.trim() && e.sport.length<=80 &&
+    typeof e.league==='string' && !!e.league.trim() && e.league.length<=256;
+  function decode(k){
+    try{
+      const a=JSON.parse(k);
+      if(!Array.isArray(a)||a.length!==2)return null;
+      const e={sport:a[0],league:a[1]};
+      if(named(e))return e;
+    }catch{}
+    return null;
+  }
+  // Manual choices are separate from the automatic classifier and board thresholds.
+  // Stored identifiers use exact names per sport, including existing favourite keys.
+  function createLists(storage){
+    const favorites=new Set(),overrides=new Map(),history=[];
+    const favKey='sl-leagues',lowerKey='sl-lower-overrides';
+    let persisted=true;
+    function read(k){
+      try{const a=JSON.parse(storage?.getItem(k)||'[]');if(Array.isArray(a))return a;}catch{}
+      return [];
+    }
+    function reload(){
+      favorites.clear();overrides.clear();history.length=0;
+      for(const k of read(favKey)){const e=decode(k);if(e)favorites.add(key(e));}
+      for(const pair of read(lowerKey)){
+        if(!Array.isArray(pair))continue;
+        const [k,v]=pair,e=decode(k);
+        if(e && ['in','out'].includes(v))overrides.set(key(e),v);
+      }
+    }
+    reload();
+    function save(){
+      try{
+        storage.setItem(favKey,JSON.stringify([...favorites]));
+        storage.setItem(lowerKey,JSON.stringify([...overrides]));
+        persisted=true;
+      }catch{persisted=false;}
+    }
+    const override=e=>overrides.get(key(e))||'auto';
+    const lower=e=>{const v=override(e);return v==='auto'?automatic(e,'lower'):v==='in';};
+    function snapshot(){
+      return [...new Set([...favorites,...overrides.keys()])].sort()
+        .map(k=>[...JSON.parse(k),favorites.has(k),overrides.get(k)||'auto']);
+    }
+    function remember(){
+      history.push(snapshot());if(history.length>12)history.shift();
+    }
+    function replace(rows,record=true){
+      if(!Array.isArray(rows)||rows.length>5000)return false;
+      const used=new Set();
+      for(const row of rows){
+        if(!Array.isArray(row)||row.length!==4)return false;
+        const [sport,league,fav,v]=row,e={sport,league};
+        if(!named(e)||typeof fav!=='boolean'||!['auto','in','out'].includes(v)||used.has(key(e)))return false;
+        used.add(key(e));
+      }
+      if(record)remember();
+      favorites.clear();overrides.clear();
+      for(const [sport,league,fav,v] of rows){
+        const k=key({sport,league});
+        if(fav)favorites.add(k);
+        if(v!=='auto')overrides.set(k,v);
+      }
+      save();return true;
+    }
+    function edit(entries,field,value){
+      if(field==='lower'?!['in','out','auto'].includes(value):field!=='favorite'||typeof value!=='boolean')return false;
+      const changes=entries.filter(e=>named(e)&&(field==='lower'?override(e):favorites.has(key(e)))!==value);
+      if(!changes.length)return false;
+      remember();
+      for(const e of changes){
+        const k=key(e);
+        if(field==='favorite'){if(value)favorites.add(k);else favorites.delete(k);}
+        else if(value==='auto')overrides.delete(k);
+        else overrides.set(k,value);
+      }
+      save();return true;
+    }
+    return {favorites,key,lower,override,edit,replace,snapshot,reload,
+      undo:()=>history.length>0&&replace(history.pop(),false),
+      get undoable(){return history.length>0;},get persisted(){return persisted;},
+      watches:k=>k===null||k===favKey||k===lowerKey};
+  }
+  let storage;try{storage=localStorage;}catch{}
+  const lists=createLists(storage);
+  const matches=(e,scope)=>scope==='lower'?lists.lower(e):automatic(e,scope);
+  return {matches,automatic,search,lists,createLists,key,named,valid:v=>scopes.has(v)?v:''};
 })();
 if(typeof module!=='undefined' && module.exports)module.exports=leagueScope;

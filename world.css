@@ -123,3 +123,73 @@
 #line-history .line-path{color:var(--you);font:550 13px/1.8 var(--mono);overflow-wrap:anywhere}
 #rows .line-summary .line-path{font-variant-numeric:tabular-nums}
 @media(max-width:480px){#rows .line-summary b{font-size:11.5px}#rows .line-summary .line-source{font-size:10px}}
+
+/* Personal lists live in the Leagues dialog, independently of schedule filters. */
+#world .wModes,#world #lmGroups{display:flex;gap:4px;flex-shrink:0}
+#world .wModes{background:var(--bg);border:1px solid var(--line2);border-radius:11px;padding:3px}
+#world .wModes button{flex:1}
+#world .wModes button,#world #lmGroups button{color:var(--muted);background:transparent;border-color:transparent;font-size:12px}
+#world .wModes button[aria-pressed=true],#world #lmGroups button[aria-pressed=true],#world #lmAdmin[aria-expanded=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
+#world.managing>:is(.wTools,.wTools+.wHead,#wList,.wNote),#world.managing #wStamp{display:none}
+#world #leagueManager{min-height:0;flex:1;display:flex;flex-direction:column;gap:10px}
+#world #leagueManager[hidden],#world #leagueManager [hidden]{display:none}
+#world .lmSearch{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px}
+#world #leagueManager input{grid-column:auto}
+#world #leagueManager input[type=checkbox]{appearance:auto;flex:none;width:16px;height:16px;margin:0;padding:0;cursor:pointer;accent-color:var(--accent)}
+#world #leagueManager button:disabled{opacity:.42;cursor:default}
+#world #leagueManager button:focus-visible,#world .wModes button:focus-visible,.league-edit:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#world #leagueManager button:not(:disabled):hover{background:var(--accent-soft);border-color:var(--accent-line)}
+#world #lmGroups{flex-wrap:wrap;gap:6px}
+#world #lmGroups button{border-color:var(--line);display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;min-height:33px;padding:6px 12px}
+#world #lmGroups span{font:550 11px/1.3 var(--mono,monospace);opacity:.84}
+#world #lmGroups [data-list=favorite][aria-pressed=true]{color:var(--warn,#eebe62);border-color:currentColor;background:color-mix(in srgb,currentColor 9%,transparent)}
+#world .lmInfo,#world .lmInfo label,#world #lmBatch,#world #lmAccount,#world #lmLogin{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#world .lmInfo label{flex:1;font-size:12px;font-weight:550;cursor:pointer;color:var(--muted);padding:4px 0}
+#world :is(.lmInfo,#lmBatch,#lmAccount,#lmLogin) button,#world #lmAction{min-height:31px;padding:5px 9px;font-size:12px}
+#world #lmCloud,#world #lmBatch{padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+#world #lmCloudState{display:block;margin-top:5px;overflow-wrap:anywhere}
+#world #lmPass{flex:1;max-width:245px}
+#world :is(#lmApply,#lmUpload,#lmLogin button){color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+#world #lmPicked{font-variant-numeric:tabular-nums;color:var(--accent)}
+#world #lmAction{flex:1}
+#world #lmList{flex:1 1 0;min-height:90px;overflow:auto;overscroll-behavior:contain;border-block:1px solid var(--line);scrollbar-color:var(--line) transparent}
+#world .lmRow{display:flex;align-items:center;gap:7px;min-height:60px;padding:6px 8px 6px 0;border-bottom:1px solid var(--line2)}
+#world .lmRow:last-child{border-bottom:0}
+#world .lmRow:has(:checked){background:var(--accent-soft)}
+#world .lmRow label{flex:1;display:flex;align-items:center;gap:10px;cursor:pointer;min-width:0;align-self:stretch}
+#world .lmRow b{display:block;overflow-wrap:anywhere;font-weight:620;font-size:13px}
+#world .lmRow small{display:block;margin-top:2px;overflow-wrap:anywhere}
+#world .lmRow .lmCustom{color:var(--accent)}
+#world .lmRow button{flex:none;padding:4px 8px;min-height:34px;background:transparent;color:var(--muted)}
+#world .lmRow .lmStar,#world .lmRow .lmAuto{font-size:19px;line-height:1;width:36px}
+#world .lmRow .lmAuto{border-color:transparent}
+#world .lmRow .lmStar[aria-pressed=true]{color:var(--warn,#efba57);background:color-mix(in srgb,currentColor 9%,transparent);border-color:color-mix(in srgb,currentColor 35%,transparent)}
+#world .lmRow .lmLower{font-size:12px;min-width:78px}
+#world .lmRow .lmLower[aria-pressed=true]{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+#world .lmMore{display:block;margin:10px auto}
+#world .lmEmpty{padding:28px 8px;color:var(--muted);text-align:center}
+#world #lmFoot small{display:block}
+#world #lmState{color:var(--accent)}
+.league-edit{margin-left:5px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--muted);font:550 11px/1.25 var(--sans);cursor:pointer;text-transform:none;letter-spacing:normal}
+.league-edit:hover{color:var(--accent);border-color:var(--accent-line)}
+@media(max-width:600px){
+ #world #leagueManager{gap:7px}
+ #world #lmGroups{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+ #world #lmGroups button{font-size:11.5px;justify-content:space-between;padding:6px 8px}
+ #world .lmRow{padding-right:1px;gap:4px}
+ #world .lmRow label{gap:7px}
+ #world .lmRow b{font-size:12px}
+ #world .lmRow small{font-size:10.5px}
+ #world .lmRow button{padding-inline:3px}
+ #world .lmRow .lmLower{min-width:63px;font-size:11px}
+ #world .lmRow .lmStar,#world .lmRow .lmAuto{width:32px}
+ #world #lmLogin label{flex-basis:100%}
+ #world #lmAccount button{font-size:11px}
+ #world #lmQuery,#world #lmSport{padding:8px;font-size:12px}
+ #world .lmSearch{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+ #world #lmFoot small{font-size:10.5px}
+}
+@media(max-height:600px){
+ #world.managing{overflow:auto}
+ #world #leagueManager{flex:none;min-height:390px}
+}

@@ -215,8 +215,19 @@ Object.assign(sportEmoji,{american_football:'🏈',badminton:'🏸',rugby_union:
  bandy:'🏑',snooker:'🎱',floorball:'🏑',darts:'🎯',australian_rules:'🏉',gaelic_sports:'🏐'});
 const sportOptionLabel=sport=>sport?(sportEmoji[sport]||'🏅')+' '+(sportNames[sport]||sport):slText('Όλα τα αθλήματα');
 const sportIcon=sport=>`<span aria-hidden="true" class="sport-icon">${sportEmoji[sport]||'🏅'}</span>`;
-const leagueKey=e=>JSON.stringify([e.sport,e.league||'']);
-let favorites; try{favorites=new Set(JSON.parse(localStorage.getItem('sl-leagues')||'[]'));}catch{favorites=new Set();}
+const leagueLists=leagueScope.lists;
+const leagueKey=leagueScope.key,favorites=leagueLists.favorites;
+function refreshLeagueLists(){
+  alertCache.clear();
+  renderRows();renderDetail();
+  window.dispatchEvent(new Event('sl-list-change'));
+}
+window.addEventListener('storage',e=>{
+  if(leagueLists.watches(e.key)){
+    leagueLists.reload();
+    refreshLeagueLists();
+  }
+});
 let pinnedIds;
 try{pinnedIds=new Set(JSON.parse(localStorage.getItem('sl-pins')||'[]').filter(Number.isSafeInteger));}catch{pinnedIds=new Set();}
 function pinnedMatch(e){return sourcesFor(e).some(source=>pinnedIds.has(source.id));}
@@ -739,7 +750,7 @@ function renderDetail(refresh=false){
   if(!e){ pad.innerHTML=''; pad.removeAttribute('data-event'); return; }
   if(pad.dataset.event!==String(e.id) || !pad.querySelector('#market-desk')){
     pad.innerHTML=`<button id="back-board" class="fbtn">${slText('← Αγώνες')}</button>
-       <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="${slText('Αγαπημένη διοργάνωση')}"></button></div>
+       <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="${slText('Αγαπημένη διοργάνωση')}"></button> <button type="button" class="league-edit" id="edit-league" aria-haspopup="dialog"></button></div>
        <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
        <section id="lead-move" aria-label="${slText('Τελευταία κίνηση')}"></section>
        <details id="line-history" hidden><summary></summary><div class="mono"></div></details>
@@ -753,8 +764,12 @@ function renderDetail(refresh=false){
   }
   const pin=document.getElementById('pin-league');
   pin.textContent=favorites.has(leagueKey(e))?'★':'☆';pin.setAttribute('aria-pressed',String(favorites.has(leagueKey(e))));
-  pin.hidden=!e.league;pin.onclick=()=>{const key=leagueKey(e); if(favorites.has(key)) favorites.delete(key);else favorites.add(key);
-    localStorage.setItem('sl-leagues',JSON.stringify([...favorites]));renderRows();renderDetail();};
+  const editLeague=document.getElementById('edit-league');
+  pin.hidden=editLeague.hidden=!leagueScope.named(e);
+  pin.onclick=()=>{leagueLists.edit([e],'favorite',!favorites.has(leagueKey(e)));refreshLeagueLists();};
+  editLeague.textContent=leagueLists.lower(e)?slText('Μικρές λίγκες')+' ⚙':slText('Λίστες')+' ⚙';
+  editLeague.title=slText('Διαχείριση λίστας για τη διοργάνωση');
+  editLeague.onclick=()=>window.openLeagueManager('all',e);
   showScores(e); refreshScore(e);
   const selectedAlerts=detailAlerts(e);
   linePaths.detail(e,selectedAlerts);

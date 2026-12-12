@@ -60,7 +60,7 @@
         <div id="drop-timing">
           <label id="quick-drop-label">Πτώση ≥ <input id="quick-drop" aria-label="Ελάχιστη πτώση απόδοσης σε ποσοστό" type="number" step="any" min="0" max="100" value="3"> %</label>
           <label id="imminent-label"><input type="checkbox" id="imminent" checked> Επόμενη ώρα</label>
-          <label id="lower-label" title="Μόνο αναγνωρισμένες χαμηλές κατηγορίες βάσει ονόματος. Νέοι και ρεζέρβες χωριστά στις Διοργανώσεις."><input type="checkbox" id="lower-only"> Μικρές λίγκες</label>
+          <label id="lower-label" title="Αυτόματη κατάταξη και προσωπικές επιλογές. Αλλαγές από Διοργανώσεις → Διαχείριση."><input type="checkbox" id="lower-only"> Μικρές λίγκες</label>
           <label id="sudden-label" title="Μόνο κάρτες με επιβεβαιωμένη απότομη πτώση μέσα σε 3 λεπτά"><input id="sudden-only" type="checkbox"><span aria-hidden="true">⚡</span> Μόνο απότομες</label>
           <select id="drop-order" aria-label="Ταξινόμηση πτώσεων" title="Ταξινόμηση με βάση το ποσοστό που εμφανίζεται στην κάρτα">
             <option value="recent">Πιο πρόσφατα</option>
@@ -187,6 +187,54 @@
 <dialog id="world" aria-labelledby="wTitle">
   <div class="wHead"><div><h2 id="wTitle">Διοργανώσεις</h2><small id="wStamp">Ώρα Ελλάδας</small></div>
     <button id="wRefresh" aria-label="Ανανέωση">↻</button><button id="wClose" aria-label="Κλείσιμο">✕</button></div>
+  <div class="wModes" role="group" aria-label="Προβολή διοργανώσεων">
+    <button id="wSchedule" type="button" aria-pressed="true">Πρόγραμμα</button>
+    <button id="wManage" type="button" aria-pressed="false">Διαχείριση</button>
+  </div>
+  <section id="leagueManager" hidden aria-label="Διαχείριση λιστών">
+    <div class="lmSearch">
+      <input id="lmQuery" type="search" autocomplete="off" placeholder="Αναζήτηση λίγκας ή χώρας…" aria-label="Αναζήτηση λίγκας ή χώρας">
+      <select id="lmSport" aria-label="Άθλημα"><option value="">Όλα τα αθλήματα</option></select>
+    </div>
+    <div id="lmGroups" role="group" aria-label="Λίστες">
+      <button data-list="all" aria-pressed="true">Όλες <span></span></button>
+      <button data-list="lower" aria-pressed="false">Μικρές λίγκες <span></span></button>
+      <button data-list="favorite" aria-pressed="false">★ Αγαπημένα <span></span></button>
+      <button data-list="manual" aria-pressed="false">Αλλαγές <span></span></button>
+    </div>
+    <div class="lmInfo">
+      <label><input id="lmAll" type="checkbox"> Επιλογή όλων</label>
+      <button type="button" id="lmUndo" disabled>↶ Αναίρεση</button>
+      <button type="button" id="lmAdmin" aria-expanded="false" aria-controls="lmCloud">Admin</button>
+    </div>
+    <div id="lmCloud" hidden>
+      <form id="lmLogin">
+        <label for="lmPass">Κωδικός Analytics</label>
+        <input id="lmPass" type="password" maxlength="512" autocomplete="off" required>
+        <button type="submit">Ξεκλείδωμα</button>
+      </form>
+      <div id="lmAccount" hidden>
+        <button id="lmUpload" type="button">Αποθήκευση αντιγράφου</button>
+        <button id="lmRestore" type="button">Φόρτωση αντιγράφου</button>
+        <button id="lmLock" type="button">Κλείδωμα</button>
+      </div>
+      <small id="lmCloudState" role="status">Ιδιωτικό αντίγραφο λιστών για χρήση και σε δεύτερη συσκευή.</small>
+    </div>
+    <div id="lmBatch" hidden>
+      <b id="lmPicked"></b>
+      <select id="lmAction" aria-label="Μαζική αλλαγή">
+        <option value="">Μαζική αλλαγή</option>
+        <option value="in">+ Στις μικρές λίγκες</option>
+        <option value="out">− Από τις μικρές λίγκες</option>
+        <option value="auto">Αυτόματη κατάταξη</option>
+        <option value="star">+ Στα αγαπημένα</option>
+        <option value="unstar">− Από τα αγαπημένα</option>
+      </select>
+      <button id="lmApply" type="button" disabled>Εφαρμογή</button>
+    </div>
+    <div id="lmList" tabindex="0" aria-label="Κατάλογος διοργανώσεων"></div>
+    <div id="lmFoot"><small id="lmState" role="status"></small><small id="lmHelp">Η ένδειξη Lower αλλάζει τη λίστα. Το ★ είναι ανεξάρτητο. Το Αυτόματο επαναφέρει την αρχική κατάταξη.</small></div>
+  </section>
   <div class="wTools">
     <input id="wQuery" type="search" autocomplete="off" aria-label="Αναζήτηση ομάδας, παίκτη ή διοργάνωσης" placeholder="Ομάδα ή λίγκα · Για πολλές μαζί γράψε Chile | Ecuador">
     <select id="wSport" aria-label="Άθλημα"><option value="">Όλα τα αθλήματα</option></select>
@@ -223,6 +271,7 @@
 <script src="./statistics.js"></script>
 <script src="./analytics.js"></script>
 <script src="./pauses.js"></script>
+<script src="./league-manager.js"></script>
 <script src="./world.js"></script>
 </body>
 </html>
