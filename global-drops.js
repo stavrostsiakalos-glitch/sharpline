@@ -94,9 +94,15 @@ function lineForDrop(drop,candidates){
  return best;
 }
 function lineNumber(mtype,v){return mtype==='HDP'&&v>0?'+'+v:String(v)}
-function lineSummary(e,drop){
- if(moveMode!=='drops'||!drop||drop.lineChanged)return '';
- const r=lineForDrop(drop,boardAlerts(e,true));
+function cardData(e,alerts){
+ const drop=alerts[0];
+ const line=moveMode==='drops'&&drop&&!drop.lineChanged?lineForDrop(drop,boardAlerts(e,true)):null;
+ // A separate line source is displayed, but must never confirm the price signal.
+ const books=alerts.flatMap(a=>a.books);
+ if(line)books.push(line.book);
+ return {line,books:bookmakerCount(books),moves:alerts.length+Number(!!line&&!alerts.includes(line))};
+}
+function lineSummary(e,r){
  if(!r)return '';
  const label=r.mtype==='HDP'?(footballSports.has(e.sport)?'AH':slText('Χάντικαπ'))+' · '+selectionLabel(r.selection,e):'O/U';
  const company=bookName(r.book).split(' · ')[0],from=lineNumber(r.mtype,r.lf),to=lineNumber(r.mtype,r.lt);

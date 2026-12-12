@@ -44,3 +44,18 @@
 #rows .line-source{display:inline-flex;align-items:center;margin-left:auto;white-space:nowrap;gap:4px;font-size:11px;color:var(--muted)}
 @media(max-width:480px){#dropViews button{font-size:10.5px;padding-inline:5px}#rows .line-summary{gap:3px 6px}}
 @media(max-width:369px){#dropViews button{font-size:10px;padding-inline:3px}#rows .line-summary{font-size:11px}}
+#rows .amove.shift-price b{color:var(--you);background:none}
+#rows .shift-type{display:inline-block;font:650 10px/1.6 var(--sans);letter-spacing:.01em;padding:0 5px;border-radius:4px;background:color-mix(in srgb,var(--you) 12%,transparent);color:var(--you);vertical-align:2px}
+.board-heading{container-type:inline-size;gap:5px}
+.board-heading h1{font-size:18px;flex:0 0 auto}
+.board-heading :is(#viewStats,#viewPauses,#viewWorld){font:580 11.5px/1.35 var(--sans);padding:5px 6px;white-space:nowrap;margin-left:0}
+.board-heading #viewWorld{margin-left:auto}
+.board-heading #board-count{font-size:11px;white-space:nowrap}
+@container(max-width:425px){
+ .board-heading h1{flex:1 0 58%}
+ .board-heading :is(#viewStats,#viewPauses,#viewWorld){flex:1 1 25%;padding-inline:3px;font-size:11px}
+}
+@container(min-width:426px){
+ html[lang=el] .board-heading h1{flex:1 0 65%}
+ html[lang=el] .board-heading :is(#viewStats,#viewPauses,#viewWorld){flex:1 1 25%}
+}

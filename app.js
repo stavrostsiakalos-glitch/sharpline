@@ -418,7 +418,7 @@ function alertLine(a,compact=false,fixture){
   const baseline=baseTime && Number.isFinite(baseTime.getTime()) ? `<div class="book-evidence">${baselineKind} · ${baseTime.toLocaleString(slLocale,{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}</div>`:'';
   const evidence=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).map(r=>`${escapeText(bookName(r.book))} · ${clockTime(r.ts)} · ${r.lf!==r.lt?lineNumber(r.mtype,r.lf)+' → '+lineNumber(r.mtype,r.lt):num(r.of)+' → '+num(r.ot)}`).join('<br>'):'';
   return `<div class="alert"><div class="atime mono"><time datetime="${escapeText(a.ts)}">${shownTime(a.ts)}</time><span class="alert-age">${archivedSignal(a)?archiveStamp(a.ts):`${slEnglish?'':'πριν '}<span data-age="`+escapeText(a.ts)+'">'+timeago(a.ts)+'</span>'+slAgo}</span></div><div class="abody">
-    <div class="alert-title"><span class="atype">${desc}</span><span class="amove mono">${primary}</span>${compact?miniTrend(a):''}</div>
+    <div class="alert-title"><span class="atype">${desc}</span><span class="amove mono${isLine?' shift-price':''}">${compact&&isLine?'<span class="shift-type">'+(a.mtype==='TOT'?'O/U':a.mtype==='HDP'&&footballSports.has(fixture.sport)?'AH':escapeText(a.mtype))+'</span> ':''}${primary}</span>${compact?miniTrend(a):''}</div>
     <div class="amkt">${market}</div><div class="abooks"><i class="dot2" style="background:${bookColor(a.book)}"></i>${compact?a.books.map(b=>escapeText(bookName(b))).join(' · '):book} · ${stage}${score}</div>
     ${tags.length?'<div class="pattern-tags">'+tags.map(t=>'<span>'+escapeText(t)+'</span>').join('')+'</div>':''}
     ${!compact && evidence?'<div class="book-evidence">'+evidence+'</div>':''}${compact?'':baseline}</div></div>`;
@@ -494,7 +494,7 @@ function renderRows(notify=false,keepPosition=notify){
   let lastSection=null;
   for(const e of listPage(list)){
     const alerts=boardAlerts(e);
-    const nbooks=bookmakerCount(alerts.flatMap(a=>a.books));
+    const {line:relatedLine,books:nbooks,moves:motionCount}=cardData(e,alerts);
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
     const display=alerts[0]?.fixtureSnapshot||(!alerts.length && historicFixture(e,filter==='pre'||filter==='live'?filter:null)?.fixtureSnapshot)||e;
     const pinned=pinnedMatch(e);
@@ -505,11 +505,11 @@ function renderRows(notify=false,keepPosition=notify){
     if(title)entries.push(['heading-'+section,title]);
     entries.push([e.id,`<div class="match-row"><div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
       <div class="mhead">
-        <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+(alerts.length===1?` ${slText('κίνηση')}`:` ${slText('κινήσεις')}`):slText('Σε παρακολούθηση')}</span></div>
+        <div class="mtop">${status}<span class="mcount">${motionCount?motionCount+(motionCount===1?` ${slText('κίνηση')}`:` ${slText('κινήσεις')}`):slText('Σε παρακολούθηση')}</span></div>
         <div class="mteams">${sportIcon(display.sport)}${escapeText(display.home)} — ${escapeText(display.away)}</div>
         <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)}${historicalLabel} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${slText('με καταγραφή')}`:''}</div>
       </div>
-      <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${lineSummary(e,shown[0])}${more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
+      <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${lineSummary(e,relatedLine)}${more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
     </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?slText('Ξεκαρφίτσωμα'):slText('Καρφίτσωμα')} ${slText('αγώνα')}"
       aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`]);
   }

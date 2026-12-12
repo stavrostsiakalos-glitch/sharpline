@@ -80,3 +80,13 @@ test('Line tab is removed and the new toggle is stored per sport and phase',()=>
  env.filter='live';env.restoreTabOptions();assert.equal(env.includeLineOnly,false);
 });
 
+test('The displayed line adds a source to the card without confirming the price',()=>{
+ const ctx=check(),other={...shift,book:'OTHER',books:['OTHER']};
+ const first={...lead,books:['CROWN']},match={...e,alerts:[first,other]};
+ ctx.bookmakerCount=books=>new Set(books).size;
+ const card=ctx.cardData(match,[first]);
+ assert.equal(card.books,2);assert.equal(card.moves,2);
+ assert.equal(first.books.length,1);
+ assert.equal(ctx.cardData(match,[first,other]).moves,2);
+ assert.equal(ctx.cardData({...e,alerts:[first]},[first]).books,1);
+});
