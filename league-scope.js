@@ -29,6 +29,19 @@ const leagueScope = (() => {
     }else if(sport==='table_tennis'){
       if(smallTable.test(l))return 'lower';
       if(/\b(?:wtt finals|wtt champions|grand smash|world championships)\b/.test(l))return 'major';
+    }else if(sport==='volleyball'){
+      if(/^(?:(?:germany|austria) 2 bundesliga|germany 2 (?:south|north)|(?:italy|greece) a[23]|france ligue b|norway 1 divisjon|sweden div 1|poland 1 liga|serbia prva liga)\b/.test(l))return 'lower';
+      if(/^(?:italy (?:superlega|a1)|poland plus liga|cev champions league|volleyball nations league)\b/.test(l))return 'major';
+    }else if(sport==='handball'){
+      if(/^(?:germany 2 bundesliga|(?:denmark|norway|sweden) (?:1st|2nd) division|sweden allsvenskan|austria hla2|france proligue|poland central league|hungary nb1 b|portugal [23]a? divisao|spain div honor plata|algeria division excellence b)\b/.test(l))return 'lower';
+      if(/^(?:germany bundesliga|ehf champions league|france starligue|spain liga asobal)\b/.test(l))return 'major';
+    }else if(['ice_hockey','hockey'].includes(sport)){
+      if(/^(?:ahl|echl|sweden hockeyallsvenskan|france d1|czechia 1 liga|germany del2|finland mestis|switzerland swiss league)\b/.test(l))return 'lower';
+      if(/^(?:nhl|khl|usa nhl|swedish hockey league|champions hockey league)\b/.test(l))return 'major';
+    }else if(sport==='rugby_union'&&/^champ rugby\b/.test(l)){
+      return 'lower';
+    }else if(/^(?:nfl|mlb|six nations|european rugby champions cup|world series|rugby world cup|ipl|ufc)\b/.test(l)){
+      return 'major';
     }
     return 'unknown';
   }

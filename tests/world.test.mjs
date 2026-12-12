@@ -51,3 +51,10 @@ test('Athens kickoff observes DST and day changes regardless of device zone',()=
  assert.equal(athens.kickoff('2026-12-12T22:15:00Z',Date.parse('2026-12-12T21:41:00Z'),'in'),'13/12 00:15 · in 34′');
  assert.equal(athens.hhmm('2026-03-29T01:00:00Z'),'04:00');
 });
+test('Lower divisions in volleyball, handball and ice hockey use sport-specific rules',()=>{
+ for(const [sport,league] of [['volleyball','Austria 2.Bundesliga Women'],['handball','France Proligue'],['ice_hockey','AHL'],['rugby_union','Champ Rugby']]){
+  assert.ok(scope.matches({sport,league},'lower'));
+ }
+ assert.ok(!scope.matches({sport:'ice_hockey',league:'NHL'},'broad'));
+ assert.ok(!scope.matches({sport:'volleyball',league:'Greece A1'},'lower'));
+});

@@ -25,7 +25,7 @@
     el('wBack').hidden=!group;
     if(!group)selected='';
     label(summary,group?name(group[0])+' · '+group.length:
-      groups.size+' '+slText('διοργανώσεις')+' · '+filtered.length+' '+slText('εγγραφές αγώνων')+' · '+filtered.filter(e=>Object.keys(e.books).length).length+' '+slText('με τιμές'));
+      groups.size+' '+(groups.size===1?slText('διοργάνωση'):slText('διοργανώσεις'))+' · '+filtered.length+' '+(filtered.length===1?slText('εγγραφή αγώνα'):slText('εγγραφές αγώνων'))+' · '+filtered.filter(e=>Object.keys(e.books).length).length+' '+slText('με τιμές'));
     list.replaceChildren();
     list.classList.toggle('wGames',!!group);
     const add=(icon,title,sub,tail,fn,live=false)=>{
@@ -104,6 +104,9 @@
   }
   el('viewWorld').onclick=show;
   el('wClose').onclick=()=>win.close();
+  win.onclose=()=>{
+    if(location.hash==='#leagues')history.replaceState(history.state,'',location.pathname+location.search);
+  };
   el('wRefresh').onclick=refresh;
   el('wBack').onclick=()=>{selected='';draw();list.scrollTop=position;};
   for(const input of [q,sport,scope,book])input.oninput=()=>{selected='';draw();};
