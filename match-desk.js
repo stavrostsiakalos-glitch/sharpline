@@ -2,7 +2,7 @@ const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[ch]);
 const contract = row => JSON.stringify([row.phase, row.period, row.mtype, row.selection, row.line == null ? null : Number(row.line)]);
 const contractLabel = r => r.phase+' · '+marketText(r,r.fixture);
-const clockTime = ts => new Date(ts).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const clockTime = ts => new Date(ts).toLocaleTimeString(slLocale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const desk = {id:null, sourceKey:'', rows:[], key:null, minutes:60, book:'', revision:0, history:0};
 
 function groupsForDesk(rows) {
@@ -30,7 +30,7 @@ function quotePhase(stage,ts,source,book) {
     if(Date.parse(ts)<Date.parse(source.start_ts)) return 'Pre-match';
     if(source.status==='live') return 'Live';
   }
-  return 'Άγνωστη φάση · '+bookName(book);
+  return `${slText('Άγνωστη φάση ·')} `+bookName(book);
 }
 
 function renderDeskControls() {
@@ -38,7 +38,7 @@ function renderDeskControls() {
   if (!el) return;
   const historyExpanded=!!el.querySelector('#desk-history details[open]');
   const groups=groupsForDesk(desk.rows);
-  if (!groups.size) { el.textContent='Δεν υπάρχουν καταγεγραμμένες αποδόσεις για τον αγώνα.'; return; }
+  if (!groups.size) { el.textContent=slText('Δεν υπάρχουν καταγεγραμμένες αποδόσεις για τον αγώνα.'); return; }
   const options=[...groups].sort((a,b)=>bookmakerCount([...b[1].keys()])-bookmakerCount([...a[1].keys()]) ||
     contractLabel([...a[1].values()][0]).localeCompare(contractLabel([...b[1].values()][0]),'el',{numeric:true}));
   if (!groups.has(desk.key)) desk.key=options[0][0];
@@ -46,14 +46,14 @@ function renderDeskControls() {
   if (!rows.some(r=>r.book===desk.book)) desk.book='';
   const operators=bookmakerCount(rows.map(r=>r.book));
   const quoteRows=rows.map(r=>`<tr><th scope="row"><i style="background:${bookColor(r.book)}"></i>${escapeText(bookName(r.book))}</th>
-      <td>${num(r.odds)}</td><td>${clockTime(r.quote_at||r.ts)}</td><td class="${freshQuote(r)?'':'old-quote'}">${r.seen_at ? clockTime(r.source_at || r.seen_at)+(freshQuote(r)?'':' · παλαιότερη καταγραφή'):'—'}</td></tr>`).join('');
-  el.innerHTML=`<label class="contract-select">Επιλογή αγοράς
+      <td>${num(r.odds)}</td><td>${clockTime(r.quote_at||r.ts)}</td><td class="${freshQuote(r)?'':'old-quote'}">${r.seen_at ? clockTime(r.source_at || r.seen_at)+(freshQuote(r)?'':` ${slText('· παλαιότερη καταγραφή')}`):'—'}</td></tr>`).join('');
+  el.innerHTML=`<label class="contract-select">${slText('Επιλογή αγοράς')}
     <select id="desk-contract">${options.map(([k,rs])=>`<option value="${escapeText(k)}" ${k===desk.key?'selected':''}>${escapeText(contractLabel([...rs.values()][0]))} (${bookmakerCount([...rs.keys()])})</option>`).join('')}</select></label>
-    <div class="desk-summary"><h3>Ιστορικό αποδόσεων</h3>
-      <label><select id="desk-range" aria-label="Χρονικό παράθυρο">${[15,60,180,720].map(m=>`<option value="${m}" ${m===desk.minutes?'selected':''}>${m<60?m+' λεπτά':m===60?'1 ώρα':m/60+' ώρες'}</option>`).join('')}</select></label></div>
+    <div class="desk-summary"><h3>${slText('Ιστορικό αποδόσεων')}</h3>
+      <label><select id="desk-range" aria-label="${slText('Χρονικό παράθυρο')}">${[15,60,180,720].map(m=>`<option value="${m}" ${m===desk.minutes?'selected':''}>${m<60?m+` ${slText('λεπτά')}`:m===60?slText('1 ώρα'):m/60+` ${slText('ώρες')}`}</option>`).join('')}</select></label></div>
     <div id="desk-history" aria-live="polite"></div>
-    <div class="desk-summary"><h3>Τελευταίες αποδόσεις</h3><span>${operators} ${operators===1?'στοιχηματική':'στοιχηματικές'}${rows.length>operators?' · '+rows.length+' πηγές':''}</span></div>
-    <table class="desk-table"><thead><tr><th>Στοιχηματική</th><th>Απόδοση</th><th title="Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής">Ώρα αλλαγής</th><th>Ώρα καταγραφής</th></tr></thead><tbody>${quoteRows}</tbody></table>`;
+    <div class="desk-summary"><h3>${slText('Τελευταίες αποδόσεις')}</h3><span>${operators} ${operators===1?slText('στοιχηματική'):slText('στοιχηματικές')}${rows.length>operators?' · '+rows.length+` ${slText('πηγές')}`:''}</span></div>
+    <table class="desk-table"><thead><tr><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th><th title="${slText('Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής')}">${slText('Ώρα αλλαγής')}</th><th>${slText('Ώρα καταγραφής')}</th></tr></thead><tbody>${quoteRows}</tbody></table>`;
   el.querySelector('#desk-contract').onchange=e=>{desk.key=e.target.value; desk.book=''; renderDeskControls();};
   el.querySelector('#desk-range').onchange=e=>{desk.minutes=Number(e.target.value); loadHistory();};
   loadHistory(historyExpanded);
@@ -86,7 +86,7 @@ async function loadHistory(expanded=false) {
     a.line===line && ({pre:'Pre-match',live:'Live'}[a.stage]===phase));
   const end=archivedSignal(reference)?Math.min(Date.now(),Math.max(Date.parse(reference.ts),Date.parse(reference.collectedAt||reference.ts))):Date.now();
   const start=end-desk.minutes*60000;
-  area.textContent='Φόρτωση ιστορικού…';
+  area.textContent=slText('Φόρτωση ιστορικού…');
   try {
     const batches=await Promise.all([...sources].map(async ([id,books])=>{
       const all=await paged(()=>sb.from('ticks').select('id,event_id,book,ts,odds,line,stage').eq('event_id',id)
@@ -107,17 +107,17 @@ async function loadHistory(expanded=false) {
     }));
     const ticks=batches.flat().sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts) || b.id-a.id);
     if (rev!==desk.history || !area.isConnected) return;
-    if (!ticks.length) { area.textContent='Καμία καταγραφή στο επιλεγμένο διάστημα.'; return; }
+    if (!ticks.length) { area.textContent=slText('Καμία καταγραφή στο επιλεγμένο διάστημα.'); return; }
     const books=[...new Set(ticks.map(t=>t.book))].sort();
     if (!books.includes(desk.book)) desk.book='';
     function draw() {
       const shown=ticks.filter(t=>!desk.book || t.book===desk.book);
       const points=shown.filter(t=>Number.isFinite(Number(t.odds)) && t.odds>1);
-      area.innerHTML=`<label class="history-book">Στοιχηματική <select id="history-book"><option value="">Όλες</option>
+      area.innerHTML=`<label class="history-book">${slText('Στοιχηματική')} <select id="history-book"><option value="">${slText('Όλες')}</option>
         ${books.map(b=>`<option value="${escapeText(b)}" ${b===desk.book?'selected':''}>${escapeText(bookName(b))}</option>`).join('')}</select></label>
-        <canvas aria-label="Καταγεγραμμένες αποδόσεις στον χρόνο"></canvas>
+        <canvas aria-label="${slText('Καταγεγραμμένες αποδόσεις στον χρόνο')}"></canvas>
         <div class="chart-key">${books.filter(b=>!desk.book||desk.book===b).map(b=>`<span><i style="background:${bookColor(b)}"></i>${escapeText(bookName(b))}</span>`).join('')}</div>
-        <details ${expanded?'open':''}><summary>Καταγραφές (${shown.length})</summary><div class="hist-scroll"><table class="desk-table"><thead><tr><th>Ώρα</th><th>Στοιχηματική</th><th>Απόδοση</th></tr></thead><tbody>${shown.map(t=>`<tr><td>${clockTime(t.ts)}</td><td>${escapeText(bookName(t.book))}</td><td>${num(t.odds)}</td></tr>`).join('')}</tbody></table></div></details>`;
+        <details ${expanded?'open':''}><summary>${slText('Καταγραφές (')}${shown.length})</summary><div class="hist-scroll"><table class="desk-table"><thead><tr><th>${slText('Ώρα')}</th><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th></tr></thead><tbody>${shown.map(t=>`<tr><td>${clockTime(t.ts)}</td><td>${escapeText(bookName(t.book))}</td><td>${num(t.odds)}</td></tr>`).join('')}</tbody></table></div></details>`;
       area.querySelector('details').ontoggle=e=>{expanded=e.currentTarget.open;};
       area.querySelector('#history-book').onchange=e=>{desk.book=e.target.value; draw();};
       const canvas=area.querySelector('canvas');
@@ -128,7 +128,7 @@ async function loadHistory(expanded=false) {
       desk.observer=new ResizeObserver(paint); desk.observer.observe(canvas);
     }
     draw();
-  } catch { if(rev===desk.history && area.isConnected) area.textContent='Δεν φορτώθηκε το ιστορικό. Δοκίμασε ξανά αλλάζοντας διάστημα.'; }
+  } catch { if(rev===desk.history && area.isConnected) area.textContent=slText('Δεν φορτώθηκε το ιστορικό. Δοκίμασε ξανά αλλάζοντας διάστημα.'); }
 }
 
 function paintTicks(canvas, ticks, start, end) {
@@ -159,7 +159,7 @@ function paintTicks(canvas, ticks, start, end) {
     high = Math.max(high, odds);
   }
   if (!points.length) {
-    const text = 'Καμία έγκυρη καταγραφή στο διάστημα.';
+    const text = slText('Καμία έγκυρη καταγραφή στο διάστημα.');
     canvas.setAttribute('aria-label', text);
     ctx.textAlign = 'center';
     ctx.fillStyle = ink;
@@ -173,11 +173,11 @@ function paintTicks(canvas, ticks, start, end) {
   const axisSpan = span ? Math.max(span, Math.min(30000, end - start)) : 0;
   const axisStart = Math.max(start, Math.min(first - (axisSpan - span) / 2, end - axisSpan));
   const axisEnd = axisStart + axisSpan;
-  const timeFormat = new Intl.DateTimeFormat('el-GR', {hour:'2-digit', minute:'2-digit',
+  const timeFormat = new Intl.DateTimeFormat(slLocale, {hour:'2-digit', minute:'2-digit',
     ...(span < 300000 ? {second:'2-digit'} : {}), hourCycle:'h23'});
-  canvas.setAttribute('aria-label', 'Ιστορικό αποδόσεων, ' + points.length + ' καταγραφές, ' +
-    timeFormat.format(first) + ' έως ' + timeFormat.format(last) + ', αποδόσεις ' +
-    low.toFixed(2) + ' έως ' + high.toFixed(2) + '. Οι ακριβείς αποδόσεις δίνονται στον πίνακα καταγραφών.');
+  canvas.setAttribute('aria-label', `${slText('Ιστορικό αποδόσεων,')} ` + points.length + ` ${slText('καταγραφές,')} ` +
+    timeFormat.format(first) + ` ${slText('έως')} ` + timeFormat.format(last) + `${slText(', αποδόσεις')} ` +
+    low.toFixed(2) + ` ${slText('έως')} ` + high.toFixed(2) + slText('. Οι ακριβείς αποδόσεις δίνονται στον πίνακα καταγραφών.'));
 
   // Cover the observed time range. A lone snapshot sits in the middle of the plot.
   const pad = Math.max((high - low) * 0.08, 0.01);
@@ -306,5 +306,5 @@ async function openDesk(e, refresh=false) {
     const comparison=document.getElementById('all-quotes'), priorOpen=!!comparison.querySelector('details[open]');
     comparison.innerHTML=compareCard(rows,e);
     if(priorOpen && comparison.firstElementChild)comparison.firstElementChild.open=true;
-  } catch {if (rev===desk.revision && el.isConnected) el.textContent='Δεν φορτώθηκαν οι αποδόσεις του αγώνα.';}
+  } catch {if (rev===desk.revision && el.isConnected) el.textContent=slText('Δεν φορτώθηκαν οι αποδόσεις του αγώνα.');}
 }

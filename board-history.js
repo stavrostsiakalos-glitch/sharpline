@@ -132,17 +132,17 @@ function archiveScope(e=null){
   }
   return state;
 }
-function archiveStamp(ts){return new Date(ts).toLocaleString('el-GR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
+function archiveStamp(ts){return new Date(ts).toLocaleString(slLocale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});}
 function updateArchiveControls(){
   const state=archiveScope(), segment=state.jump||state.primary;
   const btn=document.getElementById('history-more'), note=document.getElementById('history-state');
   if(!btn||!note)return;
   document.getElementById('history-jump').disabled=state.busy;
   btn.disabled=state.busy || (!state.error && segment.loaded>0 && !segment.next);
-  btn.textContent=state.error?'Επανάληψη φόρτωσης':'Παλαιότερες καταγραφές';
-  note.textContent=state.error?'Δεν φορτώθηκε η επόμενη σελίδα.':state.busy?'Φόρτωση ιστορικού…':
-    segment.loaded && !segment.next?'Έφτασες στην αρχή των διαθέσιμων καταγραφών.':
-    segment.oldest?'Παλαιότερη σελίδα · '+archiveStamp(segment.oldest):'';
+  btn.textContent=state.error?slText('Επανάληψη φόρτωσης'):slText('Παλαιότερες καταγραφές');
+  note.textContent=state.error?slText('Δεν φορτώθηκε η επόμενη σελίδα.'):state.busy?slText('Φόρτωση ιστορικού…'):
+    segment.loaded && !segment.next?slText('Έφτασες στην αρχή των διαθέσιμων καταγραφών.'):
+    segment.oldest?`${slText('Παλαιότερη σελίδα ·')} `+archiveStamp(segment.oldest):'';
 }
 function storeArchiveProgress(state){
   archiveSettings[state.key]={before:state.primary.before,pages:state.primary.desired,jump:state.jump?.before,jumpPages:state.jump?.desired};
@@ -191,7 +191,7 @@ function updateMatchArchiveControl(){
   if(!b||!e)return;
   const state=archiveScope(e);
   b.disabled=state.busy || (state.primary.loaded>0 && !state.primary.next && !state.error);
-  b.textContent=state.busy?'Φόρτωση…':state.error?'Επανάληψη φόρτωσης':b.disabled?'Αρχή ιστορικού αγώνα':'Παλαιότερες κινήσεις αγώνα';
+  b.textContent=state.busy?slText('Φόρτωση…'):state.error?slText('Επανάληψη φόρτωσης'):b.disabled?slText('Αρχή ιστορικού αγώνα'):slText('Παλαιότερες κινήσεις αγώνα');
   b.onclick=()=>nextArchivePage(state);
 }
 document.getElementById('history-more').onclick=()=>nextArchivePage(archiveScope());

@@ -7,26 +7,26 @@ const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sha
   CROWN:{name:'Crown',sharp:true}, M8BET:{name:'M8bet',sharp:true}, NOVA88:{name:'Nova88',sharp:true},
   HKJC:{name:'HKJC',sharp:true}, MACAU:{name:'Macau',sharp:true}, BET365_MOVI:{name:'bet365 AU · MoviOdds',freshMs:600000},
   '1XBET':{name:'1xBet',you:true}, '22BET':{name:'22Bet',you:true}, STOIXIMAN:{name:'Stoiximan'}, NOVIBET:{name:'Novibet'} };
-const MKT = {'1X2':'Τελικό αποτέλεσμα', HDP:'Χάντικαπ', TOT:'Σύνολο', COR:'Κόρνερ', CRD:'Κάρτες'};
-const PERIOD = {FT:'Αγώνας',B365_GAME:'Αγώνας · bet365', '1H':'1ο ημίχρονο', '2H':'2ο ημίχρονο', H1:'1ο ημίχρονο', H2:'2ο ημίχρονο'};
+const MKT = {'1X2':slText('Τελικό αποτέλεσμα'), HDP:slText('Χάντικαπ'), TOT:slText('Σύνολο'), COR:slText('Κόρνερ'), CRD:slText('Κάρτες')};
+const PERIOD = {FT:slText('Αγώνας'),B365_GAME:slText('Αγώνας · bet365'), '1H':slText('1ο ημίχρονο'), '2H':slText('2ο ημίχρονο'), H1:slText('1ο ημίχρονο'), H2:slText('2ο ημίχρονο')};
 const footballSports=new Set(['futbol','football','soccer']);
 const playerSports=new Set(['tennis','tenis','table_tennis','badminton','squash','snooker','darts','boxing','mma']);
 function marketLabel(mtype,sport) {
-  if(mtype==='HDP' && footballSports.has(sport)) return 'Ασιατικό χάντικαπ';
-  if(mtype==='TOT' && footballSports.has(sport)) return 'Σύνολο γκολ';
-  if(mtype==='TOT' && ['basket','basketball'].includes(sport)) return 'Σύνολο πόντων';
-  if(mtype==='1X2' && playerSports.has(sport)) return 'Νικητής αγώνα';
+  if(mtype==='HDP' && footballSports.has(sport)) return slText('Ασιατικό χάντικαπ');
+  if(mtype==='TOT' && footballSports.has(sport)) return slText('Σύνολο γκολ');
+  if(mtype==='TOT' && ['basket','basketball'].includes(sport)) return slText('Σύνολο πόντων');
+  if(mtype==='1X2' && playerSports.has(sport)) return slText('Νικητής αγώνα');
   return MKT[mtype] || mtype;
 }
 function selectionLabel(sel,fixture={}) {
-  if(sel==='DRAW') return 'Ισοπαλία';
+  if(sel==='DRAW') return slText('Ισοπαλία');
   if(sel==='OVER') return 'Over';
   if(sel==='UNDER') return 'Under';
   if(sel!=='HOME' && sel!=='AWAY') return sel;
   const home=sel==='HOME';
-  if(playerSports.has(fixture.sport)) return (home?fixture.home:fixture.away) || (home?'Παίκτης 1':'Παίκτης 2');
-  if(fixture.sport==='esports') return (home?fixture.home:fixture.away) || (home?'Ομάδα 1':'Ομάδα 2');
-  return home?'Γηπεδούχος':'Φιλοξενούμενη';
+  if(playerSports.has(fixture.sport)) return (home?fixture.home:fixture.away) || (home?slText('Παίκτης 1'):slText('Παίκτης 2'));
+  if(fixture.sport==='esports') return (home?fixture.home:fixture.away) || (home?slText('Ομάδα 1'):slText('Ομάδα 2'));
+  return home?slText('Γηπεδούχος'):slText('Φιλοξενούμενη');
 }
 function marketText(row,fixture={}) {
   const numericLine=row.line!=null && !row.lineChanged ? Number(row.line) : null;
@@ -133,9 +133,9 @@ function fmtKick(e){
   if(!e.start_ts) return '—';
   const d=new Date(e.start_ts), now=new Date(), diff=(d-now)/60000;
   if(diff<0) return d.toTimeString().slice(0,5);
-  if(diff<60) return 'σε '+Math.round(diff)+'′';
+  if(diff<60) return `${slText('σε')} `+Math.round(diff)+'′';
   if(diff<1440) return d.toTimeString().slice(0,5);
-  return d.toLocaleDateString('el-GR',{day:'2-digit',month:'2-digit'})+' '+d.toTimeString().slice(0,5);
+  return d.toLocaleDateString(slLocale,{day:'2-digit',month:'2-digit'})+' '+d.toTimeString().slice(0,5);
 }
 const num=v=> v==null?'':(+v).toFixed(2);
 const sline=v=> v==null?'':(v>0?'+':'')+(+v);
@@ -172,9 +172,9 @@ function activeLive(e) {
   return e.status==='live' && Number.isFinite(age) && age>=-5000 && age<15*60000;
 }
 function phaseLabel(e) {
-  if(['ended','finished','closed'].includes(e.status))return 'Αρχείο αγώνα';
-  if(e.status==='live') return activeLive(e)?'● LIVE':'Τελευταία ένδειξη live';
-  if(e.start_ts && Date.parse(e.start_ts)<=Date.now()) return 'Σε αναμονή ενημέρωσης';
+  if(['ended','finished','closed'].includes(e.status))return slText('Αρχείο αγώνα');
+  if(e.status==='live') return activeLive(e)?'● LIVE':slText('Τελευταία ένδειξη live');
+  if(e.start_ts && Date.parse(e.start_ts)<=Date.now()) return slText('Σε αναμονή ενημέρωσης');
   return fmtKick(e);
 }
 function moveStage(e,ts,stage) {
@@ -184,9 +184,9 @@ function moveStage(e,ts,stage) {
   if(e.start_ts && e.status==='live' && Date.parse(ts)>=Date.parse(e.start_ts)) return 'live';
   return 'unknown';
 }
-const sportNames={futbol:'Ποδόσφαιρο',football:'Ποδόσφαιρο',soccer:'Ποδόσφαιρο',basket:'Μπάσκετ',basketball:'Μπάσκετ',tennis:'Τένις',hockey:'Χόκεϊ',ice_hockey:'Χόκεϊ επί πάγου',volleyball:'Βόλεϊ',handball:'Χάντμπολ',baseball:'Μπέιζμπολ',rugby:'Ράγκμπι',cricket:'Κρίκετ',table_tennis:'Πινγκ πονγκ',esports:'Esports'};
+const sportNames={futbol:slText('Ποδόσφαιρο'),football:slText('Ποδόσφαιρο'),soccer:slText('Ποδόσφαιρο'),basket:slText('Μπάσκετ'),basketball:slText('Μπάσκετ'),tennis:slText('Τένις'),hockey:slText('Χόκεϊ'),ice_hockey:slText('Χόκεϊ επί πάγου'),volleyball:slText('Βόλεϊ'),handball:slText('Χάντμπολ'),baseball:slText('Μπέιζμπολ'),rugby:slText('Ράγκμπι'),cricket:slText('Κρίκετ'),table_tennis:slText('Πινγκ πονγκ'),esports:'Esports'};
 const sportEmoji={futbol:'⚽',football:'⚽',soccer:'⚽',basket:'🏀',basketball:'🏀',tennis:'🎾',hockey:'🏒',ice_hockey:'🏒',volleyball:'🏐',handball:'🤾',baseball:'⚾',rugby:'🏉',cricket:'🏏',table_tennis:'🏓',esports:'🎮'};
-const sportOptionLabel=sport=>sport?(sportEmoji[sport]||'🏅')+' '+(sportNames[sport]||sport):'Όλα τα αθλήματα';
+const sportOptionLabel=sport=>sport?(sportEmoji[sport]||'🏅')+' '+(sportNames[sport]||sport):slText('Όλα τα αθλήματα');
 const sportIcon=sport=>`<span aria-hidden="true" class="sport-icon">${sportEmoji[sport]||'🏅'}</span>`;
 const leagueKey=e=>JSON.stringify([e.sport,e.league||'']);
 let favorites; try{favorites=new Set(JSON.parse(localStorage.getItem('sl-leagues')||'[]'));}catch{favorites=new Set();}
@@ -329,14 +329,14 @@ function buildAlerts(e){
   return combined;
 }
 function movementName(a) {
-  if(a.type==='suspended')return 'Αναστολή αγοράς';
-  if(a.type==='reopened')return 'Επαναλειτουργία αγοράς';
-  if(a.type==='synchronized') return 'Συγχρονισμένη πτώση';
-  if(a.lineChanged) return 'Αλλαγή γραμμής';
-  if(a.type==='reversal') return 'Ανάκαμψη απόδοσης';
-  if(a.baselineKind==='opening') return 'Πτώση από το άνοιγμα';
-  if(a.baselineKind==='window') return 'Πτώση εντός 3 λεπτών';
-  return 'Πτώση απόδοσης';
+  if(a.type==='suspended')return slText('Αναστολή αγοράς');
+  if(a.type==='reopened')return slText('Επαναλειτουργία αγοράς');
+  if(a.type==='synchronized') return slText('Συγχρονισμένη πτώση');
+  if(a.lineChanged) return slText('Αλλαγή γραμμής');
+  if(a.type==='reversal') return slText('Ανάκαμψη απόδοσης');
+  if(a.baselineKind==='opening') return slText('Πτώση από το άνοιγμα');
+  if(a.baselineKind==='window') return slText('Πτώση εντός 3 λεπτών');
+  return slText('Πτώση απόδοσης');
 }
 function miniTrend(a){
   const source=eventById.get(a.sourceId);
@@ -364,10 +364,10 @@ function miniTrend(a){
   if(!(high>low)) return '';
   const first=points[0][0], span=points[points.length-1][0]-first;
   const path=points.map(([t,v])=>(2+66*(t-first)/span).toFixed(1)+','+(22-20*(v-low)/(high-low)).toFixed(1)).join(' ');
-  return `<svg class="price-trend" role="img" aria-label="Πρόσφατες αποδόσεις στη ${escapeText(bookName(a.book))} · ${prices.map(num).join(' → ')}" viewBox="0 0 70 24" width="70" height="24"><polyline points="${path}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  return `<svg class="price-trend" role="img" aria-label="${slText('Πρόσφατες αποδόσεις στη')} ${escapeText(bookName(a.book))} · ${prices.map(num).join(' → ')}" viewBox="0 0 70 24" width="70" height="24"><polyline points="${path}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 function incidentMarket(a,e){
-  const line=a.line==null?'':a.mtype==='HDP'?'Γραμμή γηπεδούχου '+sline(a.line):String(a.line);
+  const line=a.line==null?'':a.mtype==='HDP'?`${slText('Γραμμή γηπεδούχου')} `+sline(a.line):String(a.line);
   return [PERIOD[a.period]||a.period,marketLabel(a.mtype,e.sport),line].filter(Boolean).join(' · ');
 }
 function reportedPrices(a,e){
@@ -381,39 +381,39 @@ function reportedPrices(a,e){
 function scoreAtMove(a){
   const age=Date.parse(a.ts)-Date.parse(a.score_as_of);
   if(a.stage!=='live' || !Number.isFinite(age) || age<0 || age>120000 || a.score_home==null || a.score_away==null)return '';
-  return 'Σκορ '+a.score_home+'–'+a.score_away+(a.clock?' · '+a.clock:'')+' στις '+clockTime(a.score_as_of);
+  return `${slText('Σκορ')} `+a.score_home+'–'+a.score_away+(a.clock?' · '+a.clock:'')+` ${slText('στις')} `+clockTime(a.score_as_of);
 }
 function archivedSignal(a){return !!a && (Date.now()-Date.parse(a.ts)>RAW_WINDOW || a.archived===true);}
-function shownTime(ts){const d=new Date(ts);return d.toDateString()===new Date().toDateString()?clockTime(ts):d.toLocaleString('el-GR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});}
+function shownTime(ts){const d=new Date(ts);return d.toDateString()===new Date().toDateString()?clockTime(ts):d.toLocaleString(slLocale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});}
 function alertLine(a,compact=false,fixture){
   fixture=a.fixtureSnapshot||fixture;
   const isLine=a.lineChanged, isReversal=a.type==='reversal';
   const desc=movementName(a), market=escapeText(a.incident?incidentMarket(a,fixture):marketText(a,fixture));
   const primary=a.incident?escapeText(reportedPrices(a,fixture)):isLine?`${sline(a.lf)} → <b>${sline(a.lt)}</b>`:isReversal?`${num(a.reversal.from)} → ${num(a.reversal.low)} → <b>${num(a.reversal.to)}</b>`:`${num(a.of)} → <b>${num(a.ot)}</b> <span class="apct d">${a.pct.toFixed(1)}%</span>`;
   const tags=[];
-  if(a.patterns.includes('large-drop')) tags.push(a.largestDrop && a.largestDrop.book!==a.book ? 'Πτώση ≥15% · '+bookName(a.largestDrop.book) : 'Πτώση ≥15%');
-  if(a.patterns.includes('multi-book')) tags.push(a.books.length+' στοιχηματικές σε 3′');
-  if(isReversal) tags.push('Ανάκτηση '+Math.round(a.reversal.recoveredPct)+'% της πτώσης');
-  const stage={pre:'Pre-match',live:'Live'}[a.stage]||'Άγνωστη φάση';
+  if(a.patterns.includes('large-drop')) tags.push(a.largestDrop && a.largestDrop.book!==a.book ? `${slText('Πτώση ≥15% ·')} `+bookName(a.largestDrop.book) : slText('Πτώση ≥15%'));
+  if(a.patterns.includes('multi-book')) tags.push(a.books.length+` ${slText('στοιχηματικές σε 3′')}`);
+  if(isReversal) tags.push(`${slText('Ανάκτηση')} `+Math.round(a.reversal.recoveredPct)+slText('% της πτώσης'));
+  const stage={pre:'Pre-match',live:'Live'}[a.stage]||slText('Άγνωστη φάση');
   const value=scoreAtMove(a), score=value?' · '+escapeText(value):'';
   const book=escapeText(bookName(a.book));
-  const baselineKind={opening:'Απόδοση ανοίγματος',window:'Απόδοση αναφοράς στο τρίλεπτο'}[a.baselineKind] || 'Προηγούμενη απόδοση';
+  const baselineKind={opening:slText('Απόδοση ανοίγματος'),window:slText('Απόδοση αναφοράς στο τρίλεπτο')}[a.baselineKind] || slText('Προηγούμενη απόδοση');
   const baseTime=a.baselineAt?new Date(a.baselineAt):null;
-  const baseline=baseTime && Number.isFinite(baseTime.getTime()) ? `<div class="book-evidence">${baselineKind} · ${baseTime.toLocaleString('el-GR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}</div>`:'';
+  const baseline=baseTime && Number.isFinite(baseTime.getTime()) ? `<div class="book-evidence">${baselineKind} · ${baseTime.toLocaleString(slLocale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}</div>`:'';
   const evidence=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).map(r=>`${escapeText(bookName(r.book))} · ${clockTime(r.ts)} · ${r.lf!==r.lt?sline(r.lf)+' → '+sline(r.lt):num(r.of)+' → '+num(r.ot)}`).join('<br>'):'';
-  return `<div class="alert"><div class="atime mono"><time datetime="${escapeText(a.ts)}">${shownTime(a.ts)}</time><span class="alert-age">${archivedSignal(a)?archiveStamp(a.ts):'πριν <span data-age="'+escapeText(a.ts)+'">'+timeago(a.ts)+'</span>'}</span></div><div class="abody">
+  return `<div class="alert"><div class="atime mono"><time datetime="${escapeText(a.ts)}">${shownTime(a.ts)}</time><span class="alert-age">${archivedSignal(a)?archiveStamp(a.ts):`${slEnglish?'':'πριν '}<span data-age="`+escapeText(a.ts)+'">'+timeago(a.ts)+'</span>'+slAgo}</span></div><div class="abody">
     <div class="alert-title"><span class="atype">${desc}</span><span class="amove mono">${primary}</span>${compact?miniTrend(a):''}</div>
     <div class="amkt">${market}</div><div class="abooks"><i class="dot2" style="background:${bookColor(a.book)}"></i>${compact?a.books.map(b=>escapeText(bookName(b))).join(' · '):book} · ${stage}${score}</div>
     ${tags.length?'<div class="pattern-tags">'+tags.map(t=>'<span>'+escapeText(t)+'</span>').join('')+'</div>':''}
     ${!compact && evidence?'<div class="book-evidence">'+evidence+'</div>':''}${compact?'':baseline}</div></div>`;
 }
 
-const modeNames={drops:'πτώσεις αποδόσεων',patterns:'ασυνήθιστες κινήσεις',lines:'αλλαγές γραμμής',any:'κινήσεις'};
+const modeNames={drops:slText('πτώσεις αποδόσεων'),patterns:slText('ασυνήθιστες κινήσεις'),lines:slText('αλλαγές γραμμής'),any:slText('κινήσεις')};
 function monitorNotice(count,historicOnly=false) {
-  const subject=filter==='live'?'live':'επερχόμενοι';
-  const info=count===1?`1 ${filter==='live'?'live':'επερχόμενος'} αγώνας στα φίλτρα σου`:`${count} ${subject} αγώνες στα φίλτρα σου`;
-  return `<div class="empty"><strong>Δεν βρέθηκαν ${modeNames[moveMode]}${historicOnly?' σε επερχόμενους αγώνες':''} με αυτά τα φίλτρα.</strong><p>${info}.</p>
-    ${count && (!includeQuiet || confirmedOnly)?'<button type="button" class="fbtn show-quiet">Δες τους αγώνες</button>':''}</div>`;
+  const subject=filter==='live'?'live':slText('επερχόμενοι');
+  const info=count===1?`1 ${filter==='live'?'live':slText('επερχόμενος')} ${slText('αγώνας στα φίλτρα σου')}`:`${count} ${subject} ${slText('αγώνες στα φίλτρα σου')}`;
+  return `<div class="empty"><strong>${slText('Δεν βρέθηκαν')} ${modeNames[moveMode]}${historicOnly?` ${slText('σε επερχόμενους αγώνες')}`:''} ${slText('με αυτά τα φίλτρα.')}</strong><p>${info}.</p>
+    ${count && (!includeQuiet || confirmedOnly)?`<button type="button" class="fbtn show-quiet">${slText('Δες τους αγώνες')}</button>`:''}</div>`;
 }
 function attachQuietAction(el){
   const button=el.querySelector('.show-quiet');
@@ -455,7 +455,7 @@ function renderRows(notify=false,keepPosition=notify){
   }).sort((a,b)=>Number(pinnedMatch(b.e))-Number(pinnedMatch(a.e)) ||
     Number(b.signal)-Number(a.signal) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts) || a.e.id-b.e.id).map(x=>x.e);
   rememberImminent(list);pingNew(list,notify);
-  document.getElementById('board-count').textContent=list.length+(list.length===1?' αγώνας':' αγώνες');
+  document.getElementById('board-count').textContent=list.length+(list.length===1?` ${slText('αγώνας')}`:` ${slText('αγώνες')}`);
   const el=document.getElementById('rows');
   const scoped=filter==='pre' || filter==='live';
   const monitored=scoped?boardMatches.filter(e=>withinSelection(e) && (filter==='pre'?upcomingMatch(e):activeLive(e))).length:0;
@@ -467,7 +467,7 @@ function renderRows(notify=false,keepPosition=notify){
   if(showTransient)cur=transientMatch;
   if(!list.length){
     if(!showTransient)document.body.classList.remove('match-open');
-    syncRowNodes(el,[['notice',scoped?monitorNotice(monitored):'<div class="empty"><strong>Δεν βρέθηκαν αγώνες με αυτά τα φίλτρα.</strong></div>']]);
+    syncRowNodes(el,[['notice',scoped?monitorNotice(monitored):`<div class="empty"><strong>${slText('Δεν βρέθηκαν αγώνες με αυτά τα φίλτρα.')}</strong></div>`]]);
     attachQuietAction(el);
     return;
   }
@@ -480,20 +480,20 @@ function renderRows(notify=false,keepPosition=notify){
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
     const display=alerts[0]?.fixtureSnapshot||(!alerts.length && historicFixture(e,filter==='pre'||filter==='live'?filter:null)?.fixtureSnapshot)||e;
     const pinned=pinnedMatch(e);
-    const section=pinned?'Καρφιτσωμένοι αγώνες':'';
+    const section=pinned?slText('Καρφιτσωμένοι αγώνες'):'';
     const title=section && section!==lastSection?`<h3 class="board-section">${section}</h3>`:'';lastSection=section;
-    const historicalLabel=historical(e)?' · Πριν από την έναρξη · αγώνες που ξεκίνησαν':'';
+    const historicalLabel=historical(e)?` ${slText('· Πριν από την έναρξη · αγώνες που ξεκίνησαν')}`:'';
     const status=activeLive(e)?`<span class="st live2">● LIVE <b data-score-id="${e.id}">${escapeText(scoreLabel(e))}</b></span>`:`<span class="st pre2">${phaseLabel(e)}</span>`;
     if(title)entries.push(['heading-'+section,title]);
     entries.push([e.id,`<div class="match-row"><div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
       <div class="mhead">
-        <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+(alerts.length===1?' κίνηση':' κινήσεις'):'Σε παρακολούθηση'}</span></div>
+        <div class="mtop">${status}<span class="mcount">${alerts.length?alerts.length+(alerts.length===1?` ${slText('κίνηση')}`:` ${slText('κινήσεις')}`):slText('Σε παρακολούθηση')}</span></div>
         <div class="mteams">${sportIcon(display.sport)}${escapeText(display.home)} — ${escapeText(display.away)}</div>
-        <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)}${historicalLabel} ${nbooks?' · '+nbooks+(nbooks===1?' στοιχηματική':' στοιχηματικές')+' με καταγραφή':''}</div>
+        <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)}${historicalLabel} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${slText('με καταγραφή')}`:''}</div>
       </div>
-      <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${more>0?`<div class="amore">+${more} ακόμα</div>`:''}</div>
-    </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?'Ξεκαρφίτσωμα':'Καρφίτσωμα'} αγώνα"
-      aria-label="Καρφίτσωμα αγώνα ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`]);
+      <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
+    </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?slText('Ξεκαρφίτσωμα'):slText('Καρφίτσωμα')} ${slText('αγώνα')}"
+      aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`]);
   }
   syncRowNodes(el,entries);attachQuietAction(el);
   if(anchor){const replacement=el.querySelector(`.mcard[data-id="${anchor.dataset.id}"]`);if(replacement)scroller.scrollTop+=replacement.getBoundingClientRect().top-anchorTop;}
@@ -529,19 +529,19 @@ function compareCard(rows,fixture){
   const order={HDP:0,TOT:1,'1X2':2};
   const keys=Object.keys(groups).sort((a,b)=>{const A=a.split('|'),B=b.split('|');
     return (order[A[0]]-order[B[0]])||(A[1]>B[1]?1:A[1]<B[1]?-1:0)||((+A[2]||0)-(+B[2]||0));});
-  const head='<th class="mkcol">Αγορά</th>'+bookset.map(b=>{const m=BOOKS[b]||{name:bookName(b)};const cls=m.sharp?'sharp':m.you?'you':'';
+  const head=`<th class="mkcol">${slText('Αγορά')}</th>`+bookset.map(b=>{const m=BOOKS[b]||{name:bookName(b)};const cls=m.sharp?'sharp':m.you?'you':'';
     return `<th class="r bc ${cls}"><span class="dot2" style="background:${bookColor(b)}"></span>${escapeText(m.name)}</th>`;}).join('');
   const body=keys.map(k=>{const A=k.split('|'),mt=A[0],sel=A[1],ln=A[2];
     const cells=bookset.map(b=>groups[k][b]);
     const label=escapeText(A[4]+' · '+marketText({period:A[3],mtype:mt,selection:sel,line:ln===''?null:ln},fixture));
     const tds=cells.map(c=>{ if(!c) return '<td class="r num faint">—</td>';
-      const o=+c.odds; return `<td title="Τελευταία αλλαγή ${clockTime(c.quote_at||c.ts)}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
+      const o=+c.odds; return `<td title="${slText('Τελευταία αλλαγή')} ${clockTime(c.quote_at||c.ts)}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
     return `<tr><td class="mkcol">${label}</td>${tds}</tr>`;}).join('');
-  return `<details class="card comparison"><summary>Πίνακας ανά στοιχηματική (${bookmakerCount(bookset)})</summary>
+  return `<details class="card comparison"><summary>${slText('Πίνακας ανά στοιχηματική (')}${bookmakerCount(bookset)})</summary>
     <div class="cmpwrap"><table class="cmp"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
 }
 
-function timeago(ts){ const seconds=Math.max(0,Math.floor((Date.now()-new Date(ts))/1000)); if(seconds<60)return seconds+'″'; if(seconds<3600)return Math.floor(seconds/60)+'′'; return Math.floor(seconds/3600)+' ωρ.'; }
+function timeago(ts){ const seconds=Math.max(0,Math.floor((Date.now()-new Date(ts))/1000)); if(seconds<60)return seconds+'″'; if(seconds<3600)return Math.floor(seconds/60)+'′'; return Math.floor(seconds/3600)+` ${slText('ωρ.')}`; }
 
 const checkedScores=new Map(), scoreCache=new Map();
 function scoreData(e) {
@@ -552,9 +552,9 @@ function scoreData(e) {
 function scoreLabel(e){
   if(e.status!=='live') return '';
   const row=scoreData(e);
-  if(!row) return 'Σκορ —';
+  if(!row) return slText('Σκορ —');
   const stale=Date.now()-Date.parse(row.score_as_of)>180000;
-  return row.score_home+'–'+row.score_away+(row.clock?' · '+row.clock:'')+' · '+(stale?'τελευταίο ':'')+clockTime(row.score_as_of);
+  return row.score_home+'–'+row.score_away+(row.clock?' · '+row.clock:'')+' · '+(stale?`${slText('τελευταίο')} `:'')+clockTime(row.score_as_of);
 }
 function showScores(e){
   for(const node of document.querySelectorAll('[data-score-id]')) if(eventIds(e.id).includes(Number(node.dataset.scoreId))){
@@ -581,11 +581,11 @@ function leadMove(a,fixture){
   if(a.incident){
     const prices=reportedPrices(a,fixture);
     const previous=a.type==='reopened' && Date.parse(a.suspended_at)<Date.parse(a.ts)
-      ? ' · παρατηρήθηκε σε αναστολή στις '+clockTime(a.suspended_at):'';
+      ? ` ${slText('· παρατηρήθηκε σε αναστολή στις')} `+clockTime(a.suspended_at):'';
     return `<div class="lead-label">${movementName(a)}</div><div class="lead-market">${escapeText(incidentMarket(a,fixture))}</div>
       ${prices?'<div class="incident-prices">'+escapeText(prices)+'</div>':''}
       <div class="lead-meta"><span class="lead-source">${escapeText(bookName(a.book))} · ${a.stage==='pre'?'Pre-match':'Live'}</span>
-      <span class="lead-age">Παρατήρηση ${clockTime(a.ts)}${previous}</span></div>`;
+      <span class="lead-age">${slText('Παρατήρηση')} ${clockTime(a.ts)}${previous}</span></div>`;
   }
   const reversal=a.type==='reversal';
   const from=a.lineChanged?sline(a.lf):num(reversal?a.reversal.from:a.of), to=a.lineChanged?sline(a.lt):num(a.ot);
@@ -593,12 +593,12 @@ function leadMove(a,fixture){
   const trail=bookRows.length ? `<div class="lead-books">${bookRows.map(r=>
     `<div class="lead-book"><span>${escapeText(bookName(r.book))}</span><b>${r.lineChanged?sline(r.lf)+' → '+sline(r.lt):num(r.of)+' → '+num(r.ot)}</b></div>`).join('')}</div>` : miniTrend(a);
   const step=reversal?`<span class="lead-low">${num(a.reversal.low)}</span><span class="lead-arrow" aria-hidden="true">→</span>`:'';
-  const change=a.lineChanged?'':reversal?'Ανάκτηση '+Math.round(a.reversal.recoveredPct)+'%':a.pct.toFixed(1)+'%';
+  const change=a.lineChanged?'':reversal?`${slText('Ανάκτηση')} `+Math.round(a.reversal.recoveredPct)+'%':a.pct.toFixed(1)+'%';
   return `<div class="lead-label">${movementName(a)}</div><div class="lead-market">${escapeText(marketText(a,fixture))}</div>
     <div class="lead-numbers"><span class="lead-from">${from}</span><span class="lead-arrow" aria-hidden="true">→</span>${step}<strong class="lead-to">${to}</strong>
     ${change?`<span class="lead-change">${change}</span>`:''}</div>
-    <div class="lead-meta"><span class="lead-source">${escapeText(bookName(a.book))}${a.books.length>1?' · '+a.books.length+' στοιχηματικές':''}</span>
-    <span class="lead-age"><time datetime="${escapeText(a.ts)}">${shownTime(a.ts)}</time> · πριν <span data-age="${escapeText(a.ts)}">${timeago(a.ts)}</span></span></div>
+    <div class="lead-meta"><span class="lead-source">${escapeText(bookName(a.book))}${a.books.length>1?' · '+a.books.length+` ${slText('στοιχηματικές')}`:''}</span>
+    <span class="lead-age"><time datetime="${escapeText(a.ts)}">${shownTime(a.ts)}</time> ${slText('· πριν')} <span data-age="${escapeText(a.ts)}">${timeago(a.ts)}</span>${slAgo}</span></div>
     ${bookRows.length?trail:trail?'<div class="lead-trend">'+trail+'</div>':''}<div id="lead-latest" hidden></div>`;
 }
 function movementSequence(e,lead){
@@ -628,13 +628,13 @@ function movementSequence(e,lead){
   const items=rows.map(r=>{
     const score=scoreAtMove(r);
     const value=r.incident?[movementName(r),reportedPrices(r,e)].filter(Boolean).join(' · '):r.lineChanged?
-      [sline(r.lf),'→',sline(r.lt)].join(' '):(r.ot>r.of?'Άνοδος · ':'')+num(r.of)+' → '+num(r.ot);
+      [sline(r.lf),'→',sline(r.lt)].join(' '):(r.ot>r.of?`${slText('Άνοδος ·')} `:'')+num(r.of)+' → '+num(r.ot);
     const market=r.incident?incidentMarket(r,e):marketText(r,e);
     return `<li><time datetime="${escapeText(r.ts)}">${clockTime(r.ts)}</time><div>
       <span class="seq-source">${escapeText(bookName(r.book))}</span> <b class="seq-value">${escapeText(value)}</b>
       <small class="seq-market">${escapeText(market)}${score?' · <span class="seq-score">'+escapeText(score)+'</span>':''}</small></div></li>`;
   }).join('');
-  return `<h3>Τελευταίες παρατηρήσεις · ${lead.stage==='live'?'Live':'Pre-match'}</h3><ol>${items}</ol>`;
+  return `<h3>${slText('Τελευταίες παρατηρήσεις ·')} ${lead.stage==='live'?'Live':'Pre-match'}</h3><ol>${items}</ol>`;
 }
 function detailAlerts(e){return transientMatch===e.id?buildAlerts(e).filter(a=>a.type!=='synchronized'):boardAlerts(e);}
 function renderLeadQuote(e,alert=detailAlerts(e)[0]){
@@ -657,7 +657,7 @@ function renderLeadQuote(e,alert=detailAlerts(e)[0]){
   const ts=quote.source_at || quote.seen_at, stale=Date.now()-Date.parse(ts)>quoteFreshMs(quote.book);
   const equalTime=Date.parse(ts)===firstObservation;
   if(equalTime && Number(quote.odds)!==alert.ot){target.hidden=true;target.textContent='';return;}
-  const label=equalTime?'Καταγραφή σήματος':stale?'Παλιά ένδειξη':Number(quote.odds)===alert.ot?'Ίδια απόδοση':'Νέα απόδοση';
+  const label=equalTime?slText('Καταγραφή σήματος'):stale?slText('Παλιά ένδειξη'):Number(quote.odds)===alert.ot?slText('Ίδια απόδοση'):slText('Νέα απόδοση');
   target.textContent=label+' · '+num(quote.odds)+' · '+bookName(quote.book)+' · '+clockTime(ts);
 }
 function renderDetail(refresh=false){
@@ -665,15 +665,15 @@ function renderDetail(refresh=false){
   const pad=document.getElementById('dpad');
   if(!e){ pad.innerHTML=''; pad.removeAttribute('data-event'); return; }
   if(pad.dataset.event!==String(e.id) || !pad.querySelector('#market-desk')){
-    pad.innerHTML=`<button id="back-board" class="fbtn">← Αγώνες</button>
-       <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="Αγαπημένη διοργάνωση"></button></div>
+    pad.innerHTML=`<button id="back-board" class="fbtn">${slText('← Αγώνες')}</button>
+       <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="${slText('Αγαπημένη διοργάνωση')}"></button></div>
        <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
-       <section id="lead-move" aria-label="Τελευταία κίνηση"></section>
+       <section id="lead-move" aria-label="${slText('Τελευταία κίνηση')}"></section>
        <div id="pinnacle-drops" hidden aria-live="polite"></div>
-       <section id="move-sequence" aria-label="Ακολουθία παρατηρήσεων"></section>
-       <details class="card move-log"><summary id="log-title">Κινήσεις αγώνα</summary><div id="match-alerts"></div><button type="button" class="fbtn" id="match-history-more">Παλαιότερες κινήσεις αγώνα</button></details>
-       <section class="card desk-card"><div class="ch"><h4>Αποδόσεις και ιστορικό αγοράς</h4></div><div id="market-desk">Φόρτωση αποδόσεων…</div></section>
-       <div id="all-quotes"></div><details class="card comparison" id="match-exchanges"><summary>Αποδόσεις ανταλλακτηρίων</summary><div class="body" data-exchange-body></div></details><section id="match-turnover" class="card desk-card" aria-label="Τζίρος ανταλλακτηρίων"></section>`;
+       <section id="move-sequence" aria-label="${slText('Ακολουθία παρατηρήσεων')}"></section>
+       <details class="card move-log"><summary id="log-title">${slText('Κινήσεις αγώνα')}</summary><div id="match-alerts"></div><button type="button" class="fbtn" id="match-history-more">${slText('Παλαιότερες κινήσεις αγώνα')}</button></details>
+       <section class="card desk-card"><div class="ch"><h4>${slText('Αποδόσεις και ιστορικό αγοράς')}</h4></div><div id="market-desk">${slText('Φόρτωση αποδόσεων…')}</div></section>
+       <div id="all-quotes"></div><details class="card comparison" id="match-exchanges"><summary>${slText('Αποδόσεις ανταλλακτηρίων')}</summary><div class="body" data-exchange-body></div></details><section id="match-turnover" class="card desk-card" aria-label="${slText('Τζίρος ανταλλακτηρίων')}"></section>`;
     pad.dataset.event=String(e.id);
     document.getElementById('back-board').onclick=()=>{closeMatch();renderRows();renderDetail();};
   }
@@ -685,8 +685,8 @@ function renderDetail(refresh=false){
   const selectedAlerts=detailAlerts(e);
   const lead=document.getElementById('lead-move');lead.hidden=!selectedAlerts.length;lead.innerHTML=leadMove(selectedAlerts[0],e);renderLeadQuote(e,selectedAlerts[0]);
   document.getElementById('move-sequence').innerHTML=movementSequence(e,selectedAlerts[0]);
-  document.getElementById('log-title').textContent='Κινήσεις αγώνα ('+selectedAlerts.length+')';
-  document.getElementById('match-alerts').innerHTML=selectedAlerts.map(a=>alertLine(a,false,e)).join('') || '<div class="amore">Δεν υπάρχουν κινήσεις με τα επιλεγμένα φίλτρα.</div>';
+  document.getElementById('log-title').textContent=slText('Κινήσεις αγώνα (')+selectedAlerts.length+')';
+  document.getElementById('match-alerts').innerHTML=selectedAlerts.map(a=>alertLine(a,false,e)).join('') || `<div class="amore">${slText('Δεν υπάρχουν κινήσεις με τα επιλεγμένα φίλτρα.')}</div>`;
   updateMatchArchiveControl();
   globalThis.renderPinnacleDrops?.(e);
   globalThis.renderExchangeQuotes?.(e);
@@ -722,10 +722,10 @@ function syncBoardControls(){
   if(sportFilter && ![...sports.options].some(o=>o.value===sportFilter))
     sports.add(new Option(sportOptionLabel(sportFilter),sportFilter));
   sports.value=sportFilter;
-  document.getElementById('filt').title='Φίλτρα σημάτων · '+sportOptionLabel(sportFilter);
+  document.getElementById('filt').title=`${slText('Φίλτρα σημάτων ·')} `+sportOptionLabel(sportFilter);
   document.getElementById('quick-drop').value=F.minDrop;
   document.getElementById('quick-drop-label').hidden=moveMode!=='drops';
-  document.getElementById('board-title').textContent={pre:'Πριν από την έναρξη',live:'Σε εξέλιξη',signals:'Όλα τα σήματα',all:'Όλοι οι αγώνες'}[filter];
+  document.getElementById('board-title').textContent={pre:slText('Πριν από την έναρξη'),live:slText('Σε εξέλιξη'),signals:slText('Όλα τα σήματα'),all:slText('Όλοι οι αγώνες')}[filter];
   document.getElementById('imminent-label').hidden=filter!=='pre';
   document.getElementById('quiet-label').hidden=filter==='signals';
   document.getElementById('quiet').checked=includeQuiet;
@@ -809,8 +809,8 @@ async function load(){
     cursor=mv.length?mv[mv.length-1].id:null;
     if(incidentRows)incidentCursor=incidentRows.at(-1)?.id??null;
     document.getElementById('st-steams').textContent=sg.length;
-    src.textContent='συνδεδεμένο';src.classList.add('live');
-    document.getElementById('snapshot-time').textContent='ανάγνωση '+clockTime(Date.now());
+    src.textContent=slText('συνδεδεμένο');src.classList.add('live');
+    document.getElementById('snapshot-time').textContent=`${slText('ανάγνωση')} `+clockTime(Date.now());
     const sportList=document.getElementById('sport-filter');
     const savedSports=Object.keys(boardPrefs.sportProfiles).filter(key=>key.startsWith('sport:')).map(key=>key.slice(5));
     const types=[...new Set(['futbol','basket','table_tennis',sportFilter,...events.map(e=>e.sport),...savedSports].filter(Boolean))];
@@ -819,8 +819,8 @@ async function load(){
     if(linkedMatch!=null && linkedMatch===target)await resolveMatchLink();
     updateBoard(true);
   }catch(err){
-    src.textContent='εκτός σύνδεσης';src.classList.remove('live');
-    if(!events.length) document.getElementById('rows').textContent='Δεν φορτώθηκε ο πίνακας. Αυτόματη επανάληψη σε 30″.';
+    src.textContent=slText('εκτός σύνδεσης');src.classList.remove('live');
+    if(!events.length) document.getElementById('rows').textContent=slText('Δεν φορτώθηκε ο πίνακας. Αυτόματη επανάληψη σε 30″.');
   }finally{
     loading=false;lastSnapshot=Date.now();
     if(linkedMatch!=null && linkedMatch!==target)load();
@@ -911,10 +911,10 @@ async function checkUpdates(){
     if(fresh.length)cursor=fresh.at(-1).id;
     if(newStatuses.length)incidentCursor=newStatuses.at(-1).id;
     const refreshDesk=fresh.some(r=>cur!=null && eventIds(cur).includes(r.event_id)) && Date.now()-lastDeskRefresh>10000;
-    document.getElementById('snapshot-time').textContent='ανάγνωση '+clockTime(Date.now());
+    document.getElementById('snapshot-time').textContent=`${slText('ανάγνωση')} `+clockTime(Date.now());
     updateBoard(refreshDesk);
   }catch{
-    document.getElementById('src').textContent='αναμονή σύνδεσης';document.getElementById('src').classList.remove('live');
+    document.getElementById('src').textContent=slText('αναμονή σύνδεσης');document.getElementById('src').classList.remove('live');
   }finally{checking=false;}
 }
 setInterval(checkUpdates,2000);
@@ -947,22 +947,22 @@ function buildFilterPanel(){
   desk.rows.forEach(s=>seen.add(s.book));
   const books=[...seen];
   const bk=books.map(b=>fchip('fbk',b,bookName(b),bookOn(b))).join('');
-  const mk=[['HDP','Χάντικαπ'],['TOT','Σύνολα (Over/Under)'],['1X2','Τελικό αποτέλεσμα (1Χ2)'],['COR','Κόρνερ'],['CRD','Κάρτες']].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');
-  const lt=[['Q','Τέταρτα (0.25, 0.75)'],['H','Μισές (0.5, 1.5)'],['W','Ακέραιες (0, 1, 2)']].map(a=>fchip('flt',a[0],a[1],F.lineTypes.includes(a[0]))).join('');
+  const mk=[['HDP',slText('Χάντικαπ')],['TOT',slText('Σύνολα (Over/Under)')],['1X2',slText('Τελικό αποτέλεσμα (1Χ2)')],['COR',slText('Κόρνερ')],['CRD',slText('Κάρτες')]].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');
+  const lt=[['Q',slText('Τέταρτα (0.25, 0.75)')],['H',slText('Μισές (0.5, 1.5)')],['W',slText('Ακέραιες (0, 1, 2)')]].map(a=>fchip('flt',a[0],a[1],F.lineTypes.includes(a[0]))).join('');
   const el=document.getElementById('fpanel');
   // Replacing a focused number input can emit a final change from the previous sport.
   el.oninput=el.onchange=null;
   el.innerHTML=`
-    <div class="ftitle">Φίλτρα · ${escapeText(sportOptionLabel(sportFilter))} <span>Αποθήκευση ανά άθλημα σε αυτή τη συσκευή</span></div>
-    <div class="frow"><span class="flab">Στοιχηματικές</span><div class="fset">${bk}</div></div>
-    <div class="frow"><span class="flab">Αγορές</span><div class="fset">${mk}</div></div>
-    <div class="frow"><span class="flab">Τύπος γραμμής</span><div class="fset">${lt}</div></div>
-    <div class="frow"><span class="flab">Απόδοση πριν από την πτώση</span><div class="fset">${fnum('foMin',F.oddsMin)}<span class="fdash">–</span>${fnum('foMax',F.oddsMax)} <span class="funit">0 στο μέγιστο = χωρίς όριο</span></div></div>
-    <div class="frow"><span class="flab">Ελάχιστη πτώση</span><div class="fset">${fnum('fdrop',F.minDrop)}<span class="funit">%</span></div></div>
-    <div class="frow"><span class="flab">Χάντικαπ ποδοσφαίρου</span><div class="fset">${fnum('flMin',F.lineMin)}<span class="fdash">–</span>${fnum('flMax',F.lineMax)}<span class="funit">γκολ · 0 στο μέγιστο = χωρίς όριο</span></div></div>
-    <div class="frow"><span class="flab">Χάντικαπ μπάσκετ</span><div class="fset">${fnum('fbasketMax',F.basketLineMax)}<span class="funit">μέγιστοι πόντοι · 0 = όλες οι γραμμές</span></div></div>
-    <div class="frow"><span class="flab">Ώρες έως την έναρξη</span><div class="fset">${fnum('fhMin',F.hoursMin)}<span class="fdash">–</span>${fnum('fhMax',F.hoursMax)}<span class="funit">ώρες · για την επόμενη ώρα επίλεξε 0–1</span></div></div>
-    <div class="frow ffoot"><button class="fbtn" id="fReset">↺ Επαναφορά προεπιλογών</button><button class="fbtn prim" id="fClose">Εφαρμογή & κλείσιμο</button></div>`;
+    <div class="ftitle">${slText('Φίλτρα ·')} ${escapeText(sportOptionLabel(sportFilter))} <span>${slText('Αποθήκευση ανά άθλημα σε αυτή τη συσκευή')}</span></div>
+    <div class="frow"><span class="flab">${slText('Στοιχηματικές')}</span><div class="fset">${bk}</div></div>
+    <div class="frow"><span class="flab">${slText('Αγορές')}</span><div class="fset">${mk}</div></div>
+    <div class="frow"><span class="flab">${slText('Τύπος γραμμής')}</span><div class="fset">${lt}</div></div>
+    <div class="frow"><span class="flab">${slText('Απόδοση πριν από την πτώση')}</span><div class="fset">${fnum('foMin',F.oddsMin)}<span class="fdash">–</span>${fnum('foMax',F.oddsMax)} <span class="funit">${slText('0 στο μέγιστο = χωρίς όριο')}</span></div></div>
+    <div class="frow"><span class="flab">${slText('Ελάχιστη πτώση')}</span><div class="fset">${fnum('fdrop',F.minDrop)}<span class="funit">%</span></div></div>
+    <div class="frow"><span class="flab">${slText('Χάντικαπ ποδοσφαίρου')}</span><div class="fset">${fnum('flMin',F.lineMin)}<span class="fdash">–</span>${fnum('flMax',F.lineMax)}<span class="funit">${slText('γκολ · 0 στο μέγιστο = χωρίς όριο')}</span></div></div>
+    <div class="frow"><span class="flab">${slText('Χάντικαπ μπάσκετ')}</span><div class="fset">${fnum('fbasketMax',F.basketLineMax)}<span class="funit">${slText('μέγιστοι πόντοι · 0 = όλες οι γραμμές')}</span></div></div>
+    <div class="frow"><span class="flab">${slText('Ώρες έως την έναρξη')}</span><div class="fset">${fnum('fhMin',F.hoursMin)}<span class="fdash">–</span>${fnum('fhMax',F.hoursMax)}<span class="funit">${slText('ώρες · για την επόμενη ώρα επίλεξε 0–1')}</span></div></div>
+    <div class="frow ffoot"><button class="fbtn" id="fReset">${slText('↺ Επαναφορά προεπιλογών')}</button><button class="fbtn prim" id="fClose">${slText('Εφαρμογή & κλείσιμο')}</button></div>`;
   el.oninput=el.onchange=readPanel;
   el.querySelectorAll('.fchip input').forEach(cb=>cb.addEventListener('change',()=>cb.closest('.fchip').classList.toggle('on',cb.checked)));
   document.getElementById('fReset').onclick=()=>{ F={...FDEF}; document.getElementById('quick-drop').value=F.minDrop;saveBoardPrefs(); alertCache.clear(); buildFilterPanel(); renderRows(); renderDetail(); };

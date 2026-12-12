@@ -1,12 +1,13 @@
 (() => {
 'use strict';
+const {slText,slLocale,slEnglish}=typeof module!=='undefined' && module.exports ? require('./language.js') : window;
 const ms=Date.parse;
 const now=()=>Date.now();
-const fmt=new Intl.DateTimeFormat('el-GR',{timeZone:'Europe/Athens',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const fmt=new Intl.DateTimeFormat(slLocale,{timeZone:'Europe/Athens',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const time=t=>fmt.format(ms(t));
 function elapsed(start,end){
  const s=Math.max(0,Math.floor((end-ms(start))/1000));
- return [s>=3600?Math.floor(s/3600)+' ώρ.':'',s>=60?Math.floor(s/60)%60+'′':'',s%60||!s?s%60+'″':''].filter(Boolean).join(' ');
+ return [s>=3600?Math.floor(s/3600)+` ${slText('ώρ.')}`:'',s>=60?Math.floor(s/60)%60+'′':'',s%60||!s?s%60+'″':''].filter(Boolean).join(' ');
 }
 function state(r,t){
  if(r.ended)return 'reopened';
@@ -14,9 +15,9 @@ function state(r,t){
 }
 function status(r,t){
  switch(state(r,t)){
- case 'reopened':return 'Σε αναστολή '+elapsed(r.started,ms(r.ended))+' → Άνοιξε ξανά';
- case 'active':return 'Σε αναστολή εδώ και '+elapsed(r.started,t);
- default:return 'Χωρίς πρόσφατη επιβεβαίωση';
+ case 'reopened':return `${slText('Σε αναστολή')} `+elapsed(r.started,ms(r.ended))+` ${slText('→ Άνοιξε ξανά')}`;
+ case 'active':return `${slText('Σε αναστολή εδώ και')} `+elapsed(r.started,t);
+ default:return slText('Χωρίς πρόσφατη επιβεβαίωση');
  }
 }
 const sortTime=r=>ms(r.ended||r.started);
@@ -29,11 +30,11 @@ function group(rows){
  }
  return [...map.values()];
 }
-const price=n=>Number(n).toLocaleString('el-GR',{minimumFractionDigits:2,maximumFractionDigits:3});
-const pct=n=>(100*n).toFixed(1).replace('.',',')+'%';
-const side=k=>({HOME:'1',AWAY:'2',DRAW:'Χ',OVER:'Over',UNDER:'Under'}[k]||k);
+const price=n=>Number(n).toLocaleString(slLocale,{minimumFractionDigits:2,maximumFractionDigits:3});
+const pct=n=>(100*n).toFixed(1).replace('.',slEnglish?'.':',')+'%';
+const side=k=>({HOME:'1',AWAY:'2',DRAW:slText('Χ'),OVER:'Over',UNDER:'Under'}[k]||k);
 function market(r){
- return (r.period==='1H'?'1ο ημ.':'Αγώνας')+' · '+(r.mtype==='HDP'?'AH γηπεδούχου '+(r.line>0?'+':'')+r.line:r.mtype==='TOT'?'Σύνολο '+r.line:r.mtype);
+ return (r.period==='1H'?slText('1ο ημ.'):slText('Αγώνας'))+' · '+(r.mtype==='HDP'?`${slText('AH γηπεδούχου')} `+(r.line>0?'+':'')+r.line:r.mtype==='TOT'?`${slText('Σύνολο')} `+r.line:r.mtype);
 }
 if(typeof module!=='undefined'&&module.exports){module.exports={elapsed,state,status,group,market};return}
 const $=id=>document.getElementById(id), dlg=$('pauses'),list=$('pList');
@@ -53,16 +54,16 @@ function card(rows,expanded){
  if(state(r,now())==='active')badge.pause=r;
  el(line,'span','',time(r.started)+(r.ended?' → '+time(r.ended):''));
  const m=r.movement;
- if(m)el(c,'div','pPrice',time(m.at)+' · '+side(m.side)+'  '+price(m.old)+' → '+price(m.new)+'  ↓ '+pct(1-m.new/m.old)+' · '+elapsed(m.at,ms(r.started))+' πριν');
- if(r.ended&&r.prices)el(c,'div','pGreen','Ξανάνοιξε  ·  '+Object.entries(r.prices).map(([k,v])=>side(k)+' @ '+price(v)).join('   /   '));
+ if(m)el(c,'div','pPrice',time(m.at)+' · '+side(m.side)+'  '+price(m.old)+' → '+price(m.new)+'  ↓ '+pct(1-m.new/m.old)+' · '+elapsed(m.at,ms(r.started))+` ${slText('πριν την αναστολή')}`);
+ if(r.ended&&r.prices)el(c,'div','pGreen',`${slText('Ξανάνοιξε  ·')}  `+Object.entries(r.prices).map(([k,v])=>side(k)+' @ '+price(v)).join('   /   '));
  if(expanded){
-  if(r.full_seen)el(c,'div','pWarn','Όλες υπό αναστολή στη '+label(r)+' στις '+time(r.full_seen));
+  if(r.full_seen)el(c,'div','pWarn',`${slText('Όλες υπό αναστολή στη')} `+label(r)+` ${slText('στις')} `+time(r.full_seen));
   return;
  }
  const peak=Math.max(...rows.map(v=>v.peak||0));
  const tags=[...new Set(rows.map(label))];
- el(c,'div','pMuted',tags.join(', ')+' · '+rows.reduce((s,v)=>s+Number(v.n),0)+' καταγραφές'+(peak?' · Μέγιστη προηγούμενη πτώση '+pct(peak):'')+'  ↗');
- if(rows.some(v=>v.had_full))el(c,'div','pWarn','Καταγράφηκε πλήρης αναστολή στις παρακολουθούμενες αγορές');
+ el(c,'div','pMuted',tags.join(', ')+' · '+rows.reduce((s,v)=>s+Number(v.n),0)+` ${slText('καταγραφές')}`+(peak?` ${slText('· Μέγιστη προηγούμενη πτώση')} `+pct(peak):'')+'  ↗');
+ if(rows.some(v=>v.had_full))el(c,'div','pWarn',slText('Καταγράφηκε πλήρης αναστολή στις παρακολουθούμενες αγορές'));
  c.onclick=()=>{event=r.event_id;limit=40;detail=[];dlg.scrollTop=0;list.replaceChildren();$('pFilters').hidden=true;$('pBack').hidden=false;$('pMore').hidden=true;load()};
 }
 function render(){
@@ -75,11 +76,11 @@ function render(){
  list.replaceChildren();
  for(const g of groups.slice(0,limit))card(g,!!event);
  $('pMore').hidden=limit>=groups.length;
- $('pMsg').textContent=(failed?'Η ανανέωση απέτυχε. ':'')+groups.length+(event?' καταγραφές · όλες οι εταιρείες και φάσεις':' αγώνες')+(stamp?' · Ενημέρωση '+time(stamp):'')+(event&&detail.length===2000?' · 2.000 πιο πρόσφατες εγγραφές':'');
+ $('pMsg').textContent=(failed?`${slText('Η ανανέωση απέτυχε.')} `:'')+groups.length+(event?` ${slText('καταγραφές · όλες οι εταιρείες και φάσεις')}`:` ${slText('αγώνες')}`)+(stamp?` ${slText('· Ενημέρωση')} `+time(stamp):'')+(event&&detail.length===2000?` ${slText('· 2.000 πιο πρόσφατες εγγραφές')}`:'');
 }
 async function load(){
  const request=++seq;
- if(!list.childElementCount)$('pMsg').textContent='Φόρτωση αναστολών…';
+ if(!list.childElementCount)$('pMsg').textContent=slText('Φόρτωση αναστολών…');
  try{
   const {data,error}=await sb.rpc('pause_board',{p_event:event,p_before:null});
   if(!dlg.open||seq!==request)return;

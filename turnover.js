@@ -4,9 +4,9 @@
   const minute = 60000;
   const maxAge = 30 * minute;
   const sources = new Map([['smarkets', 'Smarkets'], ['polymarket', 'Polymarket']]);
-  const marketNames = new Map([['Full-time result','Τελικό αποτέλεσμα'], ['Double chance','Διπλή ευκαιρία']]);
-  const amount = new Intl.NumberFormat('el-GR', { maximumFractionDigits: 2 });
-  const observed = new Intl.DateTimeFormat('el-GR', {
+  const marketNames = new Map([['Full-time result',slText('Τελικό αποτέλεσμα')], ['Double chance',slText('Διπλή ευκαιρία')]]);
+  const amount = new Intl.NumberFormat(slLocale, { maximumFractionDigits: 2 });
+  const observed = new Intl.DateTimeFormat(slLocale, {
     timeZone: 'Europe/Athens', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
   let timer;
@@ -24,8 +24,8 @@
       groups.get(key).push(row);
     }
 
-    const status = state.error ? 'Η ενημέρωση απέτυχε. Θα γίνει νέα προσπάθεια.' :
-      !state.rows ? 'Φόρτωση τζίρου…' : 'Δεν υπάρχει πρόσφατος τζίρος από αντιστοιχισμένη αγορά για αυτόν τον αγώνα.';
+    const status = state.error ? slText('Η ενημέρωση απέτυχε. Θα γίνει νέα προσπάθεια.') :
+      !state.rows ? slText('Φόρτωση τζίρου…') : slText('Δεν υπάρχει πρόσφατος τζίρος από αντιστοιχισμένη αγορά για αυτόν τον αγώνα.');
     const sections = [];
     for (const rows of groups.values()) {
       rows.sort((a, b) => Number(b.volume) - Number(a.volume) || a.market_name.localeCompare(b.market_name));
@@ -33,12 +33,12 @@
       const lines = rows.map(r => `<tr><th scope="row">${escapeText(marketNames.get(r.market_name) || r.market_name)}</th>
         <td>${amount.format(Number(r.volume))}</td><td class="old-quote"><time datetime="${escapeText(r.updated_at)}">${observed.format(Date.parse(r.updated_at))}</time></td></tr>`).join('');
       sections.push(`<div class="desk-summary"><h3>${sources.get(first.source)}</h3></div>
-        <div class="hist-scroll"><table class="desk-table"><thead><tr><th scope="col">Αγορά</th>
-        <th scope="col">Τζίρος (${escapeText(first.currency)})</th><th scope="col">Ενημέρωση (Αθήνα)</th></tr></thead>
+        <div class="hist-scroll"><table class="desk-table"><thead><tr><th scope="col">${slText('Αγορά')}</th>
+        <th scope="col">${slText('Τζίρος (')}${escapeText(first.currency)})</th><th scope="col">${slText('Ενημέρωση (Αθήνα)')}</th></tr></thead>
         <tbody>${lines}</tbody></table></div>`);
     }
-    const html = `<div class="ch"><h4>Τζίρος ανταλλακτηρίων</h4></div><div class="body">
-      ${sections.length ? '<div class="chart-key">Συνολικός όγκος συναλλαγών ανά αγορά, από το άνοιγμά της.</div>' : ''}
+    const html = `<div class="ch"><h4>${slText('Τζίρος ανταλλακτηρίων')}</h4></div><div class="body">
+      ${sections.length ? `<div class="chart-key">${slText('Συνολικός όγκος συναλλαγών ανά αγορά, από το άνοιγμά της.')}</div>` : ''}
       ${sections.join('')}${!sections.length || state.error ? `<div class="chart-key">${status}</div>` : ''}</div>`;
     if (html !== panel.turnoverTemplate) {
       panel.innerHTML = html;
