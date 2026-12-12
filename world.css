@@ -117,3 +117,9 @@
 .pattern-tags .pace-sudden,.pattern-tags .pace-gradual{color:var(--you);border-color:color-mix(in srgb,var(--you) 23%,transparent);background:color-mix(in srgb,var(--you) 8%,transparent)}
 .pattern-tags :is(.pace-sudden,.pace-gradual):before{content:"";width:11px;height:9px;flex-shrink:0;background:currentColor;clip-path:polygon(0 0,48% 0,48% 79%,100% 79%,100% 100%,32% 100%,32% 21%,0 21%)}
 .pattern-tags .pace-gradual:before{clip-path:polygon(0 0,39% 0,39% 39%,76% 39%,76% 79%,100% 79%,100% 100%,60% 100%,60% 60%,23% 60%,23% 21%,0 21%)}
+
+#line-history{margin:4px 0 12px;color:var(--muted);font:500 12px/1.5 var(--sans)}
+#line-history summary{cursor:pointer;padding:5px 0}
+#line-history .line-path{color:var(--you);font:550 13px/1.8 var(--mono);overflow-wrap:anywhere}
+#rows .line-summary .line-path{font-variant-numeric:tabular-nums}
+@media(max-width:480px){#rows .line-summary b{font-size:11.5px}#rows .line-summary .line-source{font-size:10px}}
