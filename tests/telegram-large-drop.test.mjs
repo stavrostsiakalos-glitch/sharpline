@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { format, reservationItem, validAlert } from '../supabase/functions/sharpline-telegram/alerts.ts';
+import { format, reservationItem, sportBatches, validAlert } from '../supabase/functions/sharpline-telegram/alerts.ts';
 
 function alertFor(before, after, target = after) {
   const moved = new Date(Date.now() - 90_000).toISOString();
@@ -42,4 +42,25 @@ test('keep ordinary prices, sport ceilings and the strict 1.60 boundary', () => 
   assert.equal(validAlert(alertFor(2, 1.60)), true);
   assert.doesNotMatch(format(alertFor(2, 1.60)), /Μεγάλη πτώση/);
   assert.equal(validAlert({ ...alternate, target_odds: 1.55, large_drop_below_160: false }), false);
+});
+
+test('separate sports and keep silent table tennis out of audible digests', () => {
+  const tt = (from, to) => ({...alertFor(from, to), sport: 'table_tennis'});
+  const quiet = tt(2.49999, 2);
+  const exact = tt(2.5, 2);
+  const large = tt(1.73, 1.30);
+  const multi = tt(2, 1.78);
+  multi.evidence.push({...tt(2.4, 1.9).evidence[0], book: 'M8BET'});
+  const soccer = alertFor(2, 1.8);
+  const basketball = {...soccer, sport: 'basketball'};
+  const tennis = {...soccer, sport: 'tennis'};
+  const topics = {futbol: 1, basket: 2, tennis: 3, table_tennis: 4};
+  const batches = sportBatches([quiet, soccer, exact, large, basketball, multi, tennis], topics);
+  assert.deepEqual(batches, [
+    {thread: 1, silent: false, items: [soccer]},
+    {thread: 4, silent: false, items: [exact, large, multi]},
+    {thread: 2, silent: false, items: [basketball]},
+    {thread: 3, silent: false, items: [tennis]},
+    {thread: 4, silent: true, items: [quiet]},
+  ]);
 });
