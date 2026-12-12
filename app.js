@@ -55,11 +55,16 @@ function readSettings(key) {
 const boardPrefs=readSettings('sl-board');
 let filter=phases.includes(boardPrefs.phase)?boardPrefs.phase:'pre';
 let searchText=typeof boardPrefs.search==='string'?boardPrefs.search:'';
-let sportFilter=typeof boardPrefs.sport==='string'?boardPrefs.sport:'';
+let sportFilter=typeof boardPrefs.sport==='string'?boardPrefs.sport.replace(/^:+/,''):'';
 let favoritesOnly=boardPrefs.favoritesOnly===true;
 let confirmedOnly, imminent, moveMode, includeQuiet, sportTabs, F;
 const sportKey=sport=>'sport:'+sport;
 const allSportsKey=sportKey('');
+// Decode saved keys, skipping the all-sports profile and malformed legacy entries.
+function savedSportNames(profiles){
+  return Object.keys(profiles).filter(k=>k.startsWith(allSportsKey))
+    .map(k=>k.slice(allSportsKey.length)).filter(s=>s && !s.startsWith(':'));
+}
 if(!boardPrefs.sportProfiles?.[allSportsKey]){
   const legacy={filters:readSettings('sl-filters'),tabs:boardPrefs.tabs||{},
     confirmedOnly:boardPrefs.confirmedOnly===true,imminent:boardPrefs.imminent!==false};
@@ -885,7 +890,7 @@ async function load(){
     src.textContent=slText('συνδεδεμένο');src.classList.add('live');
     document.getElementById('snapshot-time').textContent=`${slText('ανάγνωση')} `+clockTime(Date.now());
     const sportList=document.getElementById('sport-filter');
-    const savedSports=Object.keys(boardPrefs.sportProfiles).filter(key=>key.startsWith('sport:')).map(key=>key.slice(5));
+    const savedSports=savedSportNames(boardPrefs.sportProfiles);
     const types=[...new Set(['futbol','basket','table_tennis',sportFilter,...events.map(e=>e.sport),...savedSports].filter(Boolean))];
     sportList.replaceChildren(...['',...types].map(sport=>new Option(sportOptionLabel(sport),sport)));
     sportList.value=sportFilter;
