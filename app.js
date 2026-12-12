@@ -115,6 +115,7 @@ function lineKind(x){ const f=Math.abs(+x)%1; if(f<0.12||f>0.88) return 'W'; if(
 function normSig(r){ return {book:r.book,mtype:r.mtype,selection:r.selection,
   line:(r.line!=null?r.line:(r.line_to!=null?r.line_to:r.line_from)),odds_from:r.odds_from,pct:r.pct, lineChanged:r.line_from!=null && r.line_to!=null && +r.line_from!==+r.line_to}; }
 function passMarket(o,sport){
+  if(worldOn())return true;
   if(!bookOn(o.book)) return false;
   if(!F.markets.includes(o.mtype)) return false;
   const of=+o.odds_from; if(!o.lineChanged && of && (of<F.oddsMin-1e-9 || (F.oddsMax>0 && of>F.oddsMax+1e-9))) return false;
@@ -211,19 +212,22 @@ function boardAlerts(e) {
   return buildAlerts(e).filter(a=>{
     if((filter==='pre' || filter==='live') && a.stage!==filter) return false;
     if(!withinSelection(a.fixtureSnapshot||e))return false;
-    if(filter==='pre' && !upcomingMatch(e) && !withinPrematchWindow(a.ts,a.kickoffAt??e.start_ts,imminent) &&
+    if(!worldOn() && filter==='pre' && !upcomingMatch(e) && !withinPrematchWindow(a.ts,a.kickoffAt??e.start_ts,imminent) &&
       !(imminent && imminentExceptions.has(observationKey(a))))return false;
-    if(confirmedOnly && bookmakerCount(a.books)<2) return false;
+    if(!worldOn() && confirmedOnly && bookmakerCount(a.books)<2) return false;
     if(moveMode==='patterns') return unusual(a);
     if(a.type==='synchronized') return false;
     if(moveMode==='lines') return a.lineChanged;
-    if(moveMode==='drops') return !a.lineChanged && a.type!=='reversal' && a.ot<a.of;
+    if(moveMode==='drops') {
+      if(worldOn()&&Date.parse(a.ts)<Date.now()-86400000&&!expandedDropHistory())return false;
+      return !a.lineChanged && a.type!=='reversal' && a.ot<a.of;
+    }
     return true;
   });
 }
 function withinSelection(e) {
   if(sportFilter && e.sport!==sportFilter) return false;
-  if(favoritesOnly && !favorites.has(leagueKey(e))) return false;
+  if(!worldOn() && favoritesOnly && !favorites.has(leagueKey(e))) return false;
   return leagueScope.search(e,searchText.trim());
 }
 function withinPrematchWindow(ts,kickoff,nextHour){
@@ -245,7 +249,7 @@ function historicalPre(e) {
 function visible() {
   return boardMatches.filter(e=>{
     const alerts=boardAlerts(e);
-    const showQuiet=includeQuiet && !confirmedOnly && filter!=='signals';
+    const showQuiet=!worldOn() && includeQuiet && !confirmedOnly && filter!=='signals';
     if(alerts.length)return true;
     if(!showQuiet)return false;
     if(filter==='pre')return (withinSelection(e) && upcomingMatch(e)) || !!historicFixture(e,'pre');
@@ -422,6 +426,7 @@ function monitorNotice(count,historicOnly=false) {
 function attachQuietAction(el){
   const button=el.querySelector('.show-quiet');
   if(button) button.onclick=()=>{
+    if(worldOn())selectWorldMode(false);
     includeQuiet=true;confirmedOnly=false;
     applyBoardPrefs();
   };
@@ -445,7 +450,7 @@ function syncRowNodes(el,entries){
   while(previous?previous.nextElementSibling:el.firstElementChild)(previous?previous.nextElementSibling:el.firstElementChild).remove();
 }
 function renderRows(notify=false,keepPosition=notify){
-  scheduleArchive();
+  scheduleArchive();fetchDropHeads();
   const scroller=document.querySelector('.board');
   const top=scroller.getBoundingClientRect().top+(getComputedStyle(document.querySelector('.board-tools')).position==='sticky'?document.querySelector('.board-tools').offsetHeight:0);
   const anchor=keepPosition && scroller.scrollTop>30 && [...scroller.querySelectorAll('.mcard')].find(card=>card.getBoundingClientRect().bottom>=top);
@@ -458,7 +463,8 @@ function renderRows(notify=false,keepPosition=notify){
     return {e,signal:!!lead,ts:Date.parse(lead?.ts||quiet?.ts)||0};
   }).sort((a,b)=>Number(pinnedMatch(b.e))-Number(pinnedMatch(a.e)) ||
     Number(b.signal)-Number(a.signal) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts) || a.e.id-b.e.id).map(x=>x.e);
-  rememberImminent(list);pingNew(list,notify);
+  if(!worldOn())rememberImminent(list);
+  countDropLeagues(list);pingNew(list,notify);
   document.getElementById('board-count').textContent=list.length+(list.length===1?` ${slText('αγώνας')}`:` ${slText('αγώνες')}`);
   const el=document.getElementById('rows');
   const scoped=filter==='pre' || filter==='live';
@@ -475,10 +481,10 @@ function renderRows(notify=false,keepPosition=notify){
     attachQuietAction(el);
     return;
   }
-  const notice=filter==='pre' && list.every(historical)?monitorNotice(monitored,true):'';
+  const notice=!worldOn() && filter==='pre' && list.every(historical)?monitorNotice(monitored,true):'';
   const entries=notice?[['notice',notice]]:[];
   let lastSection=null;
-  for(const e of list){
+  for(const e of listPage(list)){
     const alerts=boardAlerts(e);
     const nbooks=bookmakerCount(alerts.flatMap(a=>a.books));
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
@@ -499,7 +505,8 @@ function renderRows(notify=false,keepPosition=notify){
     </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?slText('Ξεκαρφίτσωμα'):slText('Καρφίτσωμα')} ${slText('αγώνα')}"
       aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`]);
   }
-  syncRowNodes(el,entries);attachQuietAction(el);
+  if(worldOn()&&list.length>dropLimit)entries.push(['more-drops',`<button class="fbtn" id="showMoreDrops">${slText('Περισσότερες πτώσεις')} · +${Math.min(90,list.length-dropLimit)}</button>`]);
+  syncRowNodes(el,entries);attachQuietAction(el);connectDropPages(el);
   if(anchor){const replacement=el.querySelector(`.mcard[data-id="${anchor.dataset.id}"]`);if(replacement)scroller.scrollTop+=replacement.getBoundingClientRect().top-anchorTop;}
   if(!el.boundCards){
     el.boundCards=true;
@@ -718,6 +725,7 @@ function refreshStats(){
   if(last)latest.dataset.age=new Date(last).toISOString();else delete latest.dataset.age;
 }
 function syncBoardControls(){
+  syncDropMode();alertCache.clear();
   document.getElementById('match-search').value=searchText;
   document.getElementById('imminent').checked=imminent;
   document.getElementById('only-confirmed').checked=confirmedOnly;
@@ -989,7 +997,7 @@ function readPanel(){
   saveBoardPrefs(); alertCache.clear(); renderRows(); renderDetail();
 }
 (function(){ const b=document.getElementById('filt'); if(!b) return;
-  b.onclick=()=>{ const el=document.getElementById('fpanel'), show=el.hidden; if(show) buildFilterPanel(); el.hidden=!show; b.classList.toggle('on',show); };
+  b.onclick=()=>{ if(worldOn())selectWorldMode(false);const el=document.getElementById('fpanel'), show=el.hidden; if(show) buildFilterPanel(); el.hidden=!show; b.classList.toggle('on',show); };
 })();
 
 

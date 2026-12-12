@@ -46,12 +46,14 @@
     <div class="board">
       <div class="board-tools">
         <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span><button type="button" id="viewWorld" aria-haspopup="dialog">Διοργανώσεις</button><button type="button" id="viewPauses">Αναστολές</button><button id="viewStats" type="button">Στατιστικά ↗</button></div>
-        <div class="move-modes" role="group" aria-label="Είδος κίνησης">
+        <div class="move-stack"><div class="move-modes" role="group" aria-label="Είδος κίνησης">
           <button type="button" data-mode="drops" aria-pressed="true">↘ Πτώσεις</button>
           <button type="button" data-mode="patterns" aria-pressed="false">Ασυνήθιστα</button>
           <button type="button" data-mode="lines" aria-pressed="false">Γραμμές</button>
           <button type="button" data-mode="any" aria-pressed="false">Όλες οι κινήσεις</button>
         </div>
+        <div id="dropViews" hidden><button type="button" id="worldDrops" aria-pressed="true" title="Πτώσεις σε όλες τις λίγκες με βάση το άθλημα, την αναζήτηση και το ελάχιστο ποσοστό">🌐 Όλες οι λίγκες · 24ωρο</button><button type="button" id="customDrops" aria-pressed="false">Τα φίλτρα μου</button></div></div>
+        <span id="worldTotal"></span>
         <label class="sr-only" for="match-search">Αναζήτηση ομάδας, παίκτη ή διοργάνωσης</label>
         <input title="Για πολλαπλή αναζήτηση βάλε | ανάμεσα στα ονόματα" id="match-search" type="search" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
         <div class="board-options"><select id="sport-filter" aria-label="Άθλημα" title="Τα φίλτρα αποθηκεύονται χωριστά για κάθε άθλημα"><option value="">Όλα τα αθλήματα</option><option value="table_tennis">🏓 Πινγκ πονγκ</option></select>
@@ -145,6 +147,7 @@
 <script src="./exchange-quotes.js"></script>
 <script src="./pinnacle-drops.js"></script>
 <script src="./board-history.js"></script>
+<script src="./global-drops.js"></script>
 <script src="./app.js"></script>
 <script src="./statistics.js"></script>
 <script src="./pauses.js"></script>
