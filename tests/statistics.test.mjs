@@ -21,3 +21,26 @@ test('sets, not total points',()=>{
  const x=pick('1X2','HOME',null,'11-9,11-9,1-11,11-9');x.s='table_tennis';
  assert.deepEqual(stats.settle(x).points,[3,1]);
 });
+
+test('The Athens date and raw sport isolate every report even when two leagues have the same name',()=>{
+ const x={...pick('1X2','HOME',null,'2-1'),at:'2026-12-11 23:59',league:'Cup',pace:{kind:'sudden'}};
+ const a=[x,{...x,at:'2026-12-12 00:01'},{...x,s:'table_tennis',r:{score:'9-11,4-11,9-11'}}];
+ const groups=stats.sportGroups(a,'2026-12-11');
+ assert.deepEqual(groups.map(g=>[g.key,g.s.n,g.s.rate]),[['futbol',1,'100,0%'],['table_tennis',1,'0,0%']]);
+ assert.equal(stats.groupResults(groups[1].list,'pace')[0].s.net,-1);
+ assert.equal(stats.sportGroups(a,'2026-12-10').length,0);
+ assert.equal(stats.sportGroups(a)[0].s.n,2);
+});
+test('Pace keeps sparse reads separate and counts pending results without inventing a loss',()=>{
+ const x=pick('1X2','HOME',null,'2-1');
+ const rows=[x,{...x,pace:null},{...x,pace:{kind:'unrecognized'}},{...x,pace:{kind:'gradual'},r:null},{...x,pace:{kind:'sudden'}}];
+ const groups=stats.groupResults(rows,'pace');
+ assert.deepEqual(groups.map(g=>[g.key,g.list.length,g.s.n,g.s.roi]),[
+  ['sudden',1,1,'120,0%'],['gradual',1,0,'—'],['unknown',3,3,'120,0%']
+ ]);
+ assert.equal(groups.reduce((a,g)=>a+g.s.n,0),stats.summary(rows).n);
+ assert.equal(stats.groupResults(rows,'pace',2)[0].key,'unknown');
+ assert.equal(stats.groupResults([x],'pace')[0].s.roi,'—');
+ assert.equal(stats.groupResults([x],'pace',0,'unknown').length,1);
+ assert.deepEqual(stats.groupResults([],'pace'),[]);
+});
