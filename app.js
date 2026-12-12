@@ -34,10 +34,11 @@ function marketText(row,fixture={}) {
   const numericLine=row.line!=null && !row.lineChanged ? Number(row.line) : null;
   const line=numericLine==null?'':row.mtype==='HDP'?sline(numericLine):String(numericLine);
   const pick=[selectionLabel(row.selection,fixture),line].filter(Boolean).join(' ');
-  return [PERIOD[row.period]||row.period, marketLabel(row.mtype,fixture.sport),pick].filter(Boolean).join(' · ');
+  const name=row.mtype==='1X2'&&['1H','H1','2H','H2'].includes(row.period)?'1X2':marketLabel(row.mtype,fixture.sport);
+  return [PERIOD[row.period]||row.period, name,pick].filter(Boolean).join(' · ');
 }
 
-const phases=['pre','live','signals','all'], movementModes=['drops','patterns','lines','any'];
+const phases=['pre','live','signals','all'], movementModes=['drops','patterns','any'];
 function readSettings(key) {
   try {
     const saved=JSON.parse(localStorage.getItem(key)||'{}');
@@ -70,12 +71,13 @@ function restoreSportProfile(){
 }
 function restoreTabOptions(){
   const tab=sportTabs[filter];
-  moveMode=movementModes.includes(tab?.mode)?tab.mode:(filter==='signals'||filter==='all'?'any':'drops');
+  includeLineOnly=tab?.includeLineOnly===true||tab?.mode==='lines';
+  moveMode=tab?.mode==='lines'?'drops':movementModes.includes(tab?.mode)?tab.mode:(filter==='signals'||filter==='all'?'any':'drops');
   includeQuiet=typeof tab?.quiet==='boolean'?tab.quiet:filter==='all';
 }
 function saveBoardPrefs(){
   Object.assign(boardPrefs,{phase:filter,search:searchText,sport:sportFilter,favoritesOnly});
-  sportTabs[filter]={mode:moveMode,quiet:includeQuiet};
+  sportTabs[filter]={mode:moveMode,quiet:includeQuiet,includeLineOnly};
   const key=sportKey(sportFilter);
   const latest=readSettings('sl-board').sportProfiles;
   boardPrefs.sportProfiles={...boardPrefs.sportProfiles,...latest,
@@ -208,8 +210,8 @@ function toggleMatchPin(e){
   renderRows();renderDetail();
 }
 const unusual=a=>a.patterns.some(p=>['large-drop','multi-book','reversal','market-status'].includes(p));
-function boardAlerts(e) {
-  return buildAlerts(e).filter(a=>{
+function boardAlerts(e,withLines=includeLineOnly) {
+  const result=buildAlerts(e).filter(a=>{
     if((filter==='pre' || filter==='live') && a.stage!==filter) return false;
     if(!withinSelection(a.fixtureSnapshot||e))return false;
     if(!worldOn() && filter==='pre' && !upcomingMatch(e) && !withinPrematchWindow(a.ts,a.kickoffAt??e.start_ts,imminent) &&
@@ -217,13 +219,19 @@ function boardAlerts(e) {
     if(!worldOn() && confirmedOnly && bookmakerCount(a.books)<2) return false;
     if(moveMode==='patterns') return unusual(a);
     if(a.type==='synchronized') return false;
-    if(moveMode==='lines') return a.lineChanged;
     if(moveMode==='drops') {
       if(worldOn()&&Date.parse(a.ts)<Date.now()-86400000&&!expandedDropHistory())return false;
-      return !a.lineChanged && a.type!=='reversal' && a.ot<a.of;
+      if(a.lineChanged)return withLines&&lineEntry(a);
+      return a.type!=='reversal' && a.ot<a.of;
     }
     return true;
   });
+  // A line-only match can enter the board, but a price drop always stays on top of its own card.
+  if(moveMode==='drops'&&withLines&&result[0]?.lineChanged){
+    const first=result.findIndex(a=>!a.lineChanged);
+    if(first>0)result.unshift(...result.splice(first,1));
+  }
+  return result;
 }
 function withinSelection(e) {
   if(sportFilter && e.sport!==sportFilter) return false;
@@ -397,7 +405,7 @@ function alertLine(a,compact=false,fixture){
   fixture=a.fixtureSnapshot||fixture;
   const isLine=a.lineChanged, isReversal=a.type==='reversal';
   const desc=movementName(a), market=escapeText(a.incident?incidentMarket(a,fixture):marketText(a,fixture));
-  const primary=a.incident?escapeText(reportedPrices(a,fixture)):isLine?`${sline(a.lf)} → <b>${sline(a.lt)}</b>`:isReversal?`${num(a.reversal.from)} → ${num(a.reversal.low)} → <b>${num(a.reversal.to)}</b>`:`${num(a.of)} → <b>${num(a.ot)}</b> <span class="apct d">${a.pct.toFixed(1)}%</span>`;
+  const primary=a.incident?escapeText(reportedPrices(a,fixture)):isLine?`${lineNumber(a.mtype,a.lf)} → <b>${lineNumber(a.mtype,a.lt)}</b>`:isReversal?`${num(a.reversal.from)} → ${num(a.reversal.low)} → <b>${num(a.reversal.to)}</b>`:`${num(a.of)} → <b>${num(a.ot)}</b> <span class="apct d">${a.pct.toFixed(1)}%</span>`;
   const tags=[];
   if(a.patterns.includes('large-drop')) tags.push(a.largestDrop && a.largestDrop.book!==a.book ? `${slText('Πτώση ≥15% ·')} `+bookName(a.largestDrop.book) : slText('Πτώση ≥15%'));
   if(a.patterns.includes('multi-book')) tags.push(a.books.length+` ${slText('στοιχηματικές σε 3′')}`);
@@ -408,7 +416,7 @@ function alertLine(a,compact=false,fixture){
   const baselineKind={opening:slText('Απόδοση ανοίγματος'),window:slText('Απόδοση αναφοράς στο τρίλεπτο')}[a.baselineKind] || slText('Προηγούμενη απόδοση');
   const baseTime=a.baselineAt?new Date(a.baselineAt):null;
   const baseline=baseTime && Number.isFinite(baseTime.getTime()) ? `<div class="book-evidence">${baselineKind} · ${baseTime.toLocaleString(slLocale,{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}</div>`:'';
-  const evidence=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).map(r=>`${escapeText(bookName(r.book))} · ${clockTime(r.ts)} · ${r.lf!==r.lt?sline(r.lf)+' → '+sline(r.lt):num(r.of)+' → '+num(r.ot)}`).join('<br>'):'';
+  const evidence=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).map(r=>`${escapeText(bookName(r.book))} · ${clockTime(r.ts)} · ${r.lf!==r.lt?lineNumber(r.mtype,r.lf)+' → '+lineNumber(r.mtype,r.lt):num(r.of)+' → '+num(r.ot)}`).join('<br>'):'';
   return `<div class="alert"><div class="atime mono"><time datetime="${escapeText(a.ts)}">${shownTime(a.ts)}</time><span class="alert-age">${archivedSignal(a)?archiveStamp(a.ts):`${slEnglish?'':'πριν '}<span data-age="`+escapeText(a.ts)+'">'+timeago(a.ts)+'</span>'+slAgo}</span></div><div class="abody">
     <div class="alert-title"><span class="atype">${desc}</span><span class="amove mono">${primary}</span>${compact?miniTrend(a):''}</div>
     <div class="amkt">${market}</div><div class="abooks"><i class="dot2" style="background:${bookColor(a.book)}"></i>${compact?a.books.map(b=>escapeText(bookName(b))).join(' · '):book} · ${stage}${score}</div>
@@ -450,7 +458,7 @@ function syncRowNodes(el,entries){
   while(previous?previous.nextElementSibling:el.firstElementChild)(previous?previous.nextElementSibling:el.firstElementChild).remove();
 }
 function renderRows(notify=false,keepPosition=notify){
-  scheduleArchive();fetchDropHeads();
+  scheduleArchive();fetchDropHeads();loadLineHeads();
   const scroller=document.querySelector('.board');
   const top=scroller.getBoundingClientRect().top+(getComputedStyle(document.querySelector('.board-tools')).position==='sticky'?document.querySelector('.board-tools').offsetHeight:0);
   const anchor=keepPosition && scroller.scrollTop>30 && [...scroller.querySelectorAll('.mcard')].find(card=>card.getBoundingClientRect().bottom>=top);
@@ -501,7 +509,7 @@ function renderRows(notify=false,keepPosition=notify){
         <div class="mteams">${sportIcon(display.sport)}${escapeText(display.home)} — ${escapeText(display.away)}</div>
         <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)}${historicalLabel} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${slText('με καταγραφή')}`:''}</div>
       </div>
-      <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
+      <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${lineSummary(e,shown[0])}${more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
     </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?slText('Ξεκαρφίτσωμα'):slText('Καρφίτσωμα')} ${slText('αγώνα')}"
       aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`]);
   }
@@ -599,10 +607,10 @@ function leadMove(a,fixture){
       <span class="lead-age">${slText('Παρατήρηση')} ${clockTime(a.ts)}${previous}</span></div>`;
   }
   const reversal=a.type==='reversal';
-  const from=a.lineChanged?sline(a.lf):num(reversal?a.reversal.from:a.of), to=a.lineChanged?sline(a.lt):num(a.ot);
+  const from=a.lineChanged?lineNumber(a.mtype,a.lf):num(reversal?a.reversal.from:a.of), to=a.lineChanged?lineNumber(a.mtype,a.lt):num(a.ot);
   const bookRows=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).slice(0,3) : [];
   const trail=bookRows.length ? `<div class="lead-books">${bookRows.map(r=>
-    `<div class="lead-book"><span>${escapeText(bookName(r.book))}</span><b>${r.lineChanged?sline(r.lf)+' → '+sline(r.lt):num(r.of)+' → '+num(r.ot)}</b></div>`).join('')}</div>` : miniTrend(a);
+    `<div class="lead-book"><span>${escapeText(bookName(r.book))}</span><b>${r.lineChanged?lineNumber(r.mtype,r.lf)+' → '+lineNumber(r.mtype,r.lt):num(r.of)+' → '+num(r.ot)}</b></div>`).join('')}</div>` : miniTrend(a);
   const step=reversal?`<span class="lead-low">${num(a.reversal.low)}</span><span class="lead-arrow" aria-hidden="true">→</span>`:'';
   const change=a.lineChanged?'':reversal?`${slText('Ανάκτηση')} `+Math.round(a.reversal.recoveredPct)+'%':a.pct.toFixed(1)+'%';
   return `<div class="lead-label">${movementName(a)}</div><div class="lead-market">${escapeText(marketText(a,fixture))}</div>
@@ -639,7 +647,7 @@ function movementSequence(e,lead){
   const items=rows.map(r=>{
     const score=scoreAtMove(r);
     const value=r.incident?[movementName(r),reportedPrices(r,e)].filter(Boolean).join(' · '):r.lineChanged?
-      [sline(r.lf),'→',sline(r.lt)].join(' '):(r.ot>r.of?`${slText('Άνοδος ·')} `:'')+num(r.of)+' → '+num(r.ot);
+      [lineNumber(r.mtype,r.lf),'→',lineNumber(r.mtype,r.lt)].join(' '):(r.ot>r.of?`${slText('Άνοδος ·')} `:'')+num(r.of)+' → '+num(r.ot);
     const market=r.incident?incidentMarket(r,e):marketText(r,e);
     return `<li><time datetime="${escapeText(r.ts)}">${clockTime(r.ts)}</time><div>
       <span class="seq-source">${escapeText(bookName(r.book))}</span> <b class="seq-value">${escapeText(value)}</b>
@@ -647,7 +655,11 @@ function movementSequence(e,lead){
   }).join('');
   return `<h3>${slText('Τελευταίες παρατηρήσεις ·')} ${lead.stage==='live'?'Live':'Pre-match'}</h3><ol>${items}</ol>`;
 }
-function detailAlerts(e){return transientMatch===e.id?buildAlerts(e).filter(a=>a.type!=='synchronized'):boardAlerts(e);}
+function detailAlerts(e){
+ if(transientMatch===e.id)return buildAlerts(e).filter(a=>a.type!=='synchronized');
+ const list=boardAlerts(e);
+ return moveMode==='drops'&&list.length&&!includeLineOnly?boardAlerts(e,true):list;
+}
 function renderLeadQuote(e,alert=detailAlerts(e)[0]){
   const target=document.getElementById('lead-latest');
   if(!target)return;
@@ -851,7 +863,7 @@ async function resolveMatchLink(){
     for(const before of times){
       try{
         const {data,error}=await sb.rpc('board_signal_archive',{...state.params,
-          p_event_ids:eventIds(id),p_stage:marked?state.params.p_stage:null,p_mode:marked?moveMode:'any',
+          p_event_ids:eventIds(id),p_stage:marked?state.params.p_stage:null,p_mode:marked?state.params.p_mode:'any',
           p_include_quiet:marked?includeQuiet:true,p_before_ts:before,p_before_id:null,p_limit:180});
         if(!error && Array.isArray(data?.rows)){
           unpackArchive(data);refreshEventIndex();alertCache.clear();id=canonicalIds.get(requested)??requested;

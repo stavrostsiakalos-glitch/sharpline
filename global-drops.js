@@ -19,6 +19,7 @@ function selectWorldMode(enabled){
 }
 function syncDropMode(){
   const global=worldOn();
+  document.getElementById('includeLines').setAttribute('aria-pressed',String(includeLineOnly));
   document.getElementById('dropViews').hidden=moveMode!=='drops';
   document.getElementById('worldDrops').setAttribute('aria-pressed',String(global));
   document.getElementById('customDrops').setAttribute('aria-pressed',String(!global));
@@ -32,7 +33,7 @@ function countDropLeagues(list){
 }
 function listPage(list){
   if(!worldOn())return list;
-  const signature=JSON.stringify([filter,searchText,sportFilter,F.minDrop]);
+  const signature=JSON.stringify([filter,searchText,sportFilter,F.minDrop,includeLineOnly]);
   if(signature!==lastDropQuery){lastDropQuery=signature;dropLimit=90;}
   return list.slice(0,dropLimit);
 }
@@ -67,3 +68,61 @@ function fetchDropHeads(){
 }
 document.getElementById('worldDrops').onclick=()=>selectWorldMode(true);
 document.getElementById('customDrops').onclick=()=>selectWorldMode(false);
+
+// Line changes and drops use the same event scope. A line change never receives a price percentage.
+let includeLineOnly=false;
+const lineEntry=a=>a.lineChanged && ['HDP','TOT'].includes(a.mtype) &&
+ ['pre','live'].includes(a.stage) && a.period && Number.isFinite(a.lf) && Number.isFinite(a.lt) && a.lf!==a.lt &&
+ (!a.baselineStage||a.baselineStage===a.stage);
+
+function lineForDrop(drop,candidates){
+ if(!drop||drop.lineChanged||drop.incident||!drop.period)return null;
+ const at=Date.parse(drop.ts);
+ let best=null,rank=-1;
+ for(const r of candidates){
+  if(!lineEntry(r)||r.stage!==drop.stage||r.period!==drop.period)continue;
+  if(r.eventId!=null&&drop.eventId!=null&&r.eventId!==drop.eventId)continue;
+  const old=drop.fixtureSnapshot,next=r.fixtureSnapshot;
+  if(old&&next&&old.id===next.id&&['sport','home','away'].some(k=>old[k]!==next[k]))continue;
+  const distance=Math.abs(Date.parse(r.ts)-at);
+  if(!Number.isFinite(distance)||distance>86400000)continue;
+  // Within the same period prefer the same market, then the same book and selection.
+  const score=8*Number(r.mtype===drop.mtype)+4*Number(r.book===drop.book)+
+   2*Number(r.mtype===drop.mtype&&r.selection===drop.selection)+Number(['HOME','OVER'].includes(r.selection));
+  if(score>rank||(score===rank&&Date.parse(r.ts)>Date.parse(best.ts))){rank=score;best=r}
+ }
+ return best;
+}
+function lineNumber(mtype,v){return mtype==='HDP'&&v>0?'+'+v:String(v)}
+function lineSummary(e,drop){
+ if(moveMode!=='drops'||!drop||drop.lineChanged)return '';
+ const r=lineForDrop(drop,boardAlerts(e,true));
+ if(!r)return '';
+ const label=r.mtype==='HDP'?(footballSports.has(e.sport)?'AH':slText('Χάντικαπ'))+' · '+selectionLabel(r.selection,e):'O/U';
+ const company=bookName(r.book).split(' · ')[0],from=lineNumber(r.mtype,r.lf),to=lineNumber(r.mtype,r.lt);
+ return '<div class="line-summary"><span class="line-kind">'+escapeText(label)+'</span>'+
+  '<b class="mono">'+escapeText(from)+' → '+escapeText(to)+'</b>'+
+  '<span class="line-source"><i class="dot2" style="background:'+bookColor(r.book)+'"></i>'+escapeText(company)+' · '+
+  '<time datetime="'+escapeText(r.ts)+'">'+escapeText(athens.today(r.ts)?hhmm(r.ts):archiveStamp(r.ts))+'</time></span></div>';
+}
+let lineRequest=false,lineRefresh=0,lineFailure=false;
+async function loadLineHeads(){
+ if(moveMode!=='drops'||lineRequest||!archiveSnapshotReady||Date.now()<lineRefresh)return;
+ lineRequest=true;
+ try{
+  const {data,error}=await sb.rpc('world_line_heads');
+  if(error||!Array.isArray(data?.rows)||!Array.isArray(data.revisions))throw error||Error();
+  unpackArchive({...data,events:data.revisions});
+  refreshEventIndex();alertCache.clear();lineFailure=false;
+  // Streaming updates already provide new moves. Refresh only to backfill after inactivity.
+  lineRefresh=Date.now()+15*60000;
+ }catch{lineFailure=true;lineRefresh=Date.now()+60000}
+ finally{lineRequest=false}
+ document.getElementById('lineHealth').hidden=!lineFailure;
+ if(moveMode==='drops'){renderRows(false,true);renderDetail()}
+}
+document.getElementById('includeLines').onclick=()=>{
+ includeLineOnly=!includeLineOnly;
+ applyBoardPrefs();
+};
+

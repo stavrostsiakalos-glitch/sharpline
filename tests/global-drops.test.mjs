@@ -38,3 +38,45 @@ test('The 24h view keeps older results available through deliberate history pagi
  ctx.archiveScope=()=>({primary:{desired:2}});
  assert.equal(ctx.boardAlerts(past).length,1);
 });
+
+const lead={...a,mtype:'HDP',selection:'HOME',period:'FT',book:'CROWN',eventId:8};
+const shift={...lead,lineChanged:true,lf:0,lt:-.25,type:'line',stage:'pre',baselineStage:'pre',
+ ts:new Date(Date.parse(a.ts)-5000).toISOString()};
+test('Drop stays primary even with a newer line, and line-only games are opt-in',()=>{
+ const ctx=check(),drop={...lead,ts:new Date(Date.parse(a.ts)-10000).toISOString()};
+ const match={...e,alerts:[shift,drop]};
+ assert.equal(ctx.boardAlerts(match)[0],drop);
+ assert.equal(ctx.boardAlerts({...e,alerts:[shift]}).length,0);
+ vm.runInNewContext('includeLineOnly=true',ctx);
+ assert.equal(ctx.boardAlerts(match)[0],drop);
+ assert.equal(ctx.boardAlerts({...e,alerts:[shift]})[0],shift);
+ assert.equal(ctx.boardAlerts({...e,alerts:[{...shift,lf:null}]}).length,0);
+});
+test('Related lines never cross match, stage, period, team revision, age or invalid baselines',()=>{
+ const ctx=check();
+ for(const attrs of [{eventId:9},{stage:'live'},{period:'1H'},{baselineStage:'live'},{lt:null},{lf:shift.lt},
+  {mtype:'1X2'},{ts:'bad'},{ts:new Date(Date.now()-90000000).toISOString()}]){
+  assert.equal(ctx.lineForDrop(lead,[{...shift,...attrs}]),null);
+ }
+ const fixtureSnapshot={id:8,sport:'futbol',home:'team',away:'away'};
+ assert.equal(ctx.lineForDrop({...lead,fixtureSnapshot},[{...shift,fixtureSnapshot:{...fixtureSnapshot,away:'away U19'}}]),null);
+});
+test('Only one related side is displayed. Same book and side win over mirrored entries.',()=>{
+ const ctx=check();
+ const away={...shift,selection:'AWAY',lt:.25},another={...shift,book:'OTHER'};
+ assert.equal(ctx.lineForDrop(lead,[away,another,shift]),shift);
+ assert.equal(ctx.lineForDrop({...lead,selection:'AWAY'},[away,shift]),away);
+ assert.equal(ctx.lineNumber('HDP',.25),'+0.25');
+ assert.equal(ctx.lineNumber('HDP',0),'0');
+ assert.equal(ctx.lineNumber('TOT',2.5),'2.5');
+ assert.equal(ctx.lineForDrop(shift,[lead]),null);
+});
+test('Line tab is removed and the new toggle is stored per sport and phase',()=>{
+ assert.ok(!source('index.html').includes('data-mode="lines"'));
+ assert.ok(source('index.html').includes('id="includeLines"'));
+ const env={sportTabs:{pre:{mode:'lines'}},filter:'pre',movementModes:['drops','patterns','any']};
+ vm.runInNewContext(app.slice(app.indexOf('function restoreTabOptions'),app.indexOf('function saveBoardPrefs'))+'\nrestoreTabOptions();',env);
+ assert.equal(env.moveMode,'drops');assert.equal(env.includeLineOnly,true);
+ env.filter='live';env.restoreTabOptions();assert.equal(env.includeLineOnly,false);
+});
+

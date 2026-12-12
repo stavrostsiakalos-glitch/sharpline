@@ -9,6 +9,9 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "+ Χωρίς πτώση": "+ Line only",
+  "Συμπερίληψη και αγώνων με αλλαγή γραμμής χωρίς πτώση απόδοσης": "Also include matches with a line change but no qualifying price drop",
+  "· Μερικό ιστορικό γραμμών": "· Partial line history",
   "Αναλύσεις ↗": "Analytics ↗",
   "Αναλύσεις": "Analytics",
   "Ανά διοργάνωση": "League stats",
