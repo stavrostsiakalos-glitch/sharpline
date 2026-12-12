@@ -1,0 +1,24 @@
+.board-heading{flex-wrap:wrap}
+#viewStats,#slStats button,#slStats select,#slStats input[type=password]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;font:550 13px var(--sans);padding:9px;min-width:0;max-width:100%;cursor:pointer}
+#viewStats{margin-left:auto;color:var(--accent);background:var(--accent-soft);padding:6px 9px}
+#slStats{width:min(980px,96vw);max-height:92dvh;margin:auto;padding:clamp(14px,3vw,30px);color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:18px;font:14px/1.5 var(--sans);overscroll-behavior:contain}
+#slStats::backdrop{background:#020c18ad;backdrop-filter:blur(4px)}
+#slStats [hidden]{display:none}
+#slStats .slTop,#slStats form{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#slStats h2{margin:2px 0;font-size:23px;letter-spacing:-.04em}
+#slStats small{letter-spacing:.13em;color:var(--accent);font-weight:700}
+#slStats p{color:var(--muted);margin:10px 0 16px;font-size:13px}
+#slStats .tools,#slStats .summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+#slStats .summary div{border-radius:10px;background:var(--panel2);padding:12px;color:var(--muted);font-size:12px}
+#slStats b{display:block;color:var(--text);font-size:clamp(17px,2.2vw,25px);letter-spacing:-.04em}
+#slStats .plus{color:var(--accent)}
+#slStats .minus{color:var(--live)}
+#slStats .scroll{overflow:auto;max-height:45vh;margin:12px 0}
+#slStats table{width:100%;border-collapse:collapse;font:13px/1.5 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+#slStats :is(td,th){padding:10px;text-align:right;border-bottom:1px solid var(--line2)}
+#slStats :is(th,td):first-child,#slStats #history td:nth-child(2){text-align:left}
+#slStats th{position:sticky;top:0;background:var(--panel2);color:var(--muted)}
+#slStats #matrix td:nth-child(3){background:linear-gradient(to right,var(--accent-soft) var(--pct,0%),transparent 0)}
+#slStats summary{cursor:pointer;font-weight:600;margin:14px 0}
+#slStats button:hover,#viewStats:hover{border-color:var(--accent)}
+@media(max-width:680px){#slStats .tools,#slStats .summary{grid-template-columns:repeat(2,minmax(0,1fr))}#viewStats{font-size:11px}.board-heading{gap:6px}}
