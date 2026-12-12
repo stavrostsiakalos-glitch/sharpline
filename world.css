@@ -27,3 +27,12 @@
  #world #wList strong{max-width:90px}
  #world[open]{gap:8px}
 }
+.move-stack{grid-column:1/-1;grid-row:2;min-width:0}
+#dropViews{display:flex;align-items:center;gap:4px;padding-top:5px}
+#dropViews[hidden],.global-on .quick-filters,.global-on #imminent-label,.global-on label:has(#favorites-filter){display:none!important}
+#dropViews button{background:transparent;color:var(--muted);font:560 11.5px/1.35 var(--sans);cursor:pointer;padding:5px 8px;border:1px solid var(--line);border-radius:8px;white-space:nowrap;letter-spacing:-.01em}
+#dropViews button[aria-pressed=true]{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+#worldTotal{display:none;color:var(--muted);font:550 11px/1.3 var(--sans);text-align:right}
+.global-on #worldTotal{display:block;grid-column:2/4;grid-row:4;align-self:center}
+#showMoreDrops{margin:12px auto;display:block}
+@media(max-width:370px){#dropViews button{font-size:10px;padding-inline:5px}}
