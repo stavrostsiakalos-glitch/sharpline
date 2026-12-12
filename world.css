@@ -70,15 +70,20 @@
 #lead-move:has(.path-caption) .lead-numbers{column-gap:clamp(5px,.55vw,9px)}
 @media(max-width:480px){#rows .path-prices{font-size:14px}#rows .path-prices .apct{font-size:10px;padding-inline:4px}#lead-move:has(.path-caption) :is(.lead-from,.lead-low,.lead-to){font-size:24px}}
 
-.board-tools>.board-options>#imminent-label{grid-column:2/4;grid-row:4;display:inline-flex;align-items:center;justify-self:start;gap:6px;min-height:28px;padding:3px 8px;cursor:pointer;border:1px solid var(--line);border-radius:7px;white-space:nowrap;line-height:1.2}
-.board-tools>.board-options>#imminent-label:has(:checked){background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
-#imminent{margin:0;accent-color:var(--accent)}
+#drop-timing{grid-column:1/-1;grid-row:4;display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap;min-width:0}
+#drop-timing :is(#imminent-label,#sudden-label){gap:5px;min-height:28px;padding:3px 8px;cursor:pointer;border:1px solid var(--line);border-radius:7px;white-space:nowrap;line-height:1.2}
+#drop-timing label:has(:checked){background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+#drop-timing label:has(input[type=checkbox]:focus-visible){outline:2px solid var(--accent)}
+#drop-timing input[type=checkbox]{margin:0;accent-color:var(--accent)}
+#drop-timing #worldTotal{margin-left:auto}
+#pace-status{padding:10px 14px;font:550 12px/1.5 var(--sans);color:var(--muted)}
+#pace-status button{margin-left:7px}
+#pace-status:not([hidden])+#rows>.empty:first-child{display:none}
 .board-tools.global-on:has(#imminent-label) .feed-cadence{grid-row:5}
 .board-tools:not(.global-on):has(#imminent-label) .quick-filters{grid-row:5}
 .board-tools:not(.global-on):has(#imminent-label) .quick-filters[open]{grid-row:6}
-.board-tools>.board-options>#imminent-label:focus-within{outline:2px solid var(--accent)}
-@media(max-width:480px){.board-tools>.board-options>#imminent-label{font-size:11px;padding-inline:5px;gap:4px}#worldTotal{font-size:10px}}
-@media(max-width:360px){html[lang=el] .global-on #worldTotal{grid-row:5;grid-column:1/-1;text-align:left}html[lang=el] .board-tools.global-on:has(#imminent-label) .feed-cadence{grid-row:6}}
+@media(max-width:480px){#drop-timing{column-gap:5px}#drop-timing :is(#imminent-label,#sudden-label){font-size:11px;padding-inline:5px;gap:3px}#worldTotal{font-size:10px}}
+@media(max-width:359px){#drop-timing label{font-size:10px}#drop-timing #sudden-label span{display:none}}
 
 /* One severity chip. Other context keeps the existing subdued style. */
 .pattern-tags .drop-20{display:inline-flex;align-items:center;gap:5px;color:#fff;background:#c9213f;border:1px solid #ff647b;border-radius:5px;padding:2px 6px;font-weight:720;box-shadow:0 0 0 1px #e738531c;letter-spacing:.01em}
