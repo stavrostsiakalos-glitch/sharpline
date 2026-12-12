@@ -18,6 +18,7 @@
 @media(max-width:390px){.brand{gap:4px}.brand .wordmark{font-size:18px}#slLanguage{padding:4px}}
 @media(max-width:355px){.brand .mk{display:none}}
 </style>
+<link rel="stylesheet" href="./quality.css">
 </head>
 <body>
 <div class="app">
@@ -58,7 +59,7 @@
         <label><input id="favorites-filter" type="checkbox"> ★ Αγαπημένες διοργανώσεις</label></div>
         <details class="quick-filters"><summary>Περισσότερα φίλτρα</summary><div class="board-options">
         <label id="quiet-label"><input type="checkbox" id="quiet"> Και αγώνες χωρίς κίνηση</label>
-        <label><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details><div class="feed-cadence" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span><span id="incident-health" hidden> · Αναστολές εκτός σύνδεσης</span></div>
+        <label><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details><div class="feed-cadence" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span><span id="incident-health" hidden> · Αναστολές εκτός σύνδεσης</span><details id="feedInfo" title=""><summary>Ενημερώσεις ανά εταιρεία</summary><div id="bookStamps">Φόρτωση…</div>Τελευταία καταγραφή σε οποιονδήποτε αγώνα. Οι επιμέρους αγορές μπορεί να είναι παλαιότερες.</details></div>
       </div><div id="rows"><div class="empty">Φόρτωση αγώνων και αποδόσεων…</div></div>
       <footer class="history-tools"><span id="history-state" role="status"></span><button class="fbtn" id="history-more">Παλαιότερες καταγραφές</button>
         <select id="history-jump" aria-label="Αναζήτηση πριν από συγκεκριμένη ώρα"><option value="">Μετάβαση στο ιστορικό…</option>
@@ -84,7 +85,7 @@
 <select id="drop" aria-label="Πτώση"><option value="">Όλες οι πτώσεις</option></select>
 <button id="reset">Καθαρισμός</button></div>
 <label><input id="same" type="checkbox"> Έναρξη την ημέρα του σήματος</label>
-<div class="summary"><div>Επιβεβαιωμένα<b id="total"></b></div><div>Επιτυχία<b id="won"></b></div><div>Μονάδες<b id="net"></b></div><div>ROI<b id="roi"></b></div></div>
+<div class="summary"><div>Επιβεβαιωμένα<b id="total"></b><small id="resultCoverage"></small></div><div>Επιτυχία<b id="won"></b></div><div>Μονάδες<b id="net"></b></div><div>ROI<b id="roi"></b></div></div>
 <p id="note"></p>
 <label>Ανάλυση ανά <select id="by"><option value="sport">Άθλημα</option><option value="band">Απόδοση</option><option value="drop">Πτώση</option><option value="book">Στοιχηματική</option><option value="league">Διοργάνωση</option><option value="day">Ημέρα</option><option value="stage">Φάση</option></select></label>
 <div class="scroll"><table><thead><tr><th>Ομάδα</th><th>Έληξαν / Σήματα</th><th>Επιτυχία</th><th>Μονάδες</th><th>ROI</th></tr></thead><tbody id="matrix"></tbody></table></div>
@@ -116,6 +117,7 @@
 <script src="./language.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="./alerts.js"></script>
+<script src="./quality.js"></script>
 <script src="./match-desk.js"></script>
 <script src="./turnover.js"></script>
 <script src="./exchange-quotes.js"></script>

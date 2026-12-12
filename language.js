@@ -9,6 +9,17 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "Ενημερώσεις ανά εταιρεία": "Bookmaker updates",
+  "Τελευταία καταγραφή σε οποιονδήποτε αγώνα. Οι επιμέρους αγορές μπορεί να είναι παλαιότερες.": "Last observation across all matches. Individual markets may be older.",
+  "Τελευταία πτώση": "Last drop",
+  "Δεν φορτώθηκαν οι χρόνοι ενημέρωσης.": "Could not load update times.",
+  "Κάλυψη": "Coverage",
+  "Σε αναστολή αγοράς": "Suspended",
+  "Άνοιξε ξανά": "Reopened",
+  "Χωρίς δεδομένα αναστολών": "Suspension data unavailable",
+  "Αναστολή": "Suspension",
+  "Επαναφορά αγοράς": "Reopening",
+  "Ώρες καταγραφής": "Observation times",
   "Τελικό αποτέλεσμα": "Full-time result",
   "Χάντικαπ": "Handicap",
   "Σύνολο": "Total",

@@ -910,7 +910,7 @@ async function checkUpdates(){
     }
     if(fresh.length)cursor=fresh.at(-1).id;
     if(newStatuses.length)incidentCursor=newStatuses.at(-1).id;
-    const refreshDesk=fresh.some(r=>cur!=null && eventIds(cur).includes(r.event_id)) && Date.now()-lastDeskRefresh>10000;
+    const refreshDesk=fresh.concat(newStatuses).some(r=>cur!=null && eventIds(cur).includes(r.event_id)) && Date.now()-lastDeskRefresh>10000;
     document.getElementById('snapshot-time').textContent=`${slText('ανάγνωση')} `+clockTime(Date.now());
     updateBoard(refreshDesk);
   }catch{
