@@ -92,3 +92,7 @@
 #rows .alert-title:has(.path-prices) .amove{max-width:100%;white-space:normal}
 #rows .alert-title:has(.path-prices) .apct{display:inline-block}
 @media(max-width:440px){#rows .path-prices .apct{margin-top:2px}}
+.pattern-tags .drop-pace{display:inline-flex;align-items:center;gap:4px;cursor:help;white-space:normal;color:var(--muted);background:var(--panel2);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.pattern-tags .pace-sudden,.pattern-tags .pace-gradual{color:var(--you);border-color:color-mix(in srgb,var(--you) 23%,transparent);background:color-mix(in srgb,var(--you) 8%,transparent)}
+.pattern-tags :is(.pace-sudden,.pace-gradual):before{content:"";width:11px;height:9px;flex-shrink:0;background:currentColor;clip-path:polygon(0 0,48% 0,48% 79%,100% 79%,100% 100%,32% 100%,32% 21%,0 21%)}
+.pattern-tags .pace-gradual:before{clip-path:polygon(0 0,39% 0,39% 39%,76% 39%,76% 79%,100% 79%,100% 100%,60% 100%,60% 60%,23% 60%,23% 21%,0 21%)}

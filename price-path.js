@@ -6,6 +6,18 @@ const pricePaths=(()=>{
    !['pre','live'].includes(a.stage)||!(Number(a.of)>Number(a.ot)&&a.ot>1)||!Number.isSafeInteger(a.rawId)||a.rawId<=0)return null;
   return a.type==='logged'?-a.rawId:a.rawId;
  }
+ // A synchronized row shows its original lead quote, never a blended price.
+ const primary=a=>a?.type==='synchronized'?{...a,type:'price'}:a;
+ // Use the same bounded run as Analytics. Two printed prices alone cannot establish pace.
+ function evidence(value){
+  if(!Number.isInteger(value?.steps)||value.steps<1||!Number.isFinite(value.seconds)||value.seconds<=0)return null;
+  if(value.kind==='sudden'&&value.seconds<=180)return value;
+  if(value.kind==='gradual'&&value.steps>=2&&value.seconds>180&&value.seconds<=3600)return value;
+  return null;
+ }
+ function sameTick(reading,q){
+  return !!reading&&!!q&&Date.parse(reading.at)===Date.parse(q.ts)&&Number(reading.end)===Number(q.odds);
+ }
  function measure(a,r,normalize){
   if(!key(a)||!r||r.event!==a.sourceId||r.stage!==a.stage||r.period!==a.period||
      r.book!==a.book||r.market!==a.mtype||r.side!==a.selection||Number(r.end)!==Number(a.ot))return null;
@@ -15,7 +27,7 @@ const pricePaths=(()=>{
   const cut=Date.parse(a.collectedAt||a.ts);
   if(!(first>1)||!Number.isFinite(first)||!Number.isFinite(time)||!Number.isFinite(cut)||time>=cut)return null;
   const valid=Number.isFinite(previous)&&previous>1&&previous!==end;
-  return {first,end,firstAt:r.firstAt,previous:valid?previous:null,
+  return {first,end,firstAt:r.firstAt,previous:valid?previous:null,pace:evidence(r.pace),
    total:100*(end/first-1),step:valid?100*(end/previous-1):null,
    middle:valid&&previous.toFixed(2)!==first.toFixed(2)&&previous.toFixed(2)!==end.toFixed(2)};
  }
@@ -55,10 +67,15 @@ const pricePaths=(()=>{
   const recovered=loss>0?Math.max(0,Math.min(100,(end-low)*100/loss)):0;
   const recovery=loss/path.first>=.03-1e-9&&recovered>=80-1e-9?Math.round(recovered):0;
   const previous=end>low?low:(end===path.end?path.previous:path.end);
-  return {...path,signal:path.end,signalTotal:path.total,latestAt:seen,end,total:100*(end/path.first-1),low,recovery,
+  // Only a new, exactly matched price change can update the classification.
+  // On a rebound the tag describes the original signal, never the rise.
+  const later=changed>cut,reading=sameTick(r.followUp,q)?r.followUp:null;
+  const paceAtSignal=later&&(reading?.down===false||(!reading&&end>path.end));
+  const pace=!later||paceAtSignal?path.pace:reading?.down===true?evidence(reading.pace):null;
+  return {...path,pace,paceAtSignal,signalPace:path.pace,signal:path.end,signalTotal:path.total,latestAt:seen,end,total:100*(end/path.first-1),low,recovery,
     previous,middle:previous!=null&&previous.toFixed(2)!==path.first.toFixed(2)&&previous.toFixed(2)!==end.toFixed(2)};
  }
- if(typeof module!=='undefined'&&module.exports)return {key,measure,level,follow,signed};
+ if(typeof module!=='undefined'&&module.exports)return {key,measure,level,follow,signed,evidence};
  const cache=new Map(),prices=new Map(),pending=new Set(),queue=new Set(),visible=new Set(),tracked=new WeakSet();
  let timer=null,busy=false;
  const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
@@ -87,7 +104,7 @@ const pricePaths=(()=>{
   if(document.hidden)return;
   for(const node of visible)if(node.isConnected)request(Number(node.dataset.pathId));
   const selected=eventById.get(cur);
-  if(selected)request(key(detailAlerts(selected)[0]));
+  if(selected)request(key(primary(detailAlerts(selected)[0])));
  }
  setInterval(update,10000);
  document.addEventListener('visibilitychange',update);
@@ -124,9 +141,24 @@ const pricePaths=(()=>{
     .in('event_id',distinct('event')).in('book',distinct('book')).in('mtype',distinct('market'))
     .in('period',distinct('period')).in('selection',distinct('side'))
     .order('event_id').order('book').order('period').order('mtype').order('selection')):[];
+   const changed=[];
    for(const id of ids){
-    const r=cache.get(id);
-    prices.set(id,{checked:Date.now(),version:r&&version(r.event),quote:r&&rows.find(q=>matches(r,q))});
+    const r=cache.get(id),quote=r&&rows.find(q=>matches(r,q)),prior=prices.get(id)?.quote;
+    if(quote&&!unknown.includes(id)&&!sameTick(r.followUp,quote)&&
+      (!prior||quote.ts!==prior.ts||Number(quote.odds)!==Number(prior.odds)||prices.get(id)?.retryPace))changed.push(id);
+    prices.set(id,{checked:Date.now(),version:r&&version(r.event),quote});
+   }
+   if(changed.length){
+    // At most one extra batch when the price actually moves. A failed pace
+    // lookup must leave the fresh quote and any recovery indicator visible.
+    try{
+     const {data,error}=await sb.rpc('price_paths',{p_ids:changed});
+     if(error||!data)throw error||Error();
+     for(const id of changed){
+      const r=cache.get(id),fresh=data[String(id)];
+      if(fresh&&sameTick(fresh.followUp,prices.get(id).quote))r.followUp=fresh.followUp;
+     }
+    }catch{for(const id of changed)prices.get(id).retryPace=true}
    }
    while(cache.size>2400){const oldest=cache.keys().next().value;cache.delete(oldest);prices.delete(oldest)}
   }catch{
@@ -142,7 +174,7 @@ const pricePaths=(()=>{
   const fixture=eventById.get(cur),lead=document.getElementById('lead-move');
   if(fixture&&lead){
    const alert=detailAlerts(fixture)[0];
-   if(ids.includes(key(alert))){lead.innerHTML=leadMove(alert,fixture);renderLeadQuote(fixture,alert)}
+   if(ids.includes(key(primary(alert)))){lead.innerHTML=leadMove(alert,fixture);renderLeadQuote(fixture,alert)}
    const log=document.getElementById('match-alerts');
    if(log?.closest('details')?.open&&unknown.length){
     log.innerHTML=detailAlerts(fixture).map(a=>alertLine(a,false,fixture)).join('');
@@ -169,6 +201,23 @@ const pricePaths=(()=>{
    (p.latestAt?' · '+slText('Τελευταία τιμή')+' '+num(p.end)+' · '+clockTime(p.latestAt):'')+
    ' · '+slText('Συνολικά')+' '+signed(p.total);
  }
+ function paceTag(p,book='',expanded=false,track=null){
+  const names={sudden:slText('Απότομη'),gradual:slText('Σταδιακή'),unknown:slText('Άγνωστος ρυθμός')};
+  const proof=evidence(p?.pace),kind=proof?.kind||'unknown';
+  const prior=evidence(p?.signalPace)?.kind;
+  const changed=prior&&proof&&prior!==kind;
+  const name=(changed?names[prior]+' → ':'')+names[kind]+(p?.paceAtSignal?' · '+slText('στο σήμα'):'');
+  const rule=kind==='sudden'?slText('Ολόκληρη η καταγεγραμμένη πτώση μέσα σε 3 λεπτά.'):
+    kind==='gradual'?slText('Τουλάχιστον δύο μειώσεις με πάνω από 3 λεπτά μεταξύ της πρώτης και της τελευταίας.'):
+    slText('Οι διαθέσιμες μετρήσεις δεν τεκμηριώνουν τον ρυθμό της πτώσης.');
+  const seconds=proof?(kind==='sudden'?Math.ceil(proof.seconds):Math.floor(proof.seconds)):0;
+  const time=(kind==='sudden'?'≤':seconds===180?'>':'≥')+(seconds>=60?Math.floor(seconds/60)+'′':'')+(seconds%60?seconds%60+'″':'');
+  const timing=proof?slText('Βήματα')+' '+proof.steps+' · '+time:'';
+  const detail=[book,changed?slText('Στο σήμα')+' · '+names[prior]:'',rule,
+   timing,slText('Ίδια αγορά και γραμμή στην ίδια εταιρεία, στο τελευταίο 60λεπτο.')].filter(Boolean).join(' · ');
+  const watchId=Number.isSafeInteger(track)?' data-path-id="'+track+'"':'';
+  return '<span class="drop-pace pace-'+kind+'"'+watchId+' title="'+escapeText(detail)+'" aria-label="'+escapeText(name+' · '+detail)+'">'+escapeText(name+(expanded&&timing?' · '+timing:''))+'</span>';
+ }
  function badge(p){
   if(!p)return '';
   if(p.recovery)return '<span class="recovered" title="'+escapeText(slText('Ποσοστό της πτώσης που καλύφθηκε μετά το χαμηλό'))+'">↩ '+slText('Διόρθωση')+' '+p.recovery+'%</span>';
@@ -194,7 +243,7 @@ const pricePaths=(()=>{
   return '<div class="path-caption"><span>'+escapeText(label)+'</span><span>'+escapeText(ref)+'</span>'+
    (step?'<span>'+escapeText(step)+'</span>':'')+'</div>';
  }
- return {key,get,watch,compact,detail,signed,badge};
+ return {key,primary,get,watch,compact,detail,signed,badge,paceTag};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=pricePaths;
 
