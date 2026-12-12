@@ -9,6 +9,15 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "Χαμηλό": "Low",
+  "Ενδιάμεση τιμή": "Intermediate price",
+  "Ποσοστό της πτώσης που καλύφθηκε μετά το χαμηλό": "Share of the drop recovered from the low",
+  "Διόρθωση": "Recovered",
+  "Πτώση ≥20%": "Drop ≥20%",
+  "στο σήμα": "at signal",
+  "Χωρίς πρόσφατη τιμή": "No fresh quote",
+  "Βήμα στο σήμα": "Signal step",
+  "Μεταβολή από την πρώτη καταγραφή": "Change since first seen",
   "Πρώτη καταγραφή": "First seen",
   "Προηγούμενη τιμή": "Previous price",
   "Στο σήμα": "At signal",
