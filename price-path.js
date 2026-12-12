@@ -77,7 +77,7 @@ const pricePaths=(()=>{
  }
  if(typeof module!=='undefined'&&module.exports)return {key,measure,level,follow,signed,evidence};
  const cache=new Map(),prices=new Map(),pending=new Set(),queue=new Set(),visible=new Set(),tracked=new WeakSet();
- const scanIds=new Set(),backlog=new Set();
+ const scanIds=new Set(),backlog=new Set(),retrying=new Set();
  let timer=null,busy=false;
  const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
    for(const entry of entries){
@@ -142,6 +142,7 @@ const pricePaths=(()=>{
    const path=get(move,false,alert.type==='synchronized');
    if(path?.pace?.kind==='sudden'&&!path.paceAtSignal&&!path.recovery)matches.push(fixture);
   }
+  for(const id of retrying)if(!scanIds.has(id))retrying.delete(id);
   if(backlog.size&&!busy&&!timer)timer=setTimeout(fetchBatch,80);
   return {matches,waiting,failed};
  }
@@ -155,7 +156,8 @@ const pricePaths=(()=>{
   timer=null;
   if(busy||(!queue.size&&!backlog.size))return;
   busy=true;
-  const ids=[...new Set([...queue,...backlog])].slice(0,32),unknown=ids.filter(id=>!cache.has(id));
+  const ids=retrying.size?[...retrying].slice(0,12):[...new Set([...queue,...backlog])].slice(0,32);
+  const unknown=ids.filter(id=>!cache.has(id));
   for(const id of ids){queue.delete(id);backlog.delete(id);pending.add(id)}
   try{
    if(unknown.length){
@@ -202,9 +204,18 @@ const pricePaths=(()=>{
    // If the live lookup fails, label the immutable price as a historical signal.
    for(const id of ids)prices.set(id,{checked:Date.now(),version:version(cache.get(id)?.event),failed:true});
   }finally{
-   for(const id of ids)pending.delete(id);
+   // A slow group should not leave an incomplete board. Retry its members
+   // once in smaller batches, then let the user decide on further retries.
+   let split=false;
+   for(const id of ids){
+    pending.delete(id);
+    const entry=prices.get(id);
+    if(scanIds.has(id)&&!retrying.has(id)&&(entry?.failed||entry?.retryPace)){
+     retrying.add(id);backlog.add(id);cache.delete(id);prices.delete(id);split=true;
+    }else retrying.delete(id);
+   }
    busy=false;
-   if((queue.size||backlog.size&&!document.hidden)&&!timer)timer=setTimeout(fetchBatch,100);
+   if((queue.size||backlog.size&&!document.hidden)&&!timer)timer=setTimeout(fetchBatch,split?550:100);
   }
   if(document.hidden)return;
   const previousSelection=cur;
