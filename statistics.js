@@ -51,7 +51,19 @@ function summary(rows){
   const sum=k=>done.reduce((a,g)=>a+g[k],0),w=sum('w'),l=sum('l'),net=sum('net'),n=done.length;
   return {n,w,l,net,coverage:rows.length?percent(n/rows.length):'—',pending:rows.length-n,rate:w+l?percent(w/(w+l)):'—',roi:n?percent(net/n):'—'};
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={summary,settle};return;}
+function groupResults(rows,group,minimum=0){
+ const buckets=new Map(),order=group==='band'?bands:group==='drop'?drops:null;
+ for(const x of rows){
+  const key=group==='league'?x.sport+' · '+x.league:x[group];
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push(x);
+ }
+ const result=[...buckets].map(([key,list])=>({key,list,s:summary(list)})).filter(r=>r.s.n>=minimum);
+ if(order)result.sort((a,b)=>order.indexOf(a.key)-order.indexOf(b.key));
+ if(group==='league')result.sort((a,b)=>b.s.n-a.s.n||b.list.length-a.list.length);
+ return result;
+}
+if(typeof module!=='undefined'&&module.exports){module.exports={summary,settle,groupResults};return;}
 const dialog=document.getElementById('slStats'), $=id=>dialog.querySelector('#'+id);
 const fields=['sport','stage','league','book','band','drop'];
 const tokenName='sharpline.stats.v1';
@@ -94,14 +106,21 @@ function render(){
  $('roi').className=$('net').className=resultClass(g.net);
  $('note').textContent=!a.length?slText('Δεν υπάρχουν σήματα με αυτά τα φίλτρα.'):g.pending+` ${slText('χωρίς επιβεβαίωση ·')} `+g.w+` ${slText('κερδισμένες /')} `+g.l+` ${slText('χαμένες μονάδες πονταρίσματος')}`+(g.n<100?` ${slText('· Μικρό δείγμα')}`:'');
  const group=$('by').value;
- const keys=[...new Set(a.map(x=>x[group]))];
- if(group==='band'||group==='drop'){
-  const order=group==='band'?bands:drops; keys.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
- }
+ const groups=groupResults(a,group,Number($('aMin').value));
  $('matrix').replaceChildren();
- for(const k of keys){
-  const list=a.filter(x=>x[group]===k),s=summary(list),tr=$('matrix').insertRow();
-  cell(tr,k);cell(tr,s.n+' / '+list.length+' · '+s.coverage);cell(tr,s.rate);cell(tr,s.n?signed(s.net):'—',resultClass(s.net));cell(tr,s.roi,resultClass(s.net));
+ if(!groups.length){
+   const tr=$('matrix').insertRow();
+   cell(tr,slText('Καμία ομάδα με αυτό το δείγμα.'));
+   tr.cells[0].colSpan=6;
+ }
+ for(const {key:k,list,s} of groups){
+  const tr=$('matrix').insertRow();
+  cell(tr,k);cell(tr,s.n+' / '+list.length+' · '+s.coverage);
+  if(s.n<100){
+   const flag=document.createElement('span');flag.className='aFlag';flag.textContent=slText('Μικρό δείγμα');
+   tr.cells[1].append(flag);
+  }
+  cell(tr,s.rate);cell(tr,s.pending);cell(tr,s.n?signed(s.net):'—',resultClass(s.net));cell(tr,s.roi,resultClass(s.net));
   const bar=tr.cells[2];if(s.w+s.l)bar.style.setProperty('--pct',(100*s.w/(s.w+s.l))+'%');
  }
  $('history').replaceChildren();
@@ -137,16 +156,14 @@ async function refresh(){
   $('message').textContent=e?.message==='locked'?slText('Ο κωδικός δεν αναγνωρίστηκε.'):slText('Αδυναμία σύνδεσης. Δοκίμασε ξανά.');
  }
 }
-function open(){dialog.showModal();refresh()}
+window.refreshLeagueStats=refresh;
 $('unlock').onsubmit=e=>{e.preventDefault();refresh()};
 $('days').onchange=refresh;
 $('again').onclick=refresh;
 $('exit').onclick=()=>dialog.close();
 $('lock').onclick=()=>{try{localStorage.removeItem(tokenName)}catch{}dialog.close()};
-$('reset').onclick=()=>{for(const id of fields)$(id).value='';$('same').checked=false;options();render()};
-for(const id of [...fields,'by','same'])$(id).onchange=()=>{if(id==='sport')options();render()};
+$('reset').onclick=()=>{for(const id of fields)$(id).value='';$('aMin').value='0';$('same').checked=false;options();render()};
+for(const id of [...fields,'by','same','aMin'])$(id).onchange=()=>{if(id==='sport')options();render()};
 dialog.onclose=()=>{seq++;rows=[];data=null;$('report').hidden=true;$('unlock').hidden=false;$('password').value='';$('message').textContent='';$('matrix').replaceChildren();$('history').replaceChildren()};
-document.getElementById('viewStats').onclick=open;
-if(location.hash==='#statistics')open();
-setInterval(()=>{if(dialog.open&&data&&!document.hidden)refresh()},300000);
+setInterval(()=>{if(dialog.open&&!$('aLeagues').hidden&&data&&!document.hidden)refresh()},300000);
 })();

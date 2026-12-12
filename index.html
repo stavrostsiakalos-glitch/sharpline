@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="./styles.css">
 <link rel="stylesheet" href="./scanner.css">
 <link rel="stylesheet" href="./statistics.css">
+<link rel="stylesheet" href="./analytics.css">
 <link rel="stylesheet" href="./pauses.css">
 <style>
 #slLanguage{flex:none;padding:5px 7px;border-radius:6px;border:1px solid var(--line);font:650 12px/1.3 var(--sans);color:var(--text);background:var(--panel2);cursor:pointer}
@@ -45,7 +46,7 @@
   <div class="split">
     <div class="board">
       <div class="board-tools">
-        <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span><button type="button" id="viewWorld" aria-haspopup="dialog">Διοργανώσεις</button><button type="button" id="viewPauses">Αναστολές</button><button id="viewStats" type="button">Στατιστικά ↗</button></div>
+        <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span><button type="button" id="viewWorld" aria-haspopup="dialog">Διοργανώσεις</button><button type="button" id="viewPauses">Αναστολές</button><button id="viewStats" type="button">Αναλύσεις ↗</button></div>
         <div class="move-stack"><div class="move-modes" role="group" aria-label="Είδος κίνησης">
           <button type="button" data-mode="drops" aria-pressed="true">↘ Πτώσεις</button>
           <button type="button" data-mode="patterns" aria-pressed="false">Ασυνήθιστα</button>
@@ -73,7 +74,53 @@
   </div>
 </div>
 <dialog id="slStats" aria-labelledby="slHeading">
-<div class="slTop"><div><small>SHARPLINE  /  TELEGRAM</small><h2 id="slHeading">Στατιστικά σημάτων</h2></div><button id="exit" aria-label="Κλείσιμο">✕</button></div>
+<div class="slTop"><div><small>SHARPLINE</small><h2 id="slHeading">Αναλύσεις</h2></div><button id="exit" aria-label="Κλείσιμο">✕</button></div>
+<div class="aNav" role="group" aria-label="Αναλύσεις">
+<button type="button" data-page="coverage" aria-pressed="true" aria-controls="aCoverage"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Κάλυψη</button>
+<button type="button" data-page="history" aria-pressed="false" aria-controls="aHistory"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18M6 8l5 4 4-5 6 9"/></svg>Ιστορικό αγοράς</button>
+<button type="button" data-page="leagues" aria-pressed="false" aria-controls="aLeagues"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 20v-6m7 6V4m7 16V9"/></svg>Ανά διοργάνωση</button>
+</div>
+<section id="aCoverage">
+<div class="aFilters">
+<select id="aSource" aria-label="Πηγή κάλυψης"><option value="local">SharpLine</option><option value="survey">Live2Sport</option></select>
+<input type="search" id="aFind" aria-label="Αναζήτηση διοργάνωσης" placeholder="Αναζήτηση διοργάνωσης" autocomplete="off">
+<select id="aSport" aria-label="Άθλημα"></select>
+<select id="aBook" aria-label="Στοιχηματική"></select>
+<select id="aStatus" aria-label="Κατάσταση ροής">
+<option value="">Όλες οι καταστάσεις</option><option value="issues">Κενά και καθυστερήσεις</option>
+<option value="ok">Πρόσφατη λήψη</option><option value="schedule">Μόνο πρόγραμμα</option></select>
+<button id="aReload">Ανανέωση</button>
+</div>
+<div class="summary" id="aNumbers"></div>
+<div class="aCaption" id="aCaption" role="status"></div>
+<div class="scroll"><table><thead id="aHead"></thead><tbody id="aBody"></tbody></table></div>
+<button id="aMore" hidden>Περισσότερα</button>
+<p id="aInfo"></p>
+<p id="aExternal" hidden><a href="https://live2sport.com/sports-api.php" target="_blank" rel="noopener noreferrer">Live2Sport.com ↗</a> · <span>Δείγμα έως 250 αγώνων ανά άθλημα για τη σημερινή ημέρα Νέας Υόρκης. Οι συγκεντρωτικές αποδόσεις δεν μετρούν ως επιπλέον εταιρεία.</span></p>
+</section>
+<section id="aHistory" hidden>
+<div class="aFilters aPicker">
+<input id="aQuery" type="search" aria-label="Αναζήτηση αγώνα" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
+<select id="aFixture" aria-label="Αγώνας"></select>
+<button id="aUpdate">Ανανέωση</button>
+</div>
+<div class="aFilters aMarket">
+<select id="aOperator" aria-label="Εταιρεία"></select>
+<select id="aChoice" aria-label="Επιλογή αγοράς"></select>
+<select id="aRange" aria-label="Περίοδος"><option value="1">1 ώρα</option><option value="6">6 ώρες</option><option value="24" selected>24 ώρες</option></select>
+</div>
+<details class="aHelp"><summary>24 ώρες</summary><p>Αναζήτηση σε όλους τους αγώνες του 24ώρου. Η λίστα δείχνει έως 160 αγώνες κάθε φορά. Το ⏸ σημαίνει καταγεγραμμένη αναστολή.</p></details>
+<div class="aCaption" id="aTraceMsg" role="status"></div>
+<div id="aTrace" hidden>
+<div class="summary" id="aPrices"></div>
+<div id="aChart"></div>
+<div class="aKey"><span>Απόδοση</span><span>Αναστολή</span><span>Άνοιξε ξανά</span></div>
+<div class="scroll"><table><thead><tr><th>Ώρα Ελλάδας</th><th>Καταγραφή</th><th>Απόδοση</th><th>Διάρκεια αναστολής</th></tr></thead><tbody id="aLog"></tbody></table></div>
+<button id="aOlder" hidden>Περισσότερα</button>
+</div>
+</section>
+<section id="aLeagues" hidden>
+<div class="aCaption">Telegram · Στατιστικά σημάτων</div>
 <p id="message" role="status"></p>
 <form id="unlock"><label>Προσωπικός κωδικός <input id="password" type="password" autocomplete="current-password" required></label>
 <label><input type="checkbox" id="save"> Αποθήκευση σε αυτή τη συσκευή</label><button>Άνοιγμα</button></form>
@@ -90,14 +137,15 @@
 <label><input id="same" type="checkbox"> Έναρξη την ημέρα του σήματος</label>
 <div class="summary"><div>Επιβεβαιωμένα<b id="total"></b><small id="resultCoverage"></small></div><div>Επιτυχία<b id="won"></b></div><div>Μονάδες<b id="net"></b></div><div>ROI<b id="roi"></b></div></div>
 <p id="note"></p>
-<label>Ανάλυση ανά <select id="by"><option value="sport">Άθλημα</option><option value="band">Απόδοση</option><option value="drop">Πτώση</option><option value="book">Στοιχηματική</option><option value="league">Διοργάνωση</option><option value="day">Ημέρα</option><option value="stage">Φάση</option></select></label>
-<div class="scroll"><table><thead><tr><th>Ομάδα</th><th>Έληξαν / Σήματα</th><th>Επιτυχία</th><th>Μονάδες</th><th>ROI</th></tr></thead><tbody id="matrix"></tbody></table></div>
+<label>Ανάλυση ανά <select id="by"><option value="sport">Άθλημα</option><option value="band">Απόδοση</option><option value="drop">Πτώση</option><option value="book">Στοιχηματική</option><option value="league" selected>Διοργάνωση</option><option value="day">Ημέρα</option><option value="stage">Φάση</option></select></label>
+<label><select title="Το ελάχιστο δείγμα αφορά μόνο τις γραμμές του πίνακα." id="aMin" aria-label="Ελάχιστο δείγμα"><option value="0">Όλα τα δείγματα</option><option value="10">≥ 10 επιβεβαιωμένα</option><option value="30">≥ 30 επιβεβαιωμένα</option><option value="100">≥ 100 επιβεβαιωμένα</option></select></label>
+<div class="scroll"><table><thead><tr><th>Ομάδα</th><th>Επιβεβαιωμένα / Σήματα</th><th>Επιτυχία</th><th>Χωρίς αποτέλεσμα</th><th>Μονάδες</th><th>ROI</th></tr></thead><tbody id="matrix"></tbody></table></div>
 <details><summary id="detailCount">Αγώνες</summary><div class="scroll"><table><thead><tr><th>Σήμα</th><th>Αγώνας</th><th>Επιλογή</th><th>Πηγή</th><th>Μετά</th><th>Πτώση</th><th>Σκορ</th><th>Μονάδες</th></tr></thead><tbody id="history"></tbody></table></div></details>
 <details><summary>Πώς υπολογίζονται</summary><p>Πρώτη αποστολή ανά αγώνα, φάση, περίοδο, αγορά, επιλογή και γραμμή. Η περίοδος αφορά την ημερομηνία αποστολής. Η τιμή και η πτώση προέρχονται από την κίνηση που ενεργοποίησε το σήμα. Αν συμπίπτουν πολλές, κρατάμε τη μεγαλύτερη πτώση.</p>
 <p>Υποθετικό ποντάρισμα 1 μονάδας ανά επιβεβαιωμένη επιλογή. ROI = καθαρές μονάδες / επιβεβαιωμένες επιλογές. Τα ασιατικά τέταρτα μοιράζονται σε δύο μισά. Οι επιστροφές δεν μετρούν στο ποσοστό επιτυχίας. Τα εκκρεμή δεν επηρεάζουν ROI ή επιτυχία. Οι τιμές μπορεί να μην ήταν διαθέσιμες όταν είδες το σήμα.</p>
 <p>Τα αποτελέσματα MoviOdds έρχονται σε παρτίδες. Αγώνες χωρίς ασφαλή ταυτοποίηση ή τελικό σκορ μένουν σε εκκρεμότητα. Το σκορ στο τένις και το πινγκ πονγκ είναι σε σετ.</p></details>
 <button id="again">Ανανέωση</button> <button id="lock">Αφαίρεση κωδικού</button>
-</div></dialog>
+</div></section></dialog>
 <dialog id="pauses" aria-labelledby="pauseHeading">
 <div class="ptop"><div><small>SHARPLINE &nbsp; / &nbsp; 24 ΩΡΕΣ</small><h2 id="pauseHeading">Αναστολές</h2></div><button id="pClose" aria-label="Κλείσιμο">✕</button></div>
 <div id="pFilters">
@@ -150,6 +198,7 @@
 <script src="./global-drops.js"></script>
 <script src="./app.js"></script>
 <script src="./statistics.js"></script>
+<script src="./analytics.js"></script>
 <script src="./pauses.js"></script>
 <script src="./world.js"></script>
 </body>
