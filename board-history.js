@@ -71,24 +71,6 @@ function retainExpired(hot,kind,cutoff){
     alertCache.delete(id);
   }
 }
-let imminentExceptions;
-try{imminentExceptions=new Set(JSON.parse(localStorage.getItem('sl-imminent-observations')||'[]'));}catch{imminentExceptions=new Set();}
-function observationKey(a){return (a.incident?'i':a.type==='logged'?'s':'m')+String(a.rawId??a.id);}
-function rememberImminent(list){
-  if(filter!=='pre'||!imminent)return;
-  let changed=false;
-  for(const e of list){
-    if(!upcomingMatch(e))continue;
-    const eligible=boardAlerts(e);
-    const shown=cur===e.id && document.querySelector('.move-log[open]')?eligible:eligible.slice(0,1);
-    for(const a of shown){
-      if(withinPrematchWindow(a.ts,a.kickoffAt??e.start_ts,true))continue;
-      const key=observationKey(a);
-      if(!imminentExceptions.has(key)){imminentExceptions.add(key);changed=true;}
-    }
-  }
-  if(changed)try{localStorage.setItem('sl-imminent-observations',JSON.stringify([...imminentExceptions]));}catch{}
-}
 function unpackArchive(page){
   const snapshots=new Map((page.revisions||[]).map(r=>[r.revision,r]));
   for(const event of page.events||[])rememberEvent(event);

@@ -33,7 +33,7 @@ function countDropLeagues(list){
 }
 function listPage(list){
   if(!worldOn())return list;
-  const signature=JSON.stringify([filter,searchText,sportFilter,F.minDrop,includeLineOnly]);
+  const signature=JSON.stringify([filter,searchText,sportFilter,F.minDrop,includeLineOnly,nextHourActive()]);
   if(signature!==lastDropQuery){lastDropQuery=signature;dropLimit=90;}
   return list.slice(0,dropLimit);
 }

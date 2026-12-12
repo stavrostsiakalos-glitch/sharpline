@@ -7,7 +7,7 @@ const source=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const app=source('app.js');
 function check(){
  const env={document:{getElementById:()=>({})},localStorage:{getItem:()=>null},F:{minDrop:3,hoursMin:0,hoursMax:72},
-   moveMode:'drops',sportFilter:'',filter:'pre',searchText:'',imminent:true,imminentExceptions:new Set(),
+   moveMode:'drops',sportFilter:'',filter:'pre',searchText:'',imminent:true,sportTabs:{},
    favoritesOnly:true,favorites:new Set(),confirmedOnly:true,leagueScope,leagueKey:e=>e.league,observationKey:a=>a.id,
    archiveScope:()=>({primary:{desired:1}}),bookmakerCount:()=>1,buildAlerts:e=>e.alerts};
  vm.runInNewContext(source('global-drops.js')+'\n'+app.slice(app.indexOf('function boardAlerts'),app.indexOf('function historicalPre')),env);
@@ -89,4 +89,44 @@ test('The displayed line adds a source to the card without confirming the price'
  assert.equal(first.books.length,1);
  assert.equal(ctx.cardData(match,[first,other]).moves,2);
  assert.equal(ctx.cardData({...e,alerts:[first]},[first]).books,1);
+});
+
+test('Next hour uses current kickoff, not an archived near-kickoff drop, including in global mode',()=>{
+ const ctx=check(),now=Date.now();
+ const item=(offset,attrs={})=>({...e,start_ts:new Date(now+offset).toISOString(),...attrs});
+ assert.equal(ctx.startsWithinHour(item(3600000),now),true);
+ assert.equal(ctx.startsWithinHour(item(3600001),now),false);
+ assert.equal(ctx.startsWithinHour(item(0),now),false);
+ ctx.sportTabs.pre={nextHourWorld:true};
+ assert.equal(ctx.boardAlerts(item(600000)).length,1);
+ for(const x of [item(-10000),item(7200000),item(600000,{status:'live'}),item(600000,{status:'finished'}),
+  {...e,start_ts:null},item(600000,{alerts:[{...a,stage:'live'}]})])assert.equal(ctx.boardAlerts(x).length,0);
+ ctx.sportTabs.pre.nextHourWorld=false;
+ assert.equal(ctx.boardAlerts(item(-10000)).length,1);
+});
+test('Direct Live shortcut opens pre-match in one action. Unchecking restores historical matches.',()=>{
+ const ctx=check();
+ Object.assign(ctx,{filter:'live',closeMatch(){},restoreTabOptions(){},applyBoardPrefs(){},favoritesOnly:false,confirmedOnly:false});
+ vm.runInNewContext('worldwide=false;',ctx);
+ ctx.changeHourFilter(true);
+ assert.equal(ctx.filter,'pre');assert.ok(ctx.nextHourActive());
+ const old={...e,start_ts:new Date(Date.now()-60000).toISOString(),status:'live',alerts:[{...a,ts:new Date(Date.now()-450000).toISOString()}]};
+ assert.equal(ctx.boardAlerts(old).length,0);
+ ctx.changeHourFilter(false);assert.equal(ctx.boardAlerts(old).length,1);
+ ctx.filter='signals';ctx.changeHourFilter(true);
+ assert.equal(ctx.boardAlerts({...e,start_ts:new Date(Date.now()+300000).toISOString()}).length,1);
+ ctx.filter='live';assert.equal(ctx.nextHourActive(),false);
+});
+test('Next hour is retained per view on save and restore',()=>{
+ const ctx=check();
+ const {filter}=ctx;
+ Object.assign(ctx,{applyBoardPrefs(){},boardPrefs:{sportProfiles:{}},sportKey:s=>'sport:'+s,
+   readSettings:()=>({}),includeLineOnly:false,includeQuiet:false,movementModes:['any','drops','patterns']});
+ ctx.changeHourFilter(true);
+ vm.runInNewContext(app.slice(app.indexOf('function restoreTabOptions'),app.indexOf('let events='))+'\nsaveBoardPrefs();',ctx);
+ const profiles=JSON.parse(JSON.stringify(ctx.boardPrefs.sportProfiles));
+ assert.equal(profiles['sport:'].tabs[filter].nextHourWorld,true);
+ ctx.sportTabs=profiles['sport:'].tabs;
+ ctx.restoreTabOptions();
+ assert.equal(ctx.nextHourActive(),true);
 });

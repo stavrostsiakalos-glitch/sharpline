@@ -1,11 +1,11 @@
 // On demand only. The scanner, notification rules and saved board filters are independent.
 (()=>{
 'use strict';
-const greekBooks=new Set(['STOIXIMAN','NOVIBET','PAMESTOIXIMA']);
+const propLineBooks=new Set(['STOIXIMAN','NOVIBET','PAMESTOIXIMA','PINNACLE_PL','BOVADA','SAZKA','UNIBET']);
 function flowState(r,asOf){
  if(!r.book)return 'schedule';
  if(r.missing)return 'gap';
- const allowance=greekBooks.has(r.book)?60:r.book==='BET365_MOVI'?22:r.stage==='pre'?15:6;
+ const allowance=propLineBooks.has(r.book)?60:r.book==='BET365_MOVI'?22:r.stage==='pre'?15:6;
  const age=(asOf-Date.parse(r.received))/60000;
  return Number.isFinite(age)&&age<=allowance?'ok':'late';
 }
@@ -130,8 +130,8 @@ function renderCoverage(reset=true){
     [slText('Πρόσφατες ροές'),n(count('ok'))],[slText('Κενά και καθυστερήσεις'),n(count('late')+count('gap'))]]);
   heading([slText('Διοργάνωση'),slText('Στοιχηματική'),slText('Κατάσταση ροής'),slText('Αγώνες'),slText('Λήψη'),slText('Ώρα τιμής')]);
   set('aCaption',(now-asOf>12*60000?slText('Παλιό στιγμιότυπο')+' · ':'')+slText('Έλεγχος ανά 5′')+' · '+moment(scanned)+' · '+slText('Ώρα Ελλάδας')+
-   (coverage.pinnacle?' · Pinnacle · '+slText('Τελευταία πτώση')+' '+moment(coverage.pinnacle):''));
-  set('aInfo',slText('Κάθε γραμμή αφορά μία λίγκα, εταιρεία και φάση. Καθυστέρηση μετά από 6′ live ή 15′ pre-match, 22′ για bet365 AU και 60′ για τις ελληνικές. Η απουσία τιμών δεν αποδεικνύει αναστολή. Η Pinnacle δίνει μόνο πτώσεις.'));
+   (coverage.pinnacle?' · Pinnacle (PinnFeed) · '+slText('Τελευταία πτώση')+' '+moment(coverage.pinnacle):''));
+  set('aInfo',slText('Κάθε γραμμή αφορά μία λίγκα, εταιρεία και φάση. Καθυστέρηση μετά από 6′ live ή 15′ pre-match, 22′ για bet365 AU και 60′ για την PropLine. Η απουσία τιμών δεν αποδεικνύει αναστολή. Η PinnFeed δίνει μόνο πτώσεις.'));
  }
  for(const r of list.slice(0,coverageLimit)){
   const tr=$('aBody').insertRow(),td=cell(tr,r.league||slText('Χωρίς όνομα διοργάνωσης')),sub=document.createElement('small');
