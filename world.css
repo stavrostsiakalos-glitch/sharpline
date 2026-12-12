@@ -1,6 +1,17 @@
 #viewWorld,#world button,#world select,#world input{min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;color:var(--text);background:var(--panel2);padding:8px 10px;font:550 13px/1.35 var(--sans);cursor:pointer}
 #viewWorld{margin-left:auto;color:var(--accent);background:var(--accent-soft);padding:6px 9px}
 #viewPauses{margin-left:0}
+#tabs .tab-small,#drop-timing #imminent-label[hidden]{display:none}
+@media(max-width:1060px){
+ #tabs .tab-wide{display:none}
+ #tabs .tab-small{display:inline}
+}
+@media(max-width:820px){
+ #tabs button{flex:1 1 auto;padding-inline:3px}
+}
+@media(max-width:355px){
+ #tabs button{font-size:10px;padding-inline:1px}
+}
 #world{margin:auto;padding:clamp(12px,2.4vw,25px);width:min(920px,96vw);height:min(820px,92dvh);border:1px solid var(--line);border-radius:17px;background:var(--panel);color:var(--text);font:13px/1.45 var(--sans);overscroll-behavior:contain}
 #world[open]{display:flex;flex-direction:column;gap:12px}
 #world::backdrop{background:#020c18ad;backdrop-filter:blur(4px)}

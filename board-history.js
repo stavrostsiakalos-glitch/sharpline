@@ -31,10 +31,52 @@ function recordsFor(kind,id,hot){
 }
 const sessionSignals=new Map();
 let sessionFilterSignature='';
-function rememberEvent(event){
+function rememberEvent(event,snapshot=false){
   const old=retained.events.get(event.id);
-  if(!old || (Date.parse(event.updated_at)||0)>=(Date.parse(old.updated_at)||0))retained.events.set(event.id,event);
+  if(old && !old.snapshotOnly && snapshot)return;
+  if(!old || (old.snapshotOnly&&!snapshot) || (Date.parse(event.updated_at)||0)>=(Date.parse(old.updated_at)||0)){
+    retained.events.set(event.id,snapshot?{...event,snapshotOnly:true}:event);
+  }
 }
+// Archive revisions are evidence of a past price, not proof of a current
+// kickoff or live match. Resolve only IDs missing from the regular event feed.
+const statusQueue=new Set();
+let statusTimer=null,readingStatus=false;
+function queueCurrentStatus(){
+  if(statusTimer!==null || readingStatus || !statusQueue.size || document.hidden)return;
+  statusTimer=setTimeout(readCurrentStatus,100);
+}
+async function readCurrentStatus(){
+  statusTimer=null;
+  if(document.hidden)return;
+  readingStatus=true;
+  let changed=false,failed=false;
+  try{
+    const ids=[...statusQueue];
+    for(let i=0;i<ids.length;i+=160){
+      const batch=ids.slice(i,i+160);
+      const missing=batch.filter(id=>!hotEvents.has(id)&&retained.events.get(id)?.snapshotOnly);
+      if(missing.length){
+        const {data,error}=await sb.from('events').select('id,status,start_ts,updated_at').in('id',missing);
+        if(error||!Array.isArray(data))throw error||Error('Fixture states unavailable');
+        for(const row of data){
+          const previous=retained.events.get(row.id);
+          if(!previous?.snapshotOnly||hotEvents.has(row.id))continue;
+          const {snapshotOnly,...fixture}=previous;
+          rememberEvent({...fixture,...row});changed=true;
+        }
+      }
+      for(const id of batch)statusQueue.delete(id);
+    }
+  }catch{failed=true}
+  finally{
+    readingStatus=false;
+    if(failed)statusTimer=setTimeout(readCurrentStatus,60000);
+    else queueCurrentStatus();
+    if(changed){refreshEventIndex();alertCache.clear();renderRows(false,true);renderDetail()}
+  }
+}
+document.addEventListener('visibilitychange',queueCurrentStatus);
 function shelfSignature(){return JSON.stringify([worldOn(),F]);}
 function shelfAlerts(e){
   if(sessionFilterSignature!==shelfSignature())return [];
@@ -73,7 +115,12 @@ function retainExpired(hot,kind,cutoff){
 }
 function unpackArchive(page){
   const snapshots=new Map((page.revisions||[]).map(r=>[r.revision,r]));
-  for(const event of page.events||[])rememberEvent(event);
+  for(const event of page.events||[]){
+    const current=hotEvents.get(event.id);
+    rememberEvent(current||event,!current);
+    if(retained.events.get(event.id)?.snapshotOnly)statusQueue.add(event.id);
+  }
+  queueCurrentStatus();
   for(const pair of page.pairs||[])retained.pairs.set(JSON.stringify([pair.is_id,pair.xbet_id]),pair);
   function put(w,context){
     const data=w.data;
@@ -99,11 +146,12 @@ function historicFixture(e,phase){
   return mostRecent;
 }
 function archiveScope(e=null){
-  const stage=(filter==='pre'||filter==='live')?filter:null;
+  // Live matches carry pre-match moves forward. History keeps both stages too.
+  const stage=filter==='pre'?'pre':null;
   const ids=e?sourcesFor(e).map(source=>source.id).sort((a,b)=>a-b):null;
   const params={p_event_ids:ids,p_stage:stage,p_sport:e?.sport||sportFilter||null,
     p_include_quiet:!worldOn() && !e && includeQuiet && !confirmedOnly && filter!=='signals',p_mode:moveMode==='drops'&&(includeLineOnly||e)?'any':moveMode,p_min_drop:F.minDrop};
-  const key=JSON.stringify(params);
+  const key=(filter==='history'||filter==='live'?filter+'|':'')+JSON.stringify(params);
   let state=archiveRequests.get(key);
   if(!state){
     const pref=archiveSettings[key]||{};
