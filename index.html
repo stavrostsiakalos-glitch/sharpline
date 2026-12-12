@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.0.0/500.css">
 <link rel="stylesheet" href="./styles.css">
 <link rel="stylesheet" href="./scanner.css">
+<link rel="stylesheet" href="./statistics.css">
 </head>
 <body>
 <div class="app">
@@ -35,7 +36,7 @@
   <div class="split">
     <div class="board">
       <div class="board-tools">
-        <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span></div>
+        <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span><button id="viewStats" type="button">Στατιστικά ↗</button></div>
         <div class="move-modes" role="group" aria-label="Είδος κίνησης">
           <button type="button" data-mode="drops" aria-pressed="true">↘ Πτώσεις</button>
           <button type="button" data-mode="patterns" aria-pressed="false">Ασυνήθιστα</button>
@@ -68,6 +69,33 @@
 <script src="./pinnacle-drops.js"></script>
 <script src="./board-history.js"></script>
 <script src="./app.js"></script>
+<dialog id="slStats" aria-labelledby="slHeading">
+<div class="slTop"><div><small>SHARPLINE  /  TELEGRAM</small><h2 id="slHeading">Στατιστικά σημάτων</h2></div><button id="exit" aria-label="Κλείσιμο">✕</button></div>
+<p id="message" role="status"></p>
+<form id="unlock"><label>Προσωπικός κωδικός <input id="password" type="password" autocomplete="current-password" required></label>
+<label><input type="checkbox" id="save"> Αποθήκευση σε αυτή τη συσκευή</label><button>Άνοιγμα</button></form>
+<div id="report" hidden>
+<div class="tools">
+<select id="days" aria-label="Περίοδος"><option value="today">Σήμερα</option><option value="yesterday">Χθες</option><option value="7" selected>7 ημέρες</option><option value="30">30 ημέρες</option><option value="90">90 ημέρες</option></select>
+<select id="sport" aria-label="Άθλημα"><option value="">Όλα τα αθλήματα</option></select>
+<select id="stage" aria-label="Φάση"><option value="">Pre-match & Live</option></select>
+<select id="league" aria-label="Διοργάνωση"><option value="">Όλες οι διοργανώσεις</option></select>
+<select id="book" aria-label="Στοιχηματική"><option value="">Όλες οι εταιρείες</option></select>
+<select id="band" aria-label="Απόδοση"><option value="">Όλες οι αποδόσεις</option></select>
+<select id="drop" aria-label="Πτώση"><option value="">Όλες οι πτώσεις</option></select>
+<button id="reset">Καθαρισμός</button></div>
+<label><input id="same" type="checkbox"> Έναρξη την ημέρα του σήματος</label>
+<div class="summary"><div>Επιβεβαιωμένα<b id="total"></b></div><div>Επιτυχία<b id="won"></b></div><div>Μονάδες<b id="net"></b></div><div>ROI<b id="roi"></b></div></div>
+<p id="note"></p>
+<label>Ανάλυση ανά <select id="by"><option value="sport">Άθλημα</option><option value="band">Απόδοση</option><option value="drop">Πτώση</option><option value="book">Στοιχηματική</option><option value="league">Διοργάνωση</option><option value="day">Ημέρα</option><option value="stage">Φάση</option></select></label>
+<div class="scroll"><table><thead><tr><th>Ομάδα</th><th>Έληξαν / Σήματα</th><th>Επιτυχία</th><th>Μονάδες</th><th>ROI</th></tr></thead><tbody id="matrix"></tbody></table></div>
+<details><summary id="detailCount">Αγώνες</summary><div class="scroll"><table><thead><tr><th>Σήμα</th><th>Αγώνας</th><th>Επιλογή</th><th>Πηγή</th><th>Μετά</th><th>Πτώση</th><th>Σκορ</th><th>Μονάδες</th></tr></thead><tbody id="history"></tbody></table></div></details>
+<details><summary>Πώς υπολογίζονται</summary><p>Πρώτη αποστολή ανά αγώνα, φάση, περίοδο, αγορά, επιλογή και γραμμή. Η περίοδος αφορά την ημερομηνία αποστολής. Η τιμή και η πτώση προέρχονται από την κίνηση που ενεργοποίησε το σήμα. Αν συμπίπτουν πολλές, κρατάμε τη μεγαλύτερη πτώση.</p>
+<p>Υποθετικό ποντάρισμα 1 μονάδας ανά επιβεβαιωμένη επιλογή. ROI = καθαρές μονάδες / επιβεβαιωμένες επιλογές. Τα ασιατικά τέταρτα μοιράζονται σε δύο μισά. Οι επιστροφές δεν μετρούν στο ποσοστό επιτυχίας. Τα εκκρεμή δεν επηρεάζουν ROI ή επιτυχία. Οι τιμές μπορεί να μην ήταν διαθέσιμες όταν είδες το σήμα.</p>
+<p>Τα αποτελέσματα MoviOdds έρχονται σε παρτίδες. Αγώνες χωρίς ασφαλή ταυτοποίηση ή τελικό σκορ μένουν σε εκκρεμότητα. Το σκορ στο τένις και το πινγκ πονγκ είναι σε σετ.</p></details>
+<button id="again">Ανανέωση</button> <button id="lock">Αφαίρεση κωδικού</button>
+</div></dialog>
+<script src="./statistics.js"></script>
 </body>
 </html>
 
