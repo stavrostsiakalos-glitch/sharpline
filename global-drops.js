@@ -102,7 +102,7 @@ function lineForDrop(drop,candidates){
   const distance=Math.abs(Date.parse(r.ts)-at);
   if(!Number.isFinite(distance)||distance>86400000)continue;
   // Within the same period prefer the same market, then the same book and selection.
-  const score=8*Number(r.mtype===drop.mtype)+4*Number(r.book===drop.book)+
+  const score=8*Number(r.mtype===drop.mtype)+4*Number(r.book===drop.book)+2*Number(drop.mtype==='1X2'&&r.mtype==='HDP')+
    2*Number(r.mtype===drop.mtype&&r.selection===drop.selection)+Number(['HOME','OVER'].includes(r.selection));
   if(score>rank||(score===rank&&Date.parse(r.ts)>Date.parse(best.ts))){rank=score;best=r}
  }
@@ -120,9 +120,9 @@ function cardData(e,alerts){
 function lineSummary(e,r){
  if(!r)return '';
  const label=r.mtype==='HDP'?(footballSports.has(e.sport)?'AH':slText('Χάντικαπ'))+' · '+selectionLabel(r.selection,e):'O/U';
- const company=bookName(r.book).split(' · ')[0],from=lineNumber(r.mtype,r.lf),to=lineNumber(r.mtype,r.lt);
+ const company=bookName(r.book).split(' · ')[0];
  return '<div class="line-summary"><span class="line-kind">'+escapeText(label)+'</span>'+
-  '<b class="mono">'+escapeText(from)+' → '+escapeText(to)+'</b>'+
+  '<b class="mono">'+linePaths.fragment(r)+'</b>'+
   '<span class="line-source"><i class="dot2" style="background:'+bookColor(r.book)+'"></i>'+escapeText(company)+' · '+
   '<time datetime="'+escapeText(r.ts)+'">'+escapeText(athens.today(r.ts)?hhmm(r.ts):archiveStamp(r.ts))+'</time></span></div>';
 }
@@ -147,3 +147,95 @@ document.getElementById('includeLines').onclick=()=>{
  applyBoardPrefs();
 };
 
+
+// Line changes and odds are separate observations. Resolve immutable move IDs in small visible batches.
+const linePaths=(()=>{
+ const cache=new Map(), queued=new Set(), visible=new Set(),retry=new Map(),watching=new WeakSet();
+ let busy=false,timer=null;
+ const valid=r=>r&&lineEntry(r)&&Number.isSafeInteger(r.rawId)&&r.rawId>0&&Number.isSafeInteger(r.sourceId);
+ function path(a,data){
+  if(!valid(a)||!data||data.event!==a.sourceId||data.stage!==a.stage||data.book!==a.book||
+     data.period!==a.period||data.market!==a.mtype||data.side!==a.selection||!Array.isArray(data.history))return null;
+  const convert=x=>Number.isFinite(x)?selectionLine(a.book,a.mtype,a.selection,x,data.source):null;
+  if(convert(data.end)!==a.lt||convert(data.previous)!==a.lf)return null;
+  const trail=data.history.map(convert);
+  if(!trail.every(Number.isFinite))return null;
+  if(trail.at(-1)!==a.lf)trail.push(a.lf);
+  trail.push(a.lt);
+  return trail.filter((n,i)=>i===0||n!==trail[i-1]);
+ }
+ function format(r,trail,full=false){
+  const values=full||trail.length<4?trail:[trail[0],...trail.slice(-2)];
+  return values.filter((x,i)=>i===0||x!==values[i-1]).map(n=>lineNumber(r.mtype,n)).join(' → ');
+ }
+ function fragment(a,full=false){
+  const trail=valid(a)&&path(a,cache.get(a.rawId));
+  const fallback=format(a,[a.lf,a.lt]);
+  if(!valid(a))return escapeText(fallback);
+  const fields=[a.rawId,a.sourceId,a.stage,a.book,a.period,a.mtype,a.selection,a.lf,a.lt,full];
+  return '<span class="line-path" data-line-path="'+encodeURIComponent(JSON.stringify(fields))+'" title="'+
+   escapeText(trail?format(a,trail,true):slText('Τελευταία αλλαγή γραμμής'))+'">'+
+   escapeText(trail?format(a,trail,full):fallback)+'</span>';
+ }
+ function paint(node){
+  const [rawId,sourceId,stage,book,period,mtype,selection,lf,lt,full]=JSON.parse(decodeURIComponent(node.dataset.linePath));
+  const a={rawId,sourceId,stage,book,period,mtype,selection,lf,lt,lineChanged:true};
+  if(!cache.has(rawId)){
+   if(!(retry.get(rawId)>Date.now()))queued.add(rawId);
+   if(queued.size&&!busy&&!timer)timer=setTimeout(fetchBatch,90);
+   return;
+  }
+  const trail=path(a,cache.get(rawId));
+  if(!trail)return;
+  node.textContent=format(a,trail,full);
+  node.title=format(a,trail,true);
+ }
+ const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   if(entry.isIntersecting&&entry.target.isConnected){visible.add(entry.target);paint(entry.target)}
+   else {visible.delete(entry.target);if(!entry.target.isConnected){observer.unobserve(entry.target);watching.delete(entry.target)}}
+  }
+ },{rootMargin:'160px'});
+ function watch(root){
+  for(const node of visible)if(!node.isConnected)visible.delete(node);
+  for(const node of root.querySelectorAll('[data-line-path]')){
+   if(!observer){visible.add(node);paint(node);continue}
+   if(!watching.has(node)){observer.observe(node);watching.add(node)}
+   else if(visible.has(node))paint(node);
+  }
+ }
+ async function fetchBatch(){
+  timer=null;if(busy||!queued.size)return;
+  busy=true;
+  const ids=[...queued].slice(0,20);
+  ids.forEach(id=>queued.delete(id));
+  try{
+   const {data,error}=await sb.rpc('board_line_paths',{p_ids:ids});
+   if(error||!data)throw Error();
+   for(const id of ids){
+    if(data[id]){cache.set(id,data[id]);retry.delete(id)}
+    else retry.set(id,Date.now()+60000);
+   }
+   while(cache.size>1500)cache.delete(cache.keys().next().value);
+   while(retry.size>500)retry.delete(retry.keys().next().value);
+  }catch{for(const id of ids)retry.set(id,Date.now()+60000)}
+  finally{
+   for(const node of visible)if(!node.isConnected)visible.delete(node);else paint(node);
+   busy=false;
+   if(queued.size)timer=setTimeout(fetchBatch,150);
+  }
+ }
+ function detail(e,alerts){
+  const first=alerts[0],r=first?.lineChanged?first:lineForDrop(first,alerts);
+  const panel=document.getElementById('line-history');
+  if(!panel)return;
+  panel.hidden=!valid(r);
+  if(panel.hidden)return;
+  const label=r.mtype==='HDP'?marketLabel('HDP',e.sport)+' · '+selectionLabel(r.selection,e):'O/U';
+  panel.querySelector('summary').textContent=slText('Ιστορικό γραμμής')+' · '+label+' · '+bookName(r.book).split(' · ')[0];
+  const body=panel.querySelector('div');
+  body.innerHTML=fragment(r,true);
+  watch(panel);
+ }
+ return {path,format,fragment,watch,detail};
+})();

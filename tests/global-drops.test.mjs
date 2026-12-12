@@ -134,3 +134,35 @@ test('Next hour is retained per view on save and restore',()=>{
  ctx.restoreTabOptions();
  assert.equal(ctx.nextHourActive(),true);
 });
+
+function trail(){
+ const ctx=check();
+ vm.runInNewContext(source('alerts.js')+'\nglobalThis.paths=linePaths;',ctx);
+ return ctx.paths;
+}
+const sample={...shift,rawId:636365,sourceId:1437511,lf:-3,lt:-4.5,book:'BET365_MOVI',period:'B365_GAME'};
+const response={previous:-3,end:-4.5,stage:'pre',event:1437511,book:'BET365_MOVI',market:'HDP',period:'B365_GAME',side:'HOME',source:'movi:7',history:[-9.5,-8,-6.5,-5,-6,-3]};
+test('A reversal preserves both the first spread and the last step',()=>{
+ const {format,path}=trail();
+ const line=path(sample,response);
+ assert.equal(format(sample,line),'-9.5 → -3 → -4.5');
+ assert.equal(format(sample,line,true),'-9.5 → -8 → -6.5 → -5 → -6 → -3 → -4.5');
+ assert.equal(format(sample,path(sample,{...response,history:[-9.5,-9.5,-8,-3]}),true),'-9.5 → -8 → -3 → -4.5');
+ assert.equal(format(sample,path(sample,{...response,history:[]})),'-3 → -4.5');
+});
+test('Reject mixed sources, cross-phase claims, malformed points and later prices',()=>{
+ const {path}=trail();
+ for(const patch of [{stage:'live'},{book:'CROWN'},{period:'1H'},{side:'AWAY'},{market:'TOT'},
+  {event:42},{previous:-9.5},{end:-1},{history:[-4,null]}])assert.equal(path(sample,{...response,...patch}),null);
+});
+test('Handle a zero handicap, home-relative away sign and return to origin',()=>{
+ const {format,path}=trail();
+ const away={...sample,book:'CROWN',selection:'AWAY',lf:.5,lt:0};
+ assert.equal(format(away,path(away,{...response,side:'AWAY',source:'is:123',book:'CROWN',history:[0,-.25,-.5],previous:-.5,end:0})),'0 → +0.5 → 0');
+ assert.equal(format(sample,[-1,-1.5,-1]),'-1 → -1.5 → -1');
+});
+test('When matching a winner, prefer its own handicap before a same-book total',()=>{
+ const ctx=check(),winner={...lead,mtype:'1X2'};
+ const total={...shift,mtype:'TOT',selection:'OVER',ts:new Date().toISOString()};
+ assert.equal(ctx.lineForDrop(winner,[total,shift]),shift);
+});

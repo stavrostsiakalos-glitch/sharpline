@@ -59,6 +59,32 @@ async function send(token:string,chat:number,text:string,html=false,thread?:numb
   return result;
 }
 
+type Notice={provider:string; down:boolean; last:string|null; resume:string|null};
+function feedText(changes:Notice[]){
+  const labels:Record<string,string>={infersports:'InferSports',moviodds:'bet365 AU · MoviOdds',
+    pinnfeed:'PinnFeed',propline:'PropLine','1xbet':'1xBet'};
+  const time=new Intl.DateTimeFormat('el-GR',{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit',
+    hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const fmt=(s:string)=>time.format(new Date(s));
+  return ['SharpLine · Πηγές',...changes.map(n=>{
+    const title=labels[n.provider];
+    if(!n.down)return '🟢 '+title+' · Επανήλθε'+(n.last?' '+fmt(n.last):'');
+    if(n.resume)return '🟠 '+title+' · Παύση μέχρι '+fmt(n.resume);
+    return '🔴 '+title+' · Χωρίς ενημέρωση'+(n.last?' από '+fmt(n.last):'');
+  }),'Ώρες Ελλάδας'].join('\n');
+}
+async function notifyFeeds(token:string,chat:number){
+  // This is a health notice in the owner's general chat. It does not consume any match reservation.
+  const key=crypto.randomUUID();
+  try{
+    const changes:Notice[]=await rpc('feed_transitions',{p_chat:chat,p_token:key});
+    if(!Array.isArray(changes)||!changes.length)return;
+    const body=feedText(changes);
+    const result=await send(token,chat,body,false,undefined,changes.every(n=>!n.down));
+    await rpc('feed_ack',{p_token:key,p_accepted:result.ok});
+  }catch{ /* The claim expires on its own if the network is down. */ }
+}
+
 Deno.serve(async req=>{
   if(req.method!=='POST')return json('method',405);
   const ticket=req.headers.get('X-SharpLine-Cron');
@@ -98,11 +124,11 @@ Deno.serve(async req=>{
     const rows=await rpc('telegram_alert_candidates');
     if(!Array.isArray(rows))throw Error('candidates unavailable');
     const candidates:Alert[]=rows.map(r=>r.payload).filter(validAlert).slice(0,20);
-    if(!candidates.length)return json('quiet');
+    if(!candidates.length){await notifyFeeds(ctx.token,chat);return json('quiet')}
     // Format first: a broken payload must not consume its deduplication claim.
     const parts=new Map(candidates.map(a=>[a.signal_id,format(a)]));
     const eligible=candidates.filter(a=>fitsCard(parts.get(a.signal_id)!));
-    if(!eligible.length)return json('quiet');
+    if(!eligible.length){await notifyFeeds(ctx.token,chat);return json('quiet')}
     let delivered=false;
     for (const batch of sportBatches(eligible,ctx.topics ?? {})) {
       // Separate reservations keep each send independent if a later topic fails.
@@ -117,6 +143,7 @@ Deno.serve(async req=>{
       delivered=true;
       attempt=null;
     }
+    if(!delivered)await notifyFeeds(ctx.token,chat);
     return json(delivered?'delivered':'already handled');
   }catch{
     if(attempt)try{await rpc('telegram_finish',{p_attempt:attempt,p_outcome:'unknown'});}catch{/* Reservation already excludes retries. */}

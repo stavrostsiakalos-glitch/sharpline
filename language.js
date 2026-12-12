@@ -9,6 +9,8 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "Ιστορικό γραμμής": "Line history",
+  "Τελευταία αλλαγή γραμμής": "Latest line change",
   "Ιστορικό": "History",
   "Σήματα": "Signals",
   "Χωρίς επιβεβαίωση live": "Live unconfirmed",

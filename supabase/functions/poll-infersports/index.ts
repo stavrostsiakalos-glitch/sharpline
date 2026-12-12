@@ -1,18 +1,27 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 const DB = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { db: { schema: "sharp" } });
-const KEY = Deno.env.get("INFERSPORTS_API_KEY")!;
+let credential:Promise<string>|null=null;
+async function apiKey(){
+  const env=Deno.env.get('INFERSPORTS_API_KEY');
+  if(env)return env;
+  if(!credential)credential=Promise.resolve(DB.rpc('feed_secret',{p_name:'infersports'})).then(({data,error})=>{
+    if(error || !data){credential=null;throw Error('configuration')}
+    return String(data);
+  });
+  return credential;
+}
 const BASE = "https://api.infersports.dev/v1";
-const H = { "Authorization": `Bearer ${KEY}`, "Accept": "application/json" };
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST,GET,OPTIONS'};
 function json(o: unknown){ return new Response(JSON.stringify(o), { headers: { ...cors,"content-type": "application/json" } }); }
 async function api(path:string, body?:unknown) {
-  const res=await fetch(BASE+path, {method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},
+  const H={Authorization:'Bearer '+await apiKey(),Accept:'application/json'};
+  const res=await fetch(BASE+path, {method:body?'POST':'GET',redirect:'error',headers:{...H,'Content-Type':'application/json'},
     body:body ? JSON.stringify(body) : undefined,signal:AbortSignal.timeout(12000)});
   if(res.status===429) {
     const delay=Number(res.headers.get('Retry-After')) || 90;
     await DB.from('collector_state').update({retry_at:new Date(Date.now()+delay*1000).toISOString()}).eq('source','infersports');
   }
-  if(!res.ok) throw new Error('provider '+res.status);
+  if(!res.ok){await res.body?.cancel();throw new Error('provider '+res.status)}
   return {body:await res.json(), rate:res.headers.get('X-RateLimit-Limit')};
 }
 
@@ -119,7 +128,21 @@ async function scoreFor(id:number) {
   return saved.data;
 }
 
+function reason(error:unknown){
+  if(error instanceof Error && /^provider [0-9]{3}$/.test(error.message))return error.message;
+  if(error instanceof Error && error.name==='TimeoutError')return 'timeout';
+  if(error instanceof Error && error.message==='configuration')return 'configuration';
+  return 'connection or data';
+}
 Deno.serve(async (req:Request) => {
+  let owned:string|null=null, prior=0;
+  async function record(ok:boolean, fault:string|null){
+    if(!owned)return;
+    const patch=ok?{failures:0,last_fault:fault,last_success:new Date().toISOString()}:
+      {failures:Math.min(prior+1,1000),last_fault:fault};
+    const result=await DB.from('collector_state').update(patch).eq('source','infersports').eq('next_poll_at',owned);
+    if(result.error)throw Error('storage');
+  }
   try {
     if(req.method==='OPTIONS') return new Response(null,{headers:cors});
     if(req.method==='POST'){
@@ -130,26 +153,38 @@ Deno.serve(async (req:Request) => {
     const now=Date.now(), cycle=Math.floor(now/90000);
     const slot=new Date((cycle+1)*90000).toISOString();
     const claim=await DB.from('collector_state').update({next_poll_at:slot}).eq('source','infersports')
-      .lte('next_poll_at',new Date(now).toISOString()).select('fixtures,fetched_at,retry_at').maybeSingle();
+      .lte('next_poll_at',new Date(now).toISOString()).select('fixtures,fetched_at,retry_at,failures').maybeSingle();
     if(claim.error) throw new Error('collector state unavailable');
     if(!claim.data || Date.parse(claim.data.retry_at)>now) return json({ok:true,skipped:true});
+    owned=slot;prior=claim.data.failures||0;
     let catalog=claim.data.fixtures || [];
+    let fault:string|null=null, freshCatalog=false;
+    const deadline=now+42000;
     let rate:string|null=null;
     if(!claim.data.fetched_at || Math.floor(Date.parse(claim.data.fetched_at)/360000) < Math.floor(now/360000)) {
-      const touch=await DB.from('collector_state').update({fetched_at:new Date(now).toISOString()}).eq('source','infersports');
-      if(touch.error) throw new Error('catalog state unavailable');
       const refreshPre=!catalog.length || !claim.data.fetched_at ||
         Math.floor(Date.parse(claim.data.fetched_at)/1800000)<Math.floor(now/1800000);
       const phases=refreshPre?['live','scheduled']:['live'];
-      const kept=catalog.filter((e:any)=>!phases.includes(e.status));
-      const lists=await Promise.all(['football','basketball'].flatMap(sport=>phases
-        .map(status=>api('/events?sport='+sport+'&status='+status+'&limit=200'))));
-      rate=lists[0].rate;
-      catalog=lists.flatMap(list=>list.body.data||[]).map(e=>({id:e.id,sport:e.sport,status:e.status,scheduled_at:e.scheduled_at,
-        home_team:{name:e.home_team?.name},away_team:{name:e.away_team?.name},league:{name:e.league?.name}}));
-      catalog=[...kept,...catalog];
-      const saved=await DB.from('collector_state').update({fixtures:catalog}).eq('source','infersports');
-      if(saved.error) throw new Error('catalog write failed');
+      const groups=['football','basketball'].flatMap(sport=>phases.map(status=>({sport,status})));
+      // Each request may fail independently. Keep the last known list for that sport and phase.
+      const lists=await Promise.allSettled(groups.map(g=>api('/events?sport='+g.sport+'&status='+g.status+'&limit=200')));
+      for(const [index,list] of lists.entries()){
+        if(list.status==='rejected'){
+          if(reason(list.reason)==='provider 429')throw list.reason;
+          fault=reason(list.reason);continue;
+        }
+        if(!Array.isArray(list.value.body?.data)){fault='invalid catalog';continue}
+        const group=groups[index];
+        const rows=list.value.body.data.map((e:any)=>({id:e.id,sport:e.sport,status:e.status,scheduled_at:e.scheduled_at,
+          home_team:{name:e.home_team?.name},away_team:{name:e.away_team?.name},league:{name:e.league?.name}}));
+        if(rows.some((e:any)=>!e.id||e.sport!==group.sport||e.status!==group.status)){fault='catalog mismatch';continue}
+        rate=list.value.rate;
+        catalog=catalog.filter((e:any)=>e.status!==group.status || e.sport!==group.sport).concat(rows);
+        freshCatalog=true;
+      }
+      const saved=await DB.from('collector_state').update({...(freshCatalog?{fixtures:catalog}:{}),fetched_at:new Date(now).toISOString()})
+        .eq('source','infersports').eq('next_poll_at',slot);
+      if(saved.error)throw Error('storage');
     }
     const byId=new Map<string,any>();
     for(const e of catalog) {
@@ -162,9 +197,18 @@ Deno.serve(async (req:Request) => {
     let updated=0, ticks=0, moves=0, incidents=0, stale=0, partial=0;
     for(let i=0;i<selected.length;i+=20){
       const ids=selected.slice(i,i+20).map(e=>e.id);
-      const batch=await api('/odds/batch',{event_ids:ids,format:'decimal'});
+      if(Date.now()>deadline){fault='time budget';break}
+      let batch;
+      try{batch=await api('/odds/batch',{event_ids:ids,format:'decimal'});}
+      catch(error){
+        fault=reason(error);
+        if(['provider 429','provider 401','provider 403','configuration'].includes(fault))throw error;
+        // A disconnected host gets just one batch probe per cycle while offline.
+        if(prior>=2 && !updated && !freshCatalog)break;
+        partial+=ids.length;continue;
+      }
       rate=batch.rate;
-      if(!Array.isArray(batch.body.data)) throw new Error('unexpected odds batch');
+      if(!Array.isArray(batch.body?.data)){fault='invalid batch';partial+=ids.length;continue}
       const readings:any[]=[], observations:any[]=[];
       for(const entry of batch.body.data) {
         const ev=byId.get(entry.event_id), snap=entry.odds;
@@ -195,7 +239,12 @@ Deno.serve(async (req:Request) => {
         incidents+=data||0;
       }
     }
-    if(cycle%10===0){
+    if(!updated && (selected.length || fault)){
+      await record(false,fault||'no fresh quotes');
+      return new Response(JSON.stringify({ok:false,source:'infersports',reason:fault||'no fresh quotes'}),{status:502,headers:{...cors,'content-type':'application/json'}});
+    }
+    if(updated)await record(true,fault);
+    if(updated && !fault && cycle%10===0 && Date.now()<deadline-6000){
       const oldest=await DB.from('events').select('id').like('ext_key','is:%').eq('status','live')
         .gte('start_ts',new Date(now-3*3600000).toISOString()).gte('updated_at',new Date(now-6*60000).toISOString())
         .order('score_requested_at',{ascending:true,nullsFirst:true}).limit(1).maybeSingle();
@@ -204,7 +253,8 @@ Deno.serve(async (req:Request) => {
     return json({ok:true,picked:selected.length,events_with_odds:updated,coverage:counts,ticks,moves,incidents,stale,partial,
       provider_rate_limit:rate,latest_as_of:asOf.length?new Date(Math.max(...asOf)).toISOString():null});
   } catch(err) {
-    return new Response(JSON.stringify({ok:false,error:String(err)}),{status:502,headers:{...cors,'content-type':'application/json'}});
+    await record(false,reason(err)).catch(()=>{});
+    return new Response(JSON.stringify({ok:false,source:'infersports',reason:reason(err)}),{status:502,headers:{...cors,'content-type':'application/json'}});
   }
 });
 

@@ -445,7 +445,7 @@ function alertLine(a,compact=false,fixture){
   fixture=a.fixtureSnapshot||fixture;
   const isLine=a.lineChanged, isReversal=a.type==='reversal';
   const desc=movementName(a), market=escapeText(a.incident?incidentMarket(a,fixture):marketText(a,fixture));
-  const primary=a.incident?escapeText(reportedPrices(a,fixture)):isLine?`${lineNumber(a.mtype,a.lf)} → <b>${lineNumber(a.mtype,a.lt)}</b>`:isReversal?`${num(a.reversal.from)} → ${num(a.reversal.low)} → <b>${num(a.reversal.to)}</b>`:`${num(a.of)} → <b>${num(a.ot)}</b> <span class="apct d">${a.pct.toFixed(1)}%</span>`;
+  const primary=a.incident?escapeText(reportedPrices(a,fixture)):isLine?compact?linePaths.fragment(a):`${lineNumber(a.mtype,a.lf)} → <b>${lineNumber(a.mtype,a.lt)}</b>`:isReversal?`${num(a.reversal.from)} → ${num(a.reversal.low)} → <b>${num(a.reversal.to)}</b>`:`${num(a.of)} → <b>${num(a.ot)}</b> <span class="apct d">${a.pct.toFixed(1)}%</span>`;
   const tags=[];
   if(a.patterns.includes('large-drop')) tags.push(a.largestDrop && a.largestDrop.book!==a.book ? `${slText('Πτώση ≥15% ·')} `+bookName(a.largestDrop.book) : slText('Πτώση ≥15%'));
   if(a.patterns.includes('multi-book')) tags.push(a.books.length+` ${slText('στοιχηματικές σε 3′')}`);
@@ -550,7 +550,7 @@ function renderRows(notify=false,keepPosition=notify){
       aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`]);
   }
   if(worldOn()&&list.length>dropLimit)entries.push(['more-drops',`<button class="fbtn" id="showMoreDrops">${slText('Περισσότερες πτώσεις')} · +${Math.min(90,list.length-dropLimit)}</button>`]);
-  syncRowNodes(el,entries);attachQuietAction(el);connectDropPages(el);pricePaths.watch(el);
+  syncRowNodes(el,entries);attachQuietAction(el);connectDropPages(el);pricePaths.watch(el);linePaths.watch(el);
   if(anchor){const replacement=el.querySelector(`.mcard[data-id="${anchor.dataset.id}"]`);if(replacement)scroller.scrollTop+=replacement.getBoundingClientRect().top-anchorTop;}
   if(!el.boundCards){
     el.boundCards=true;
@@ -730,6 +730,7 @@ function renderDetail(refresh=false){
        <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="${slText('Αγαπημένη διοργάνωση')}"></button></div>
        <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
        <section id="lead-move" aria-label="${slText('Τελευταία κίνηση')}"></section>
+       <details id="line-history" hidden><summary></summary><div class="mono"></div></details>
        <div id="pinnacle-drops" hidden aria-live="polite"></div>
        <section id="move-sequence" aria-label="${slText('Ακολουθία παρατηρήσεων')}"></section>
        <details class="card move-log"><summary id="log-title">${slText('Κινήσεις αγώνα')}</summary><div id="match-alerts"></div><button type="button" class="fbtn" id="match-history-more">${slText('Παλαιότερες κινήσεις αγώνα')}</button></details>
@@ -744,6 +745,7 @@ function renderDetail(refresh=false){
     localStorage.setItem('sl-leagues',JSON.stringify([...favorites]));renderRows();renderDetail();};
   showScores(e); refreshScore(e);
   const selectedAlerts=detailAlerts(e);
+  linePaths.detail(e,selectedAlerts);
   const lead=document.getElementById('lead-move');lead.hidden=!selectedAlerts.length;lead.innerHTML=leadMove(selectedAlerts[0],e);renderLeadQuote(e,selectedAlerts[0]);
   document.getElementById('move-sequence').innerHTML=movementSequence(e,selectedAlerts[0]);
   document.getElementById('log-title').textContent=slText('Κινήσεις αγώνα (')+selectedAlerts.length+')';
