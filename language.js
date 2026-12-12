@@ -9,6 +9,14 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "Πρώτη καταγραφή": "First seen",
+  "Προηγούμενη τιμή": "Previous price",
+  "Στο σήμα": "At signal",
+  "Συνολικά": "Overall",
+  "σύνολο": "total",
+  "Τελευταίο βήμα": "Last move",
+  "Πρώτη": "First",
+  "Πτώση από την πρώτη καταγραφή": "Drop since first seen",
   "+ Χωρίς πτώση": "+ Line only",
   "Συμπερίληψη και αγώνων με αλλαγή γραμμής χωρίς πτώση απόδοσης": "Also include matches with a line change but no qualifying price drop",
   "· Μερικό ιστορικό γραμμών": "· Partial line history",
@@ -18,7 +26,7 @@
   "Ιστορικό αγοράς": "Market history",
   "Όλα τα δείγματα": "All sample sizes",
   "Δείγμα έως 250 αγώνων ανά άθλημα για τη σημερινή ημέρα Νέας Υόρκης. Οι συγκεντρωτικές αποδόσεις δεν μετρούν ως επιπλέον εταιρεία.": "Sample of up to 250 matches per sport for the New York calendar day. Aggregated odds do not count as another bookmaker.",
-  "Κάθε γραμμή αφορά μία λίγκα, εταιρεία και φάση. Καθυστέρηση μετά από 6′ live ή 15′ pre-match, 22′ για bet365 AU και 60′ για τις ελληνικές. Η απουσία τιμών δεν αποδεικνύει αναστολή. Η Pinnacle δίνει μόνο πτώσεις.": "Each row covers one league, bookmaker and phase. A delay flag appears after 6 min live or 15 min pre-match, 22 min for bet365 AU and 60 min for Greek books. Missing odds do not prove a suspension. Pinnacle reports drops only.",
+  "Κάθε γραμμή αφορά μία λίγκα, εταιρεία και φάση. Καθυστέρηση μετά από 6′ live ή 15′ pre-match, 22′ για bet365 AU και 60′ για την PropLine. Η απουσία τιμών δεν αποδεικνύει αναστολή. Η PinnFeed δίνει μόνο πτώσεις.": "Each row covers one league, bookmaker and phase. A delay flag appears after 6 min live or 15 min pre-match, 22 min for bet365 AU and 60 min for PropLine. Missing odds do not prove a suspension. PinnFeed reports drops only.",
   "Επιβεβαιωμένα / Σήματα": "Settled / Alerts",
   "Λήψη": "Received",
   "Πηγή κάλυψης": "Coverage source",
@@ -361,6 +369,7 @@
   "Τα φίλτρα αποθηκεύονται χωριστά για κάθε άθλημα": "Filters are saved separately for each sport",
   "Πτώση ≥": "Drop ≥",
   "Ελάχιστη πτώση απόδοσης σε ποσοστό": "Minimum odds drop as a percentage",
+  "Μόνο αγώνες που ξεκινούν στα επόμενα 60 λεπτά": "Only pre-match games starting in the next 60 minutes",
   "Επόμενη ώρα": "Next hour",
   "★ Αγαπημένες διοργανώσεις": "★ Favourite competitions",
   "Περισσότερα φίλτρα": "More filters",
