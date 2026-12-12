@@ -60,6 +60,10 @@
           <label id="quick-drop-label">Πτώση ≥ <input id="quick-drop" aria-label="Ελάχιστη πτώση απόδοσης σε ποσοστό" type="number" step="any" min="0" max="100" value="3"> %</label>
           <label id="imminent-label"><input type="checkbox" id="imminent" checked> Επόμενη ώρα</label>
           <label id="sudden-label" title="Μόνο κάρτες με επιβεβαιωμένη απότομη πτώση μέσα σε 3 λεπτά"><input id="sudden-only" type="checkbox"><span aria-hidden="true">⚡</span> Μόνο απότομες</label>
+          <select id="drop-order" aria-label="Ταξινόμηση πτώσεων" title="Ταξινόμηση με βάση το ποσοστό που εμφανίζεται στην κάρτα">
+            <option value="recent">Πιο πρόσφατα</option>
+            <option value="largest">Μεγαλύτερη πτώση</option>
+          </select>
           <span id="worldTotal"></span>
         </div>
         <label><input id="favorites-filter" type="checkbox"> ★ Αγαπημένες διοργανώσεις</label></div>

@@ -31,7 +31,22 @@ function countDropLeagues(list){
   const n=new Set(list.map(e=>leagueKey(boardAlerts(e)[0]?.fixtureSnapshot||e))).size;
   document.getElementById('worldTotal').textContent=headState.error?slText('Μερική φόρτωση'):headState.waiting?'…':n+' '+(n===1?slText('διοργάνωση'):slText('διοργανώσεις'));
 }
+// The ordering is independent of the thresholds and only runs on cards
+// which already passed all board filters. Preserve time order on ties.
+function byCardDrop(list){
+  const ranked=list.map(e=>{
+    const lead=boardAlerts(e)[0];
+    const canRank=lead&&!lead.lineChanged&&!lead.incident&&lead.type!=='reversal'&&lead.of>lead.ot&&lead.ot>1;
+    const change=canRank?(pricePaths.get(lead)?.total??lead.pct??100*(lead.ot/lead.of-1)):null;
+    return {e,pin:Number(pinnedMatch(e)),value:Number.isFinite(change)?Number(change.toFixed(1)):Infinity};
+  });
+  return ranked.sort((a,b)=>b.pin-a.pin||a.value-b.value).map(r=>r.e);
+}
+function largestDropsFirst(){
+  return moveMode==='drops'&&document.getElementById('drop-order')?.value==='largest';
+}
 function listPage(list){
+  if(largestDropsFirst())list=byCardDrop(list);
   if(!worldOn())return list;
   const signature=JSON.stringify([filter,searchText,sportFilter,F.minDrop,includeLineOnly,nextHourActive()]);
   if(signature!==lastDropQuery){lastDropQuery=signature;dropLimit=90;}

@@ -75,6 +75,11 @@
 #drop-timing label:has(:checked){background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
 #drop-timing label:has(input[type=checkbox]:focus-visible){outline:2px solid var(--accent)}
 #drop-timing input[type=checkbox]{margin:0;accent-color:var(--accent)}
+#drop-timing #drop-order{appearance:none;display:block;flex:0 0 auto;min-width:0;width:auto;height:28px;min-height:28px;padding:3px 22px 3px 9px;border:1px solid var(--line);border-radius:7px;cursor:pointer;font:550 11.5px/1.2 var(--sans);color:var(--muted);background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239ab2c3' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") right 5px center/13px no-repeat}
+#drop-timing #drop-order[hidden]{display:none}
+#drop-timing #drop-order:has(option[value="largest"]:checked){color:var(--accent);border-color:var(--accent-line);background-color:var(--accent-soft)}
+#drop-order:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#drop-order option{background:#10202c;color:#edf6fb}
 #drop-timing #worldTotal{margin-left:auto}
 #pace-status{padding:10px 14px;font:550 12px/1.5 var(--sans);color:var(--muted)}
 #pace-status button{margin-left:7px}

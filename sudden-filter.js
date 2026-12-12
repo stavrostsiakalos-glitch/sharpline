@@ -4,10 +4,29 @@
  'use strict';
  const toggle=document.getElementById('sudden-only');
  const status=document.getElementById('pace-status');
+ const order=document.getElementById('drop-order');
+ const orders=new Map();
+ function restoreOrder(){
+  if(!order)return;
+  order.hidden=moveMode!=='drops';
+  const key='sl-drop-order:'+sportFilter;
+  let value=orders.get(key);
+  if(!value)try{value=localStorage.getItem(key)}catch{}
+  order.value=value==='largest'?'largest':'recent';
+ }
+ if(order)order.onchange=()=>{
+  const key='sl-drop-order:'+sportFilter;
+  orders.set(key,order.value);
+  try{localStorage.setItem(key,order.value)}catch{}
+  const board=document.querySelector('.board');
+  if(board)board.scrollTop=0;
+  refresh();
+ };
  const baseVisible=visible,baseControls=syncBoardControls;
  const setting=()=> 'sl-sudden-only:'+sportFilter;
  const preferences=new Map();
  function restore(){
+  restoreOrder();
   const key=setting();
   let active=preferences.get(key);
   if(active===undefined)try{active=localStorage.getItem(key)==='1'}catch{active=false}
@@ -35,8 +54,17 @@
  visible=function(){
   const fixtures=baseVisible();
   if(!toggle.checked){
-   pricePaths.suddenCards([]);
-   display();
+   if(order&&largestDropsFirst()){
+    // Use the existing batched queue to resolve off-screen opening prices.
+    // Every card stays visible while data arrives, even if a request fails.
+    const {waiting,failed}=pricePaths.suddenCards(fixtures,e=>boardAlerts(e)[0]);
+    if(waiting)display(slText('Ταξινόμηση πτώσεων σε εξέλιξη')+'… '+(fixtures.length-waiting)+' / '+fixtures.length);
+    else if(failed)display(slText('Μερική ενημέρωση τιμών')+' · '+failed,failed);
+    else display();
+   }else{
+    pricePaths.suddenCards([]);
+    display();
+   }
    return fixtures;
   }
   const {matches,waiting,failed}=pricePaths.suddenCards(fixtures,e=>boardAlerts(e)[0]);
