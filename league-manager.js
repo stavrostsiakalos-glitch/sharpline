@@ -23,7 +23,7 @@ const leagueManager=(()=>{
   function status(message=''){
     $('lmState').textContent=!lists.persisted?slText('Οι αλλαγές ισχύουν μόνο μέχρι να κλείσεις τη σελίδα.'):
       failed?slText('Μερικός κατάλογος. Άνοιξε ξανά για ανανέωση.'):
-      loading?slText('Φόρτωση…'):message||slText('Οι αλλαγές αποθηκεύονται σε αυτή τη συσκευή.');
+      loading?(catalog.size?slText('Ενημέρωση καταλόγου…'):slText('Φόρτωση…')):message||slText('Οι αλλαγές αποθηκεύονται σε αυτή τη συσκευή.');
     $('lmUndo').disabled=!lists.undoable;
   }
   function selection(){
@@ -109,6 +109,7 @@ const leagueManager=(()=>{
     selection();status(message);
   }
   function changed(message){
+    if(confirmation){confirmation='';cloudInfo();}
     clearSelection();
     refreshLeagueLists();
     status(message);
@@ -134,9 +135,51 @@ const leagueManager=(()=>{
   for(const btn of controls)btn.onclick=()=>{section=btn.dataset.list;draw();};
   query.oninput=sport.onchange=()=>draw();
   window.addEventListener('sl-list-change',()=>{if(visible()){populate();draw(false);}});
-  async function open(next,fixture,schedule){
+  // The directory contains names only. Never cache prices, credentials or board results here.
+  const directoryKey='sl-league-directory-v1';
+  let retryTimer;
+  function importNames(data){
+    if(!Array.isArray(data)||!data.length)return false;
+    let valid=0;
+    for(const pair of data){
+      if(!Array.isArray(pair))continue;
+      const e={sport:pair[0],league:pair[1]};
+      if(leagueScope.named(e)){put(e);valid++;}
+    }
+    return valid>0;
+  }
+  function readNames(){
+    try{
+      const cached=JSON.parse(localStorage.getItem(directoryKey));
+      const age=Date.now()-cached?.at;
+      if(age>=0&&age<7*86400000&&importNames(cached.data))loadedAt=cached.at;
+    }catch{}
+  }
+  async function getDirectory(token,attempt){
+    if(token!==request||!visible())return;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),9000);
+    try{
+      const {data,error}=await sb.rpc('league_directory').abortSignal(controller.signal);
+      if(token!==request||!visible())return;
+      if(error||!importNames(data))throw Error();
+      loadedAt=Date.now();failed=false;loading=false;
+      try{localStorage.setItem(directoryKey,JSON.stringify({at:loadedAt,data}));}catch{}
+    }catch{
+      if(token!==request||!visible())return;
+      for(const e of events)put(e);
+      loading=attempt<2;failed=!loading;
+      if(loading)retryTimer=setTimeout(()=>getDirectory(token,attempt+1),attempt?6500:2000);
+    }finally{
+      clearTimeout(timeout);
+      if(token===request&&visible()){populate();draw(false);}
+    }
+  }
+  function open(next,fixture,schedule){
+    clearTimeout(retryTimer);
     const token=++request;
     section=next;query.value=fixture?.league||'';
+    if(!loadedAt)readNames();
     for(const e of [...schedule,...events])put(e);
     for(const entries of Object.values(retained))if(entries instanceof Map){
       for(const rows of entries.values())if(rows instanceof Map)for(const r of rows.values())put(r.fixtureSnapshot);
@@ -145,15 +188,7 @@ const leagueManager=(()=>{
     populate();sport.value=fixture?.sport||'';
     failed=false;loading=!loadedAt||Date.now()-loadedAt>300000;
     draw();
-    if(!loading)return;
-    try{
-      const {data,error}=await sb.rpc('league_directory');
-      if(token!==request||!visible())return;
-      if(error||!Array.isArray(data))throw Error();
-      for(const [sport,league] of data)put({sport,league});
-      loadedAt=Date.now();
-    }catch{if(token===request)failed=true;}
-    finally{if(token===request&&visible()){loading=false;populate();draw(false);}}
+    if(loading)getDirectory(token,0);
   }
 
   // Optional private backup. Local edits never upload in the background. The key stays in this dialog only.
@@ -172,7 +207,7 @@ const leagueManager=(()=>{
     cloudText(slText('Ιδιωτικό αντίγραφο λιστών για χρήση και σε δεύτερη συσκευή.'));
   }
   function close(){
-    request++;lock();$('lmCloud').hidden=true;$('lmAdmin').setAttribute('aria-expanded','false');
+    request++;clearTimeout(retryTimer);lock();$('lmCloud').hidden=true;$('lmAdmin').setAttribute('aria-expanded','false');
     clearSelection();list.replaceChildren();
   }
   $('lmAdmin').onclick=()=>{

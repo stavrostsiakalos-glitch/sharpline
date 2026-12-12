@@ -148,6 +148,7 @@
   "+ Στα αγαπημένα": "+ Add to favourites",
   "− Από τα αγαπημένα": "− Remove from favourites",
   "Εφαρμογή": "Apply",
+  "Ενημέρωση καταλόγου…": "Updating league directory…",
   "Κατάλογος διοργανώσεων": "League directory",
   "Η ένδειξη Lower αλλάζει τη λίστα. Το ★ είναι ανεξάρτητο. Το Αυτόματο επαναφέρει την αρχική κατάταξη.": "Tap Lower to change membership and ★ to set a favourite. Use ↺ to restore the automatic choice.",
   "Οι αλλαγές ισχύουν μόνο μέχρι να κλείσεις τη σελίδα.": "Changes will last only until you leave this page.",

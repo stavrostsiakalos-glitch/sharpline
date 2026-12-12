@@ -105,3 +105,27 @@ test('Invalid saved JSON leaves the automatic classifier usable',()=>{
   assert.equal(lists.override(chile),'auto');
   assert.deepEqual(snapshot(lists),[]);
 });
+
+const manager=readFileSync(new URL('../league-manager.js',import.meta.url),'utf8');
+test('A directory failure keeps cached league names, retries and never touches price storage',async()=>{
+ const code=manager.slice(manager.indexOf('  const directoryKey='),manager.indexOf('  function open(next'));
+ const storage=memory({'sl-league-directory-v1':JSON.stringify({at:Date.now()-400000,data:[['futbol','Chile Primera B']]})});
+ const catalog=new Set(),pending=[];
+ let calls=0;
+ const env={localStorage:storage,request:1,loadedAt:0,loading:true,failed:false,visible:()=>true,
+  events:[],leagueScope:{named:e=>!!e.league},put:e=>catalog.add(e.league),populate(){},draw(){},
+  setTimeout:(f,ms)=>{if(ms<9000)pending.push(f);},clearTimeout(){},AbortController,
+  sb:{rpc(name){assert.equal(name,'league_directory');return {abortSignal:async()=>++calls===1?
+   {error:{status:500}}:{data:[['futbol','Italy Serie B']]}};}}};
+ vm.runInNewContext(code,env);
+ env.readNames();
+ assert.ok(catalog.has(chile.league));
+ await env.getDirectory(1,0);
+ assert.equal(pending.length,1);assert.equal(catalog.size,1);
+ await pending.shift()();
+ assert.equal(env.loading,false);assert.equal(env.failed,false);assert.ok(catalog.has('Italy Serie B'));
+ assert.equal(storage.getItem('sl-leagues'),null);
+ assert.deepEqual(JSON.parse(storage.getItem('sl-league-directory-v1')).data,[['futbol','Italy Serie B']]);
+ await env.getDirectory(0,0);
+ assert.equal(calls,2);
+});
