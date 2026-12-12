@@ -521,6 +521,12 @@ function syncRowNodes(el,entries){
   while(previous?previous.nextElementSibling:el.firstElementChild)(previous?previous.nextElementSibling:el.firstElementChild).remove();
 }
 function renderRows(notify=false,keepPosition=notify){
+  if(!archiveSnapshotReady){
+    document.getElementById('board-count').textContent='—';
+    const message=snapshotFailures?slText('Η φόρτωση καθυστερεί. Γίνεται νέα προσπάθεια…'):slText('Φόρτωση αγώνων και αποδόσεων…');
+    syncRowNodes(document.getElementById('rows'),[['pending','<div class="empty" role="status">'+message+'</div>']]);
+    return;
+  }
   scheduleArchive();fetchDropHeads();loadLineHeads();
   const scroller=document.querySelector('.board');
   const top=scroller.getBoundingClientRect().top+(getComputedStyle(document.querySelector('.board-tools')).position==='sticky'?document.querySelector('.board-tools').offsetHeight:0);
@@ -858,6 +864,24 @@ async function readIncidents(cutoff,{after=null,until=null}={}){
     incidentsReadable=false;status.hidden=false;return null;
   }
 }
+let pairBusy=false, nextPairRead=0, snapshotFailures=0, retryAt=0;
+// Cross-book grouping is optional. Only replace a complete, sorted set of pairs.
+async function refreshPairs(){
+  if(pairBusy || !archiveSnapshotReady || Date.now()<nextPairRead)return;
+  pairBusy=true;
+  const status=document.getElementById('pair-health');
+  try{
+    const pairs=await paged(()=>sb.from('v_match').select('is_id,xbet_id').order('is_id').order('xbet_id'));
+    nextPairRead=Date.now()+90000;
+    status.hidden=true;
+    if(pairs.length===hotPairs.length && pairs.every((p,i)=>p.is_id===hotPairs[i].is_id && p.xbet_id===hotPairs[i].xbet_id))return;
+    hotPairs=pairs;
+    refreshEventIndex();alertCache.clear();renderRows(false,true);renderDetail();
+  }catch{
+    nextPairRead=Date.now()+30000;
+    status.hidden=false;
+  }finally{pairBusy=false;}
+}
 async function load(){
   if(loading) return;
   loading=true;
@@ -866,11 +890,10 @@ async function load(){
   const target=linkedMatch || hashMatch();
   try{
     const now=Date.now(), cutoff=new Date(now-RAW_WINDOW).toISOString();
-    const [ev,sg,vm,mv,linkEvent,upcoming,incidentRows]=await Promise.all([
+    const [ev,sg,mv,linkEvent,upcoming,incidentRows]=await Promise.all([
       paged(()=>sb.from('events').select(EVENT_FIELDS).in('status',['pre','live','ended'])
         .gte('updated_at',new Date(now-15*60000).toISOString()).order('id')),
       paged(()=>sb.from('v_board_signals').select('*').order('ts_now',{ascending:false}).order('id')),
-      paged(()=>sb.from('v_match').select('is_id,xbet_id').order('is_id').order('xbet_id')),
       paged(()=>rawQuery(cutoff).lte('ts',new Date(now).toISOString()).order('id')),
       target ? sb.from('events').select(EVENT_FIELDS).eq('id',target).maybeSingle() : null,
       paged(()=>sb.from('events').select(EVENT_FIELDS).eq('status','pre')
@@ -897,13 +920,11 @@ async function load(){
       if(removed.length)removedLogs[id]=removed;
     }
     retainExpired(removedLogs,'logged',new Date(now+60000).toISOString());
-    hotPairs=vm;hotEvents=nextEvents;signalsBy=nextSignals;movesBy=nextMoves;incidentsBy=nextIncidents;
+    hotEvents=nextEvents;signalsBy=nextSignals;movesBy=nextMoves;incidentsBy=nextIncidents;
     refreshEventIndex();alertCache.clear();archiveSnapshotReady=true;
     cursor=mv.length?mv[mv.length-1].id:null;
     if(incidentRows)incidentCursor=incidentRows.at(-1)?.id??null;
     document.getElementById('st-steams').textContent=sg.length;
-    src.textContent=slText('συνδεδεμένο');src.classList.add('live');
-    document.getElementById('snapshot-time').textContent=`${slText('ανάγνωση')} `+clockTime(Date.now());
     const sportList=document.getElementById('sport-filter');
     const savedSports=savedSportNames(boardPrefs.sportProfiles);
     const types=[...new Set(['futbol','basket','table_tennis',sportFilter,...events.map(e=>e.sport),...savedSports].filter(Boolean))];
@@ -911,11 +932,18 @@ async function load(){
     sportList.value=sportFilter;
     if(linkedMatch!=null && linkedMatch===target)await resolveMatchLink();
     updateBoard(true);
+    lastSnapshot=Date.now();snapshotFailures=0;retryAt=0;
+    src.textContent=slText('συνδεδεμένο');src.classList.add('live');
+    document.getElementById('snapshot-time').textContent=`${slText('ανάγνωση')} `+clockTime(lastSnapshot);
+    void refreshPairs();
   }catch(err){
-    src.textContent=slText('εκτός σύνδεσης');src.classList.remove('live');
-    if(!events.length) document.getElementById('rows').textContent=slText('Δεν φορτώθηκε ο πίνακας. Αυτόματη επανάληψη σε 30″.');
+    snapshotFailures++;
+    retryAt=Date.now()+Math.min(30000,4000*2**(snapshotFailures-1));
+    src.textContent=archiveSnapshotReady?slText('καθυστέρηση ενημέρωσης'):slText('αναμονή σύνδεσης');
+    src.classList.remove('live');
+    if(!archiveSnapshotReady)renderRows();
   }finally{
-    loading=false;lastSnapshot=Date.now();
+    loading=false;
     if(linkedMatch!=null && linkedMatch!==target)load();
   }
 }
@@ -982,7 +1010,9 @@ async function checkUpdates(){
   if(document.hidden||checking||loading) return;
   checking=true;
   try{
-    if(Date.now()-lastSnapshot>=30000){await load(); return;}
+    if(retryAt && Date.now()<retryAt)return;
+    if(retryAt || !archiveSnapshotReady || Date.now()-lastSnapshot>=30000){await load(); return;}
+    void refreshPairs();
     const cutoff=new Date(Date.now()-RAW_WINDOW).toISOString();
     const [fresh,incidentPage]=await Promise.all([paged(()=>{
       let q=rawQuery(cutoff);
@@ -990,6 +1020,8 @@ async function checkUpdates(){
       return q.order('id');
     }),incidentsReadable?readIncidents(cutoff,{after:incidentCursor}):null]);
     const newStatuses=incidentPage??[];
+    const src=document.getElementById('src');
+    if(!src.classList.contains('live')){src.textContent=slText('συνδεδεμένο');src.classList.add('live');}
     if(!fresh.length && !newStatuses.length){if(Date.now()>=nextStatExpiry)refreshStats();return;}
     const known=new Map(events.map(e=>[e.id,e]));
     // A first live observation can precede the next schedule refresh.
@@ -1018,7 +1050,7 @@ async function checkUpdates(){
   }finally{checking=false;}
 }
 setInterval(checkUpdates,2000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastSnapshot=0;checkUpdates();}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){retryAt=Date.now();checkUpdates();}});
 
 // Preserve the saved theme on this device.
 (function(){
