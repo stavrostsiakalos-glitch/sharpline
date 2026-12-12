@@ -82,7 +82,7 @@
 @media(max-width:480px){#rows .path-prices{font-size:14px}#rows .path-prices .apct{font-size:10px;padding-inline:4px}#lead-move:has(.path-caption) :is(.lead-from,.lead-low,.lead-to){font-size:24px}}
 
 #drop-timing{grid-column:1/-1;grid-row:4;display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap;min-width:0}
-#drop-timing :is(#imminent-label,#sudden-label){gap:5px;min-height:28px;padding:3px 8px;cursor:pointer;border:1px solid var(--line);border-radius:7px;white-space:nowrap;line-height:1.2}
+#drop-timing :is(#imminent-label,#lower-label,#sudden-label){gap:5px;min-height:28px;padding:3px 8px;cursor:pointer;border:1px solid var(--line);border-radius:7px;white-space:nowrap;line-height:1.2}
 #drop-timing label:has(:checked){background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
 #drop-timing label:has(input[type=checkbox]:focus-visible){outline:2px solid var(--accent)}
 #drop-timing input[type=checkbox]{margin:0;accent-color:var(--accent)}
@@ -98,7 +98,7 @@
 .board-tools.global-on:has(#imminent-label) .feed-cadence{grid-row:5}
 .board-tools:not(.global-on):has(#imminent-label) .quick-filters{grid-row:5}
 .board-tools:not(.global-on):has(#imminent-label) .quick-filters[open]{grid-row:6}
-@media(max-width:480px){#drop-timing{column-gap:5px}#drop-timing :is(#imminent-label,#sudden-label){font-size:11px;padding-inline:5px;gap:3px}#worldTotal{font-size:10px}}
+@media(max-width:480px){#drop-timing{column-gap:5px}#drop-timing :is(#imminent-label,#lower-label,#sudden-label){font-size:11px;padding-inline:5px;gap:3px}#worldTotal{font-size:10px}}
 @media(max-width:359px){#drop-timing label{font-size:10px}#drop-timing #sudden-label span{display:none}}
 
 /* One severity chip. Other context keeps the existing subdued style. */

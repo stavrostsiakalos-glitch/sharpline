@@ -77,7 +77,11 @@ async function readCurrentStatus(){
   }
 }
 document.addEventListener('visibilitychange',queueCurrentStatus);
-function shelfSignature(){return JSON.stringify([worldOn(),F]);}
+// League visibility is applied after building alerts. Keep expired cards on toggle.
+function shelfSignature(){
+  const {lowerLeagues,...prices}=F;
+  return JSON.stringify([worldOn(),prices]);
+}
 function shelfAlerts(e){
   if(sessionFilterSignature!==shelfSignature())return [];
   return sourcesFor(e).flatMap(source=>[...(sessionSignals.get(source.id)?.values()||[])].flat());

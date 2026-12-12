@@ -6,7 +6,7 @@ function quoteNumber(value) {
 
 function bookmakerIdentity(book) {
   const code = String(book || '').trim().toUpperCase();
-  return code === 'BET365_MOVI' ? 'BET365' : code === 'PINNACLE_PL' ? 'PINNACLE' : code;
+  return ['BET365_MOVI','BET365_5D'].includes(code) ? 'BET365' : code === 'PINNACLE_PL' ? 'PINNACLE' : code;
 }
 
 // A lower quote can corroborate another book from its observation until it
@@ -80,7 +80,8 @@ function groupPriceMoves(moves, windowMinutes = 3, {acceptMove = () => true, acc
       // Two different observations at the same instant have no reliable sequence.
       if (time === Date.parse(history[i-1]?.ts) || time === Date.parse(history[i+1]?.ts)) continue;
       if (!Number.isFinite(row.of) || !Number.isFinite(row.ot) || row.of <= 1 || row.ot <= 1) continue;
-      const validLines = row.mtype === '1X2'
+      if (row.mtype === 'HTFT' && (row.period!=='FT' || !['1/2','2/1'].includes(row.selection))) continue;
+      const validLines = row.mtype === '1X2' || row.mtype === 'HTFT'
         ? row.lf === null && row.lt === null : Number.isFinite(row.lf) && Number.isFinite(row.lt);
       if (!validLines) continue;
       const knownStage = row.stage === 'pre' || row.stage === 'live';
