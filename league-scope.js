@@ -7,6 +7,9 @@ const leagueScope = (() => {
   const youth = /\b(?:u ?(?:1[5-9]|2[0-3])|under (?:1[5-9]|2[0-3])|youth|reserves?|junior[s]?|primavera|espoirs|development league|premier league 2)\b/;
   // Division numbers vary by country. Never infer a tier from a team name or from a group letter.
   const tiers = [
+    /^(?:(?:ecuador|chile|colombia) (?:2|segunda (?:division|profesional)|(?:categoria |liga |ligapro )?primera b)|colombia (?:torneo (?:betplay|aguila)|categoria b)|chile (?:ascenso|liga de ascenso)|argentina (?:torneo (?:federal )?a|federal a)|uruguay primera division amateur|singapore national football league div [12]|kenya super league|jordan first division|france national [23]|georgia first league|(?:england |efl )?league (?:one|two)|greece super league ii|spain laliga 2|japan j[23]|korea k league 2|germany regionalliga|(?:brasil|brazil) campeonato [a-z]+ a[234])\b/,
+    /^(?:eng(?:land)? (?:d[234]|l[12]|cha)|ger(?:many)? d[234]|ita(?:ly)? [bcd]|spa(?:in)? [234]|fra(?:nce)? d[23]|gre(?:ece)? [23]|chileb|ecub|colb|jpn [23])$/,
+
     /\b(?:serie [bcd]|primera [bc]|primera nacional|nacional b|primera metro(?:politana)?|ascenso|segunda|tercera|primera (?:division rfef|federacion)|regional|amateur division|division [2345]|(?:second|third|fourth|2nd|3rd|4th) division|liga (?:[234]|ii|iii)|ligue [23]|[234] liga|(?:super )?league [234]|bundesliga (?:ii|2)|2 bundesliga|[234] lig|j[234] league|(?:eerste|tweede|derde) divisie|challenge league|championship (?:north|south)|superettan|ykkosliiga|obos ligaen|2 deild)\b/,
     /^(?:(?:england|scotland|northern ireland) (?:championship|league one|league two|league 1|national league|isthmian|northern (?:premier|league)|southern (?:league|premier)|lowland|highland)|france national|italy eccellenza|greece (?:gamma ethniki|football league)|belgium first division b|albania first division|andorra second division|japan football league|indonesia (?:championship|liga nusantara)|nigeria national league|hong kong 1st division|israel liga (?:alef|bet|gimel)|morocco gnf 2|poland (?:i|ii|iii) liga|portugal campeonato nacional|south africa national div 1|ethiopia higher league|turkiye 1 lig|turkey 1 lig|uae division 1|usa (?:usl (?:championship|league one|league two)|mls next pro)|mexico liga (?:de )?(?:expansion|tdp|premier)|brazil (?:paulista a[234]|carioca [ab][23])|chileb|eng l[12]|eng cha|ger d[23]|ita [bcd]|spa [23]|fra d[23])\b/
   ];
@@ -16,13 +19,14 @@ const leagueScope = (() => {
   function classify(sport,league){
     const l=clean(league);
     if(!l) return 'unknown';
-    if(youth.test(l))return 'youth';
+    if(youth.test(l)||/^(?:england premier league 2|argentina la liga proximo)\b/.test(l))return 'youth';
     if(football.has(sport)){
       if(topFootball.test(l))return 'major';
       if(tiers.some(re=>re.test(l)))return 'lower';
     }else if(['basket','basketball'].includes(sport)){
       if(/^(?:usa )?(?:nba|wnba|euroleague|euroleague women)$/.test(l))return 'major';
-      if(basketball.test(l))return 'lower';
+      if(/^(?:france pro a|france lnb pro a)\b/.test(l))return 'major';
+      if(basketball.test(l)||/^(?:portugal nacional 1a|finland division 1[ab]|el salvador lnb segunda|north macedonia 2nd league|japan b league (?:two|three))\b/.test(l))return 'lower';
     }else if(['tennis','tenis'].includes(sport)){
       if(smallTennis.test(l))return 'lower';
       if(/\b(?:atp|wta|wimbledon|us open|australian open|french open|roland garros)\b/.test(l))return 'major';

@@ -22,7 +22,7 @@ const pricePaths=(()=>{
   if(!key(a)||!r||r.event!==a.sourceId||r.stage!==a.stage||r.period!==a.period||
      r.book!==a.book||r.market!==a.mtype||r.side!==a.selection||Number(r.end)!==Number(a.ot))return null;
   const line=normalize(r.book,r.market,r.side,r.line);
-  if(line!==a.line || (a.mtype!=='1X2'&&!Number.isFinite(line)))return null;
+  if(line!==a.line || (!['1X2','HTFT'].includes(a.mtype)&&!Number.isFinite(line)))return null;
   const first=Number(r.first),end=Number(a.ot),previous=Number(r.previous),time=Date.parse(r.firstAt);
   const cut=Date.parse(a.collectedAt||a.ts);
   if(!(first>1)||!Number.isFinite(first)||!Number.isFinite(time)||!Number.isFinite(cut)||time>=cut)return null;

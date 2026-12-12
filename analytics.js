@@ -1,7 +1,7 @@
 // On demand only. The scanner, notification rules and saved board filters are independent.
 (()=>{
 'use strict';
-const propLineBooks=new Set(['STOIXIMAN','NOVIBET','PAMESTOIXIMA','PINNACLE_PL','BOVADA','SAZKA','UNIBET']);
+const propLineBooks=new Set(['STOIXIMAN','NOVIBET','PAMESTOIXIMA','PINNACLE_PL','BOVADA','SAZKA','UNIBET','BETMGM']);
 function flowState(r,asOf){
  if(!r.book)return 'schedule';
  if(r.missing)return 'gap';
