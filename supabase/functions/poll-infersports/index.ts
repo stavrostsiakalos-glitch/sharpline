@@ -153,17 +153,23 @@ Deno.serve(async (req:Request) => {
     const now=Date.now(), cycle=Math.floor(now/90000);
     const slot=new Date((cycle+1)*90000).toISOString();
     const claim=await DB.from('collector_state').update({next_poll_at:slot}).eq('source','infersports')
-      .lte('next_poll_at',new Date(now).toISOString()).select('fixtures,fetched_at,retry_at,failures').maybeSingle();
+      .lte('next_poll_at',new Date(now).toISOString()).select('fixtures,fetched_at,catalog_ok_at,retry_at,failures').maybeSingle();
     if(claim.error) throw new Error('collector state unavailable');
     if(!claim.data || Date.parse(claim.data.retry_at)>now) return json({ok:true,skipped:true});
     owned=slot;prior=claim.data.failures||0;
     let catalog=claim.data.fixtures || [];
     let fault:string|null=null, freshCatalog=false;
+    let recoveryRefresh=false;
     const deadline=now+42000;
     let rate:string|null=null;
     if(!claim.data.fetched_at || Math.floor(Date.parse(claim.data.fetched_at)/360000) < Math.floor(now/360000)) {
-      const refreshPre=!catalog.length || !claim.data.fetched_at ||
+      const regularPre=!catalog.length || !claim.data.fetched_at ||
         Math.floor(Date.parse(claim.data.fetched_at)/1800000)<Math.floor(now/1800000);
+      // Rebuild both phases at the first catalog check after a prolonged outage.
+      // Failed attempts are paced separately from successful catalog reads.
+      recoveryRefresh=!regularPre && prior>=2 && (!claim.data.catalog_ok_at ||
+        now-Date.parse(claim.data.catalog_ok_at)>=360000);
+      const refreshPre=regularPre || recoveryRefresh;
       const phases=refreshPre?['live','scheduled']:['live'];
       const groups=['football','basketball'].flatMap(sport=>phases.map(status=>({sport,status})));
       // Each request may fail independently. Keep the last known list for that sport and phase.
@@ -182,7 +188,9 @@ Deno.serve(async (req:Request) => {
         catalog=catalog.filter((e:any)=>e.status!==group.status || e.sport!==group.sport).concat(rows);
         freshCatalog=true;
       }
-      const saved=await DB.from('collector_state').update({...(freshCatalog?{fixtures:catalog}:{}),fetched_at:new Date(now).toISOString()})
+      const stamp=new Date(now).toISOString();
+      const saved=await DB.from('collector_state').update({...(freshCatalog?{fixtures:catalog}:{}),
+        fetched_at:stamp,...(freshCatalog && !fault?{catalog_ok_at:stamp}:{})})
         .eq('source','infersports').eq('next_poll_at',slot);
       if(saved.error)throw Error('storage');
     }
@@ -192,7 +200,10 @@ Deno.serve(async (req:Request) => {
       if(!e.home_team?.name || !e.away_team?.name) continue;
       if(e.status==='live' && t>now-6*3600000 || e.status==='scheduled' && t>now && t<now+72*3600000) byId.set(e.id,e);
     }
-    const selected=selectFixtures([...byId.values()],80,cycle);
+    // Two extra catalog requests replace two batches during recovery only.
+    // Rotate the overflow again at the normal 90-second cadence.
+    const selected=selectFixtures([...byId.values()],recoveryRefresh?40:80,cycle);
+    if(!selected.length && !fault && !freshCatalog)return json({ok:true,skipped:true});
     const counts:Record<string,number>={}, asOf:number[]=[];
     let updated=0, ticks=0, moves=0, incidents=0, stale=0, partial=0;
     for(let i=0;i<selected.length;i+=20){
@@ -209,13 +220,15 @@ Deno.serve(async (req:Request) => {
       }
       rate=batch.rate;
       if(!Array.isArray(batch.body?.data)){fault='invalid batch';partial+=ids.length;continue}
-      const readings:any[]=[], observations:any[]=[];
+      const received=Date.now(), readings:any[]=[], observations:any[]=[];
       for(const entry of batch.body.data) {
         const ev=byId.get(entry.event_id), snap=entry.odds;
         if(!ev||entry.error||!snap){partial++; continue;}
         if(snap.stale){stale++;continue;}
         const t=Date.parse(snap.as_of);
         if (!Number.isFinite(t) || !Array.isArray(snap.odds)) {partial++;continue;}
+        // Check the snapshot clock, not the age of an unchanged individual quote.
+        if(t<received-600000 || t>received+10000){stale++;continue;}
         const fixture=fixtureFields(ev), quotes=observationsFor(snap.odds,t);
         if(!quotes.length) continue;
         const observedAt=new Date(t).toISOString();
