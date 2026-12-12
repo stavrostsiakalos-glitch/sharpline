@@ -47,6 +47,8 @@
   "Μόνο πρόγραμμα": "Schedule only",
   "Αποτυχία ενημέρωσης": "Refresh failed",
   "Δοκίμασε ανανέωση.": "Try refreshing.",
+  "διοργάνωση": "competition",
+  "εγγραφή αγώνα": "fixture listing",
   "Αγώνας": "Match",
   "Αγώνας · ελληνικές εταιρείες": "Game · Greek bookmakers",
   "Ελληνικές εταιρείες · PropLine · Μόνο πριν την έναρξη · Οι αποδόσεις έχουν μετατραπεί σε δεκαδικές.": "Greek bookmakers · PropLine · Pre-match only · Odds converted to decimal.",
