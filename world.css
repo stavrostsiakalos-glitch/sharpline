@@ -36,3 +36,11 @@
 .global-on #worldTotal{display:block;grid-column:2/4;grid-row:4;align-self:center}
 #showMoreDrops{margin:12px auto;display:block}
 @media(max-width:370px){#dropViews button{font-size:10px;padding-inline:5px}}
+#dropViews{flex-wrap:wrap}
+#dropViews #includeLines{margin-left:auto}
+#rows .line-summary{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap;margin:-7px 13px 10px;padding:4px 0 0;border-top:1px solid var(--line2);font:500 11.5px/1.45 var(--sans);color:var(--muted)}
+#rows .line-summary .line-kind{font-weight:550}
+#rows .line-summary b{font:550 12px/1.4 var(--mono);letter-spacing:-.03em;color:var(--you);white-space:nowrap}
+#rows .line-source{display:inline-flex;align-items:center;margin-left:auto;white-space:nowrap;gap:4px;font-size:11px;color:var(--muted)}
+@media(max-width:480px){#dropViews button{font-size:10.5px;padding-inline:5px}#rows .line-summary{gap:3px 6px}}
+@media(max-width:369px){#dropViews button{font-size:10px;padding-inline:3px}#rows .line-summary{font-size:11px}}

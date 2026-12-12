@@ -50,10 +50,9 @@
         <div class="move-stack"><div class="move-modes" role="group" aria-label="Είδος κίνησης">
           <button type="button" data-mode="drops" aria-pressed="true">↘ Πτώσεις</button>
           <button type="button" data-mode="patterns" aria-pressed="false">Ασυνήθιστα</button>
-          <button type="button" data-mode="lines" aria-pressed="false">Γραμμές</button>
           <button type="button" data-mode="any" aria-pressed="false">Όλες οι κινήσεις</button>
         </div>
-        <div id="dropViews" hidden><button type="button" id="worldDrops" aria-pressed="true" title="Πτώσεις σε όλες τις λίγκες με βάση το άθλημα, την αναζήτηση και το ελάχιστο ποσοστό">🌐 Όλες οι λίγκες · 24ωρο</button><button type="button" id="customDrops" aria-pressed="false">Τα φίλτρα μου</button></div></div>
+        <div id="dropViews" hidden><button type="button" id="worldDrops" aria-pressed="true" title="Πτώσεις σε όλες τις λίγκες με βάση το άθλημα, την αναζήτηση και το ελάχιστο ποσοστό">🌐 Όλες οι λίγκες · 24ωρο</button><button type="button" id="customDrops" aria-pressed="false">Τα φίλτρα μου</button><button type="button" id="includeLines" aria-pressed="false" title="Συμπερίληψη και αγώνων με αλλαγή γραμμής χωρίς πτώση απόδοσης">+ Χωρίς πτώση</button></div></div>
         <span id="worldTotal"></span>
         <label class="sr-only" for="match-search">Αναζήτηση ομάδας, παίκτη ή διοργάνωσης</label>
         <input title="Για πολλαπλή αναζήτηση βάλε | ανάμεσα στα ονόματα" id="match-search" type="search" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
@@ -63,7 +62,7 @@
         <label><input id="favorites-filter" type="checkbox"> ★ Αγαπημένες διοργανώσεις</label></div>
         <details class="quick-filters"><summary>Περισσότερα φίλτρα</summary><div class="board-options">
         <label id="quiet-label"><input type="checkbox" id="quiet"> Και αγώνες χωρίς κίνηση</label>
-        <label><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details><div class="feed-cadence" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span><span id="incident-health" hidden> · Αναστολές εκτός σύνδεσης</span><details id="feedInfo" title=""><summary>Ενημερώσεις ανά εταιρεία</summary><div id="bookStamps">Φόρτωση…</div>Τελευταία καταγραφή σε οποιονδήποτε αγώνα. Οι επιμέρους αγορές μπορεί να είναι παλαιότερες.</details></div>
+        <label><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details><div class="feed-cadence" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span><span id="lineHealth" hidden> · Μερικό ιστορικό γραμμών</span><span id="incident-health" hidden> · Αναστολές εκτός σύνδεσης</span><details id="feedInfo" title=""><summary>Ενημερώσεις ανά εταιρεία</summary><div id="bookStamps">Φόρτωση…</div>Τελευταία καταγραφή σε οποιονδήποτε αγώνα. Οι επιμέρους αγορές μπορεί να είναι παλαιότερες.</details></div>
       </div><div id="rows"><div class="empty">Φόρτωση αγώνων και αποδόσεων…</div></div>
       <footer class="history-tools"><span id="history-state" role="status"></span><button class="fbtn" id="history-more">Παλαιότερες καταγραφές</button>
         <select id="history-jump" aria-label="Αναζήτηση πριν από συγκεκριμένη ώρα"><option value="">Μετάβαση στο ιστορικό…</option>

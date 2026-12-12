@@ -120,7 +120,7 @@ function archiveScope(e=null){
   const stage=(filter==='pre'||filter==='live')?filter:null;
   const ids=e?sourcesFor(e).map(source=>source.id).sort((a,b)=>a-b):null;
   const params={p_event_ids:ids,p_stage:stage,p_sport:e?.sport||sportFilter||null,
-    p_include_quiet:!worldOn() && !e && includeQuiet && !confirmedOnly && filter!=='signals',p_mode:moveMode,p_min_drop:F.minDrop};
+    p_include_quiet:!worldOn() && !e && includeQuiet && !confirmedOnly && filter!=='signals',p_mode:moveMode==='drops'&&(includeLineOnly||e)?'any':moveMode,p_min_drop:F.minDrop};
   const key=JSON.stringify(params);
   let state=archiveRequests.get(key);
   if(!state){
