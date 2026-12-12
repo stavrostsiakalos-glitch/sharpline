@@ -61,3 +61,8 @@ test('Only old all-market profiles gain HT/FT automatically, narrower selections
  assert.equal(from({markets,marketVersion:2}),false);
  assert.equal(from({markets:['1X2']}),false);
 });
+test('Saved profiles produce real sport options without stray colon labels',()=>{
+ const run=board(new Map([['sl-board',JSON.stringify({sport:':futbol'})]]));
+ assert.equal(run('sportFilter'),'futbol');
+ assert.deepEqual(Array.from(run("savedSportNames({'sport:':{},'sport:futbol':{},'sport::futbol':{},'sport:table_tennis':{},junk:{}})")),['futbol','table_tennis']);
+});
