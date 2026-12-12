@@ -49,7 +49,7 @@ function settle(x){
 function summary(rows){
   const done=rows.map(x=>x.grade||settle(x)).filter(g=>g.net!=null);
   const sum=k=>done.reduce((a,g)=>a+g[k],0),w=sum('w'),l=sum('l'),net=sum('net'),n=done.length;
-  return {n,w,l,net,pending:rows.length-n,rate:w+l?percent(w/(w+l)):'—',roi:n?percent(net/n):'—'};
+  return {n,w,l,net,coverage:rows.length?percent(n/rows.length):'—',pending:rows.length-n,rate:w+l?percent(w/(w+l)):'—',roi:n?percent(net/n):'—'};
 }
 if(typeof module!=='undefined'&&module.exports){module.exports={summary,settle};return;}
 const dialog=document.getElementById('slStats'), $=id=>dialog.querySelector('#'+id);
@@ -87,6 +87,7 @@ function render(){
  const a=rows.filter(x=>(!day||x.at.startsWith(day))&&(!$('same').checked||x.t.slice(0,10)===x.at.slice(0,10))&&fields.every(id=>!$(id).value||x[id]===$(id).value));
  const g=summary(a);
  $('total').textContent=g.n+' / '+a.length;
+ $('resultCoverage').textContent=slText('Κάλυψη')+' · '+g.coverage;
  $('won').textContent=g.rate;
  $('roi').textContent=g.roi;
  $('net').textContent=g.n?signed(g.net):'—';
@@ -100,7 +101,7 @@ function render(){
  $('matrix').replaceChildren();
  for(const k of keys){
   const list=a.filter(x=>x[group]===k),s=summary(list),tr=$('matrix').insertRow();
-  cell(tr,k);cell(tr,s.n+' / '+list.length);cell(tr,s.rate);cell(tr,s.n?signed(s.net):'—',resultClass(s.net));cell(tr,s.roi,resultClass(s.net));
+  cell(tr,k);cell(tr,s.n+' / '+list.length+' · '+s.coverage);cell(tr,s.rate);cell(tr,s.n?signed(s.net):'—',resultClass(s.net));cell(tr,s.roi,resultClass(s.net));
   const bar=tr.cells[2];if(s.w+s.l)bar.style.setProperty('--pct',(100*s.w/(s.w+s.l))+'%');
  }
  $('history').replaceChildren();
