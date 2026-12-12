@@ -30,14 +30,36 @@ const observed = (stamp: string) => Date.parse(stamp) <= Date.now() + 5000;
 const score = (n: unknown) => Number.isInteger(n) && Number(n) >= 0;
 
 // Compare each source's original decimal prices. Rounded percentages can make 19.999% look like 20%.
-function qualifiesLargeDrop(e: Evidence) {
+function droppedTwenty(e: Evidence) {
   const before = e?.odds_from, after = e?.odds_to;
-  if (!Number.isFinite(before) || !Number.isFinite(after) || !(after > 1 && after < 1.60 && before > after)) return false;
-  if (before >= 2) return true;
-  // Both prices are strictly between 1 and 2, so String gives plain decimals with one integer digit.
-  const from = String(before).replace('.', ''), to = String(after).replace('.', '');
-  const width = Math.max(from.length, to.length);
-  return 5n * BigInt(to.padEnd(width, '0')) <= 4n * BigInt(from.padEnd(width, '0'));
+  if (!Number.isFinite(before) || !Number.isFinite(after) || !(after > 1 && before > after)) return false;
+  if (before >= 1e21) return after / before <= 0.8;
+  const [wholeFrom, fractionFrom = ''] = String(before).split('.');
+  const [wholeTo, fractionTo = ''] = String(after).split('.');
+  const width = Math.max(fractionFrom.length, fractionTo.length);
+  const from = BigInt(wholeFrom + fractionFrom.padEnd(width, '0'));
+  const to = BigInt(wholeTo + fractionTo.padEnd(width, '0'));
+  return 5n * to <= 4n * from;
+}
+
+function qualifiesLargeDrop(e: Evidence) {
+  return e?.odds_to < 1.60 && droppedTwenty(e);
+}
+
+export function sportBatches(alerts: Alert[], topics: Record<string, number>) {
+  const aliases: Record<string, string> = {football:'futbol', soccer:'futbol', basketball:'basket'};
+  const batches = new Map<string, {thread?: number; silent: boolean; items: Alert[]}>();
+  for (const alert of alerts) {
+    const sport = aliases[alert.sport] ?? alert.sport;
+    const silent = sport === 'table_tennis' && !alert.evidence.some(droppedTwenty);
+    const key = sport + (silent ? ':silent' : ':normal');
+    const thread = topics[sport];
+    if (!batches.has(key)) {
+      batches.set(key, {thread: Number.isSafeInteger(thread) && thread > 0 ? thread : undefined, silent, items: []});
+    }
+    batches.get(key)!.items.push(alert);
+  }
+  return [...batches.values()].sort((a,b) => Number(a.silent) - Number(b.silent));
 }
 
 function largeDropEvidence(a: Alert): Evidence | undefined {

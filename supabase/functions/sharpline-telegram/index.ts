@@ -1,9 +1,9 @@
-import {digest, fitsCard, format, reservationItem, validAlert, type Alert} from './alerts.ts';
+import {digest, fitsCard, format, reservationItem, sportBatches, validAlert, type Alert} from './alerts.ts';
 import {profileReply} from './profiles.ts';
 
 interface Update {update_id:number; message?:{text?:string; date:number; chat:{type:string;id:number}; from?:{id:number;is_bot:boolean}}}
 interface Command {id:number;chat:number;date:string;cmd:string;hash?:string}
-interface BotResponse {ok:boolean;result?:unknown;error_code?:number;parameters?:{retry_after?:number}}
+interface BotResponse {ok:boolean;result?:unknown;description?:string;error_code?:number;parameters?:{retry_after?:number}}
 const base=Deno.env.get('SUPABASE_URL')!+'/rest/v1/rpc/';
 const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const json=(state:string,status=200)=>Response.json({state},{status,headers:{'Cache-Control':'no-store'}});
@@ -48,8 +48,15 @@ async function recordProviderFailure(r:BotResponse,attempt:string|null,wasSend:b
   const retry=code===429 ? Math.min(86400,Math.max(1,Number(r.parameters?.retry_after)||60)) : 0;
   await rpc('telegram_finish',{p_attempt:attempt,p_outcome:definitive?'rejected':'unknown',p_blocked:wasSend&&code===403,p_retry_seconds:Math.ceil(retry)});
 }
-async function send(token:string,chat:number,text:string,html=false){
-  return await telegram(token,'sendMessage',{chat_id:chat,text,...(html ? {parse_mode:'HTML'} : {}),link_preview_options:{is_disabled:true}});
+async function send(token:string,chat:number,text:string,html=false,thread?:number,silent=false){
+  const message = {chat_id:chat,text,...(html ? {parse_mode:'HTML'} : {}),link_preview_options:{is_disabled:true},
+    disable_notification:silent};
+  const result = await telegram(token,'sendMessage',{...message,message_thread_id:thread});
+  // Only retry a confirmed topic rejection, never an ambiguous delivery.
+  if (thread && result.error_code===400 && /message thread not found|topic_closed|topic_deleted/i.test(result.description ?? '')) {
+    return await telegram(token,'sendMessage',message);
+  }
+  return result;
 }
 
 Deno.serve(async req=>{
@@ -96,14 +103,21 @@ Deno.serve(async req=>{
     const parts=new Map(candidates.map(a=>[a.signal_id,format(a)]));
     const eligible=candidates.filter(a=>fitsCard(parts.get(a.signal_id)!));
     if(!eligible.length)return json('quiet');
-    attempt=crypto.randomUUID();
-    const reserved:string[]=await rpc('telegram_reserve',{p_chat:chat,p_attempt:attempt,p_items:eligible.map(reservationItem)});
-    if(!reserved.length)return json('already handled');
-    const body=digest(reserved.map(k=>parts.get(k)!));
-    const result=await send(ctx.token,chat,body,true);
-    if(!result.ok){await recordProviderFailure(result,attempt,true);return json('telegram unavailable',502);}
-    await rpc('telegram_finish',{p_attempt:attempt,p_outcome:'sent'});
-    return json('delivered');
+    let delivered=false;
+    for (const batch of sportBatches(eligible,ctx.topics ?? {})) {
+      // Separate reservations keep each send independent if a later topic fails.
+      if (delivered) await new Promise(resolve=>setTimeout(resolve,1100));
+      attempt=crypto.randomUUID();
+      const reserved:string[]=await rpc('telegram_reserve',{p_chat:chat,p_attempt:attempt,p_items:batch.items.map(reservationItem)});
+      if(!reserved.length){attempt=null;continue;}
+      const body=digest(reserved.map(k=>parts.get(k)!));
+      const result=await send(ctx.token,chat,body,true,batch.thread,batch.silent);
+      if(!result.ok){await recordProviderFailure(result,attempt,true);return json('telegram unavailable',502);}
+      await rpc('telegram_finish',{p_attempt:attempt,p_outcome:'sent'});
+      delivered=true;
+      attempt=null;
+    }
+    return json(delivered?'delivered':'already handled');
   }catch{
     if(attempt)try{await rpc('telegram_finish',{p_attempt:attempt,p_outcome:'unknown'});}catch{/* Reservation already excludes retries. */}
     return json('unavailable',503);
