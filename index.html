@@ -77,7 +77,7 @@
 <div class="aNav" role="group" aria-label="Αναλύσεις">
 <button type="button" data-page="coverage" aria-pressed="true" aria-controls="aCoverage"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Κάλυψη</button>
 <button type="button" data-page="history" aria-pressed="false" aria-controls="aHistory"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18M6 8l5 4 4-5 6 9"/></svg>Ιστορικό αγοράς</button>
-<button type="button" data-page="leagues" aria-pressed="false" aria-controls="aLeagues"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 20v-6m7 6V4m7 16V9"/></svg>Ανά διοργάνωση</button>
+<button type="button" data-page="leagues" aria-pressed="false" aria-controls="aLeagues"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 20v-6m7 6V4m7 16V9"/></svg>Ανά άθλημα</button>
 </div>
 <section id="aCoverage">
 <div class="aFilters">
@@ -124,22 +124,33 @@
 <form id="unlock"><label>Προσωπικός κωδικός <input id="password" type="password" autocomplete="current-password" required></label>
 <label><input type="checkbox" id="save"> Αποθήκευση σε αυτή τη συσκευή</label><button>Άνοιγμα</button></form>
 <div id="report" hidden>
-<div class="tools">
+<div class="sportRange">
 <select id="days" aria-label="Περίοδος"><option value="today">Σήμερα</option><option value="yesterday">Χθες</option><option value="7" selected>7 ημέρες</option><option value="30">30 ημέρες</option><option value="90">90 ημέρες</option></select>
-<select id="sport" aria-label="Άθλημα"><option value="">Όλα τα αθλήματα</option></select>
+<span class="aCaption" id="sportCountLabel">Επιβεβαιωμένα / Σήματα</span>
+</div>
+<div id="sportTabs" role="group" aria-label="Άθλημα" aria-describedby="sportCountLabel"></div>
+<div class="tools">
 <select id="stage" aria-label="Φάση"><option value="">Pre-match & Live</option></select>
 <select id="league" aria-label="Διοργάνωση"><option value="">Όλες οι διοργανώσεις</option></select>
 <select id="book" aria-label="Στοιχηματική"><option value="">Όλες οι εταιρείες</option></select>
 <select id="band" aria-label="Απόδοση"><option value="">Όλες οι αποδόσεις</option></select>
 <select id="drop" aria-label="Πτώση"><option value="">Όλες οι πτώσεις</option></select>
-<button id="reset">Καθαρισμός</button></div>
+<select id="paceFilter" aria-label="Ρυθμός πτώσης"><option value="">Όλοι οι ρυθμοί</option><option value="sudden">Απότομη</option><option value="gradual">Σταδιακή</option><option value="unknown">Ανεπαρκή στοιχεία</option></select>
 <label><input id="same" type="checkbox"> Έναρξη την ημέρα του σήματος</label>
+<button id="reset">Καθαρισμός</button></div>
 <div class="summary"><div>Επιβεβαιωμένα<b id="total"></b><small id="resultCoverage"></small></div><div>Επιτυχία<b id="won"></b></div><div>Μονάδες<b id="net"></b></div><div>ROI<b id="roi"></b></div></div>
 <p id="note"></p>
-<label>Ανάλυση ανά <select id="by"><option value="sport">Άθλημα</option><option value="band">Απόδοση</option><option value="drop">Πτώση</option><option value="book">Στοιχηματική</option><option value="league" selected>Διοργάνωση</option><option value="day">Ημέρα</option><option value="stage">Φάση</option></select></label>
+<div class="statsBreakdown">
+<label>Ανάλυση ανά <select id="by"><option value="pace" selected>Ρυθμός πτώσης</option><option value="band">Απόδοση</option><option value="drop">Πτώση</option><option value="book">Στοιχηματική</option><option value="league">Διοργάνωση</option><option value="day">Ημέρα</option><option value="stage">Φάση</option></select></label>
 <label><select title="Το ελάχιστο δείγμα αφορά μόνο τις γραμμές του πίνακα." id="aMin" aria-label="Ελάχιστο δείγμα"><option value="0">Όλα τα δείγματα</option><option value="10">≥ 10 επιβεβαιωμένα</option><option value="30">≥ 30 επιβεβαιωμένα</option><option value="100">≥ 100 επιβεβαιωμένα</option></select></label>
-<div class="scroll"><table><thead><tr><th>Ομάδα</th><th>Επιβεβαιωμένα / Σήματα</th><th>Επιτυχία</th><th>Χωρίς αποτέλεσμα</th><th>Μονάδες</th><th>ROI</th></tr></thead><tbody id="matrix"></tbody></table></div>
-<details><summary id="detailCount">Αγώνες</summary><div class="scroll"><table><thead><tr><th>Σήμα</th><th>Αγώνας</th><th>Επιλογή</th><th>Πηγή</th><th>Μετά</th><th>Πτώση</th><th>Σκορ</th><th>Μονάδες</th></tr></thead><tbody id="history"></tbody></table></div></details>
+</div>
+<div class="scroll"><table id="statsTable"><thead><tr><th>Ομάδα</th><th>Επιβεβαιωμένα / Σήματα</th><th>Επιτυχία</th><th>Χωρίς αποτέλεσμα</th><th>Μονάδες</th><th>ROI</th></tr></thead><tbody id="matrix"></tbody></table></div>
+<details class="paceInfo"><summary>Πώς ξεχωρίζουν οι πτώσεις</summary>
+<p>Εξετάζουμε τις διαδοχικές μειώσεις της τελευταίας ώρας μέχρι το σήμα, στην ίδια εταιρεία, φάση, περίοδο, αγορά, επιλογή και γραμμή.</p>
+<p><b>Απότομη</b> Από την τελευταία καταγραφή της προηγούμενης τιμής μέχρι το τέλος της πτώσης μεσολάβησαν έως 3 λεπτά.</p>
+<p><b>Σταδιακή</b> Τουλάχιστον δύο μειώσεις με πάνω από 3 λεπτά μεταξύ της πρώτης και της τελευταίας.</p>
+<p><b>Ανεπαρκή στοιχεία</b> Δεν τεκμηριώνεται ο ρυθμός, π.χ. λόγω αραιών μετρήσεων ή αναστολής. Το αποτέλεσμα μετράει χωριστά και στο σύνολο του αθλήματος.</p></details>
+<details><summary id="detailCount">Αγώνες</summary><div class="scroll"><table><thead><tr><th>Σήμα</th><th>Αγώνας</th><th>Επιλογή</th><th>Πηγή</th><th>Μετά</th><th>Πτώση</th><th>Ρυθμός πτώσης</th><th>Σκορ</th><th>Μονάδες</th></tr></thead><tbody id="history"></tbody></table></div></details>
 <details><summary>Πώς υπολογίζονται</summary><p>Πρώτη αποστολή ανά αγώνα, φάση, περίοδο, αγορά, επιλογή και γραμμή. Η περίοδος αφορά την ημερομηνία αποστολής. Η τιμή και η πτώση προέρχονται από την κίνηση που ενεργοποίησε το σήμα. Αν συμπίπτουν πολλές, κρατάμε τη μεγαλύτερη πτώση.</p>
 <p>Υποθετικό ποντάρισμα 1 μονάδας ανά επιβεβαιωμένη επιλογή. ROI = καθαρές μονάδες / επιβεβαιωμένες επιλογές. Τα ασιατικά τέταρτα μοιράζονται σε δύο μισά. Οι επιστροφές δεν μετρούν στο ποσοστό επιτυχίας. Τα εκκρεμή δεν επηρεάζουν ROI ή επιτυχία. Οι τιμές μπορεί να μην ήταν διαθέσιμες όταν είδες το σήμα.</p>
 <p>Τα αποτελέσματα MoviOdds έρχονται σε παρτίδες. Αγώνες χωρίς ασφαλή ταυτοποίηση ή τελικό σκορ μένουν σε εκκρεμότητα. Το σκορ στο τένις και το πινγκ πονγκ είναι σε σετ.</p></details>

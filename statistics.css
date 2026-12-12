@@ -22,3 +22,41 @@
 #slStats summary{cursor:pointer;font-weight:600;margin:14px 0}
 #slStats button:hover,#viewStats:hover{border-color:var(--accent)}
 @media(max-width:680px){#slStats .tools,#slStats .summary{grid-template-columns:repeat(2,minmax(0,1fr))}#viewStats{font-size:11px}.board-heading{gap:6px}}
+
+
+/* Alert results stay scoped to the chosen sport. */
+#slStats .sportRange,#slStats .statsBreakdown{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#slStats #sportTabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#slStats #sportTabs button{background:transparent;display:flex;align-items:center;gap:7px;line-height:1.35;padding:7px 10px}
+#slStats #sportTabs span{font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#slStats #sportTabs button[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-soft)}
+#slStats #sportTabs button[aria-pressed=true] span{color:inherit}
+#slStats #report .tools label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;line-height:1.3}
+#slStats #report .tools select{width:100%;text-overflow:ellipsis}
+#slStats .statsBreakdown label{font-size:13px;color:var(--muted);min-width:0;max-width:100%}
+#slStats .statsBreakdown select{margin-left:3px;max-width:100%}
+#slStats .paceInfo b{display:inline;font:650 13px var(--sans);margin-right:5px;letter-spacing:normal}
+#slStats .paceInfo summary{color:var(--muted);font-size:13px}
+#slStats td.pace{font-weight:600;text-align:left}
+#slStats td.pace:before{display:inline-block;content:'';border-radius:50%;width:7px;height:7px;background:var(--muted);margin-right:7px}
+#slStats td.sudden:before{background:var(--warn)}
+#slStats td.gradual:before{background:var(--you)}
+#slStats td.unknown{color:var(--muted)}
+#slStats #statsTable.comparePace td:nth-child(2) .aFlag{display:block;width:fit-content;margin:2px 0 0 auto}
+@media(max-width:860px){
+ #slStats #sportTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #slStats #sportTabs button{justify-content:space-between;text-align:left;font-size:12px;gap:3px;padding:7px}
+ #slStats .statsBreakdown label{flex:1 1 43%}
+ #slStats .statsBreakdown{align-items:flex-end}
+ #slStats .statsBreakdown select{width:100%;margin:4px 0 0;text-overflow:ellipsis}
+ #slStats .scroll:has(.comparePace){max-height:none;overflow:visible}
+ #slStats #statsTable.comparePace,#slStats #statsTable.comparePace #matrix{display:block}
+ #slStats .comparePace thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #slStats .comparePace tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:7px 3px;padding:10px 0;border-bottom:1px solid var(--line)}
+ #slStats .comparePace #matrix td{white-space:normal;text-align:left;line-height:1.35;font-size:13px;font-variant-numeric:tabular-nums;border:0;padding:0;background:none}
+ #slStats .comparePace td:nth-child(1){grid-column:span 2;align-self:center}
+ #slStats .comparePace #matrix td:nth-child(2){grid-column:span 2;text-align:right;font-size:12px}
+ #slStats .comparePace td:nth-child(n+2):before{content:attr(data-label);display:block;font-size:10px;color:var(--muted);margin-bottom:2px}
+ #slStats .comparePace td[colspan]{grid-column:1/-1}
+}
+
