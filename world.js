@@ -98,20 +98,43 @@
       if(!rows.length)label(summary,slText('Δοκίμασε ανανέωση.'));
     }finally{if(token===version)el('wRefresh').disabled=false;}
   }
-  function show(){
+  function mode(managing){
+    win.classList.toggle('managing',managing);
+    el('wSchedule').setAttribute('aria-pressed',String(!managing));
+    el('wManage').setAttribute('aria-pressed',String(managing));
+    el('leagueManager').hidden=!managing;
+    el('wRefresh').hidden=managing;
+  }
+  window.openLeagueManager=(section='all',fixture=null)=>{
     if(!win.open)win.showModal();
-    q.focus();refresh();
+    mode(true);
+    leagueManager.open(section,fixture,rows);
+  };
+  el('wManage').onclick=()=>{if(!win.classList.contains('managing'))openLeagueManager(F.lowerLeagues?'lower':favoritesOnly&&!worldOn()?'favorite':'all')};
+  el('wSchedule').onclick=()=>{if(win.classList.contains('managing')){leagueManager.close();show();}};
+  function show(){
+    mode(false);
+    if(!win.open)win.showModal();
+    draw(false);q.focus();refresh();
   }
   el('viewWorld').onclick=show;
   el('wClose').onclick=()=>win.close();
   win.onclose=()=>{
-    if(location.hash==='#leagues')history.replaceState(history.state,'',location.pathname+location.search);
+    leagueManager.close();
+    if(/^#leagues(?:\/|$)/.test(location.hash))history.replaceState(history.state,'',location.pathname+location.search);
   };
   el('wRefresh').onclick=refresh;
   el('wBack').onclick=()=>{selected='';draw();list.scrollTop=position;};
   for(const input of [q,sport,scope,book])input.oninput=()=>{selected='';draw();};
   el('wReset').onclick=()=>{for(const input of [q,sport,scope,book])input.value='';selected='';draw();q.focus()};
   setInterval(()=>{if(win.open&&!document.hidden&&!el('wRefresh').disabled&&Date.now()-last>=60000)refresh()},15000);
-  if(location.hash==='#leagues')show();
-  window.addEventListener('hashchange',()=>{if(location.hash==='#leagues')show()});
+  function route(){
+    if(location.hash==='#leagues')show();
+    else if(/^#leagues\/(lower|manage|favourites)$/.test(location.hash)){
+      openLeagueManager({'#leagues/lower':'lower','#leagues/favourites':'favorite'}[location.hash]||'all');
+    }
+  }
+  route();
+  window.addEventListener('hashchange',route);
+  window.addEventListener('sl-list-change',()=>{if(win.open&&!win.classList.contains('managing'))draw(false)});
 })();
