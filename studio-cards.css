@@ -1,0 +1,403 @@
+/* Keep the board's interactive elements intact. The small wrappers only pass their
+   children through to the card grid, including the live-updating alert age. */
+.studio[data-view] #rows .match-row {
+  position:relative;
+  min-width:0;
+  color:var(--text);
+  font:400 12px/1.45 var(--sans);
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+  --price-size:18px;
+  --meta-size:12px;
+}
+.studio[data-view] #rows .mcard {
+  display:grid;
+  min-width:0;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+  overflow:visible;
+  color:inherit;
+  outline-offset:4px;
+}
+.studio[data-view] #rows .mcard .mhead,
+.studio[data-view] #rows .mcard .alist,
+.studio[data-view] #rows .mcard .alert {display:contents}
+.studio[data-view] #rows .mcard > *,
+.studio[data-view] #rows .mcard .mtop,
+.studio[data-view] #rows .mcard .mmeta,
+.studio[data-view] #rows .mcard .mteams,
+.studio[data-view] #rows .mcard .abody,
+.studio[data-view] #rows .mcard .alert-title,
+.studio[data-view] #rows .mcard .drop-market,
+.studio[data-view] #rows .mcard .drop-highlights {min-width:0}
+.studio[data-view] #rows .studio-art {
+  background:var(--cloth);
+  display:grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  place-items:center;
+  overflow:hidden;
+  pointer-events:none;
+}
+.studio[data-view] #rows .studio-kits {display:block;object-fit:contain;max-width:100%;max-height:100%}
+.studio[data-view] #rows .mteams {
+  font:535 18px/1.33 var(--sans);
+  color:var(--text);
+  letter-spacing:-.032em;
+  text-wrap:pretty;
+}
+.studio[data-view] #rows .studio-vs {color:var(--muted);font-weight:380}
+.studio[data-view] #rows .studio-art + .mhead .sport-icon {display:none}
+.studio[data-view] #rows .mcard.sel .mteams {color:var(--accent)}
+.studio[data-view] #rows .mmeta,
+.studio[data-view] #rows .alert .atime,
+.studio[data-view] #rows .mtop .mcount {
+  position:static;
+  color:var(--muted);
+  margin:0;
+  padding:0;
+  font:400 var(--meta-size)/1.4 var(--sans);
+  white-space:normal;
+  overflow:visible;
+}
+.studio[data-view] #rows .alert-age {font:inherit}
+.studio[data-view] #rows .mtop {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:flex-start;
+  padding:0;
+  margin:0;
+  gap:2px 0;
+}
+.studio[data-view] #rows .mtop .st {color:var(--text);font:500 13px/1.4 var(--mono);letter-spacing:-.035em;margin-right:9px}
+.studio[data-view] #rows .mtop .live2 {color:var(--accent)}
+.studio[data-view] #rows .mtop .mcount {max-width:none;text-align:left}
+.studio[data-view] #rows .mtop .mcount::before {content:none}
+
+/* The bookmark is a separate button, always above the card's hit area. */
+.studio[data-view] #rows .match-pin {
+  position:absolute;
+  top:5px;
+  right:7px;
+  width:42px;
+  height:42px;
+  padding:0;
+  display:grid;
+  place-items:center;
+  z-index:1;
+  color:var(--text);
+  background:none;
+  border:none;
+}
+.studio[data-view] #rows .match-pin svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.55}
+.studio[data-view] #rows .match-pin[aria-pressed=true] svg {fill:currentColor}
+.studio[data-view] #rows .mcard:focus-visible,
+.studio[data-view] #rows .match-pin:focus-visible,
+.studio[data-view] #rows .drop-extra summary:focus-visible {outline:2px solid var(--accent)}
+
+/* A lead price and its evidence. Keep the scope, direction, phase, score and
+   recovery distinct, even if a long contract or a price wraps to another line. */
+.studio[data-view] #rows .abody {
+  display:block;
+  color:var(--muted);
+  font:400 13px/1.5 var(--sans);
+}
+.studio[data-view] #rows .alert-title {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4px 8px;
+  margin:0 0 5px;
+}
+.studio[data-view] #rows .amove {
+  flex:1 1 auto;
+  min-width:0;
+  font:500 var(--price-size)/1.35 var(--mono);
+  letter-spacing:-.04em;
+  color:var(--text);
+  white-space:normal;
+}
+.studio[data-view] #rows .path-prices,
+.studio[data-view] #rows .amove,
+.studio[data-view] #rows .amove > [data-path-id]:not(.path-prices) {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:1px 0;
+  color:var(--muted);
+}
+.studio[data-view] #rows .amove > [data-path-id] {width:100%}
+.studio[data-view] #rows .path-prices {width:100%;font:inherit;letter-spacing:inherit}
+.studio[data-view] #rows .path-first {margin-right:.45em}
+.studio[data-view] #rows .path-prev {font-size:inherit;margin:0 .45em}
+.studio[data-view] #rows .path-prices b {margin:0 .45em}
+.studio[data-view] #rows .amove b,
+.studio[data-view] #rows .bd-prices b {font-weight:500;color:var(--text)}
+.studio[data-view] #rows .match-row .apct {
+  margin:0 0 0 auto;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:none;
+  font:500 14px/1.45 var(--mono);
+  letter-spacing:-.04em;
+  white-space:nowrap;
+  color:var(--accent);
+}
+.studio[data-view] #rows .apct.path-neutral {color:var(--muted)}
+.studio[data-view] #rows .amkt,
+.studio[data-view] #rows .abooks {
+  display:inline;
+  font:inherit;
+  margin:0;
+  color:inherit;
+}
+.studio[data-view] #rows .abooks::before {content:' · ';margin-inline:2px}
+.studio[data-view] #rows .match-row .dot2 {display:none}
+.studio[data-view] #rows .pattern-tags {
+  margin:4px 0 0;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:3px 0;
+}
+.studio[data-view] #rows .pattern-tags span {
+  margin-right:12px;
+  border:none;
+  padding:0;
+  box-shadow:none;
+  background:none;
+  color:var(--muted);
+  font:430 11px/1.35 var(--sans);
+  letter-spacing:0;
+}
+.studio[data-view] #rows .pattern-tags .drop-20,
+.studio[data-view] #rows .pattern-tags .drop-15,
+.studio[data-view] #rows .pattern-tags .pace-sudden,
+.studio[data-view] #rows .pattern-tags .pace-gradual {color:var(--accent)}
+.studio[data-view] #rows .pattern-tags .drop-20::before {content:none}
+.studio[data-view] #rows .line-summary {margin:10px 0 0;padding-top:8px;border-color:var(--line)}
+.studio[data-view] #rows .line-summary b {color:var(--text)}
+.studio[data-view] #rows .line-source {white-space:normal;flex-wrap:wrap}
+
+/* One shared alignment for the contract, bookmaker and qualifying movement.
+   The title's metric stays explicit when the user changes the drop basis. */
+.studio[data-view] #rows .drop-highlights {
+  --highlight-cols:minmax(0,1fr) 21% 58px;
+  margin:14px 0 0;
+  border-top:1px solid var(--line);
+  padding-top:10px;
+  font:400 12.5px/1.4 var(--sans);
+}
+.studio[data-view] #rows .drop-highlights .dh-title,
+.studio[data-view] #rows .drop-highlights li {
+  display:grid;
+  grid-template-columns:var(--highlight-cols);
+  gap:5px;
+  align-items:baseline;
+}
+.studio[data-view] #rows .drop-highlights .dh-title {
+  color:var(--muted);
+  margin:0 0 6px;
+  font:470 11.5px/1.3 var(--sans);
+}
+.studio[data-view] #rows .dh-title::before {content:'Book';grid-column:2;grid-row:1}
+.studio[data-view]:lang(el) #rows .dh-title::before {content:'Εταιρεία'}
+.studio[data-view] #rows .drop-highlights .dh-title span {
+  grid-column:3;
+  grid-row:1;
+  text-align:right;
+  font-weight:inherit;
+  margin-left:-18px;
+}
+.studio[data-view]:lang(el) #rows .drop-highlights .dh-title span {margin-left:0}
+.studio[data-view] #rows .drop-highlights ol {gap:6px}
+.studio[data-view] #rows .drop-highlights li > span {display:contents}
+.studio[data-view] #rows .drop-highlights .dh-book {font:400 12px/1.4 var(--sans);color:var(--muted)}
+.studio[data-view] #rows .drop-highlights b {font:500 13px/1.4 var(--mono);text-align:right;color:var(--accent)}
+
+/* Multiple bookmakers and the expandable list of additional drops. */
+.studio[data-view] #rows .drop-market {margin:0;padding:0}
+.studio[data-view] #rows .bd-head {font:450 12px/1.45 var(--sans);color:var(--text);gap:3px 8px}
+.studio[data-view] #rows .bd-count {border:0;background:none;color:var(--muted);padding:0;font-weight:400;white-space:normal}
+.studio[data-view] #rows .book-drop {grid-template-columns:minmax(76px,.8fr) minmax(0,2fr);gap:2px 8px;padding:8px 0;align-items:baseline}
+.studio[data-view] #rows .bd-name {font:450 12px/1.4 var(--sans)}
+.studio[data-view] #rows .bd-name time {padding:0;color:var(--muted)}
+.studio[data-view] #rows .bd-prices {font:500 14px/1.4 var(--mono);letter-spacing:-.04em}
+.studio[data-view] #rows .bd-prices .apct {font-size:12px}
+.studio[data-view] #rows .book-drop .pattern-tags {grid-column:2;justify-content:flex-end;margin:0}
+.studio[data-view] #rows .pattern-tags span:last-child {margin-right:0}
+.studio[data-view] #rows .drop-extra {border:0;margin:6px 0 0;background:none}
+.studio[data-view] #rows .drop-extra summary {
+  color:var(--muted);
+  min-height:36px;
+  font:450 12px/1.4 var(--sans);
+  padding:6px 1px;
+  background:none;
+  gap:0;
+}
+.studio[data-view] #rows .drop-extra summary::after {margin-inline:12px 3px;border-width:0 1px 1px 0}
+.studio[data-view] #rows .drop-extra .drop-market {padding:12px 0 6px}
+
+/* Catalogue. Place the clock and market count over the fabric, leaving the
+   second line free for the league and the age of the current selection. */
+.studio[data-view="catalogue"] #rows .mcard {grid-template-columns:minmax(0,1fr) fit-content(36%)}
+.studio[data-view="catalogue"] #rows .studio-art {grid-area:1/1/2/-1;height:clamp(170px,15.2vw,252px)}
+.studio[data-view="catalogue"] #rows .studio-kits {width:70%;height:77%}
+.studio[data-view="catalogue"] #rows .mtop {
+  grid-area:1/1/2/-1;
+  place-self:start;
+  z-index:1;
+  margin:12px 50px 0 12px;
+  padding:3px 5px;
+  background:var(--cloth);
+  background:color-mix(in srgb,var(--cloth) 92%,transparent);
+}
+.studio[data-view="catalogue"] #rows .mmeta {grid-area:2/1/3/2;margin-top:16px}
+.studio[data-view="catalogue"] #rows .alert .atime {grid-area:2/2/3/3;margin:16px 0 0 10px;text-align:right}
+.studio[data-view="catalogue"] #rows .mteams {grid-column:1/-1;margin-top:6px;font-size:clamp(16px,1.26vw,21px)}
+.studio[data-view="catalogue"] #rows .abody,
+.studio[data-view="catalogue"] #rows .alist > .drop-market {grid-column:1/-1;margin-top:15px}
+.studio[data-view="catalogue"] #rows .drop-highlights,
+.studio[data-view="catalogue"] #rows .line-summary,
+.studio[data-view="catalogue"] #rows .amore {grid-column:1/-1}
+
+/* List. One clock and one observation age share the space under the two
+   names. Extras occupy their own row so expanding them never moves the pin. */
+.studio[data-view="list"] #rows .match-row {
+  --art-col:13%;
+  --head-col:29%;
+  --lead-col:28%;
+  --age-col:88px;
+  --gutter:clamp(16px,2vw,30px);
+  --price-size:17px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 28px;
+  column-gap:var(--gutter);
+  padding:24px 0;
+  border-bottom:1px solid var(--line);
+}
+.studio[data-view="list"] #rows .mcard {
+  grid-template-columns:var(--art-col) minmax(0,calc(var(--head-col) - var(--age-col))) var(--age-col) minmax(0,var(--lead-col)) minmax(0,1fr);
+  grid-template-rows:1fr auto 1fr;
+  align-items:center;
+}
+.studio[data-view="list"] #rows .studio-art {grid-area:1/1/4/2;height:98px;margin-right:var(--gutter)}
+.studio[data-view="list"] #rows .studio-kits {width:90%;height:96%}
+.studio[data-view="list"] #rows .mmeta {grid-area:1/2/2/4;align-self:end;margin-right:var(--gutter)}
+.studio[data-view="list"] #rows .mteams {grid-area:2/2/3/4;margin:5px var(--gutter) 6px 0;line-height:1.4}
+.studio[data-view="list"] #rows .studio-vs {display:none}
+.studio[data-view="list"] #rows .studio-away {display:block}
+.studio[data-view="list"] #rows .mtop {grid-area:3/2/4/3;align-self:start;padding-right:6px}
+.studio[data-view="list"] #rows .mcard:not(:has(.atime)) .mtop {grid-column-end:4}
+.studio[data-view="list"] #rows .alert .atime {grid-area:3/3/4/4;align-self:start;padding-top:1px}
+.studio[data-view="list"] #rows .abody,
+.studio[data-view="list"] #rows .alist > .drop-market {grid-area:1/4/4/5;margin-right:var(--gutter)}
+.studio[data-view="list"] #rows .drop-highlights {
+  grid-area:1/5/4/6;
+  margin:0;
+  padding:0 0 0 var(--gutter);
+  border:0;
+  border-left:1px solid var(--line);
+  font-size:12px;
+}
+.studio[data-view="list"] #rows .match-pin {position:static;place-self:center end;justify-items:end;grid-area:1/2/2/3}
+.studio[data-view="list"] #rows .line-summary,
+.studio[data-view="list"] #rows .amore {grid-column:4/-1}
+.studio[data-view="list"] #rows .drop-extra {grid-column:1/2;margin-left:var(--art-col)}
+@media(min-width:1041px) {
+  .studio[data-view="list"] #rows .mcard:not(:has(.drop-highlights)) .abody,
+  .studio[data-view="list"] #rows .mcard:not(:has(.drop-highlights)) .alist > .drop-market {
+    grid-column-end:-1;
+    margin:0;
+    max-width:32rem;
+  }
+}
+@media(max-width:1220px) {
+  .studio[data-view="list"] #rows .match-row {--head-col:27%;--price-size:16px;--gutter:16px}
+  .studio[data-view="list"] #rows .mteams {font-size:16px}
+  .studio[data-view] #rows .drop-highlights {--highlight-cols:minmax(0,1fr) 20% 54px;font-size:12px}
+  .studio[data-view] #rows .drop-highlights .dh-book {font-size:11px}
+}
+@media(max-width:1040px) {
+  .studio[data-view="list"] #rows .match-row {--art-col:17%;--head-col:39%;--age-col:78px}
+  .studio[data-view="list"] #rows .mcard {grid-template-columns:var(--art-col) minmax(0,calc(var(--head-col) - var(--age-col))) var(--age-col) minmax(0,1fr)}
+  .studio[data-view="list"] #rows .studio-art {height:85px}
+  .studio[data-view="list"] #rows .abody,
+  .studio[data-view="list"] #rows .alist > .drop-market {margin:0}
+  .studio[data-view="list"] #rows .drop-highlights {
+    grid-area:auto/2/auto/-1;
+    margin:12px 0 0;
+    padding:9px 0 0;
+    border-left:0;
+    border-top:1px solid var(--line);
+  }
+  .studio[data-view="list"] #rows .line-summary,
+  .studio[data-view="list"] #rows .amore {grid-column:2/-1}
+  .studio[data-view="list"] #rows .match-pin {align-self:start;margin-top:-10px}
+}
+@media(max-width:760px) {
+  .studio[data-view] #rows .abody {font-size:12px}
+  .studio[data-view] #rows .drop-highlights {margin-top:12px;padding-top:9px}
+  .studio[data-view] #rows .drop-highlights .dh-title {margin-bottom:5px;font-size:11px}
+  .studio[data-view] #rows .drop-highlights ol {gap:4px}
+  .studio[data-view="catalogue"] #rows .studio-art {height:clamp(156px,41vw,206px)}
+  .studio[data-view="catalogue"] #rows .studio-kits {width:66%;height:80%}
+  .studio[data-view="catalogue"] #rows .mtop {margin:8px 43px 0 8px}
+  .studio[data-view="catalogue"] #rows .match-pin {top:0;right:1px}
+  .studio[data-view="catalogue"] #rows .mmeta,
+  .studio[data-view="catalogue"] #rows .alert .atime {margin-top:13px}
+  .studio[data-view="catalogue"] #rows .mteams {font-size:clamp(17px,4.6vw,21px);margin-top:5px}
+  .studio[data-view="catalogue"] #rows .abody,
+  .studio[data-view="catalogue"] #rows .alist > .drop-market {margin-top:12px}
+  .studio[data-view="list"] #rows .match-row {
+    --meta-size:11px;
+    --price-size:18px;
+    --art-col:93px;
+    --gutter:15px;
+    --age-col:66px;
+    display:block;
+    padding:14px 0 9px;
+  }
+  .studio[data-view="list"] #rows .mcard {
+    grid-template-columns:var(--art-col) minmax(0,1fr) var(--age-col);
+    grid-template-rows:auto auto auto;
+  }
+  .studio[data-view="list"] #rows .studio-art {height:72px}
+  .studio[data-view="list"] #rows .mmeta {margin-right:30px}
+  .studio[data-view="list"] #rows .mteams {margin:4px 20px 4px 0;line-height:1.31}
+  .studio[data-view="list"] #rows .mtop .st {font-size:12px}
+  .studio[data-view="list"] #rows .alert .atime {justify-self:end;text-align:right}
+  .studio[data-view="list"] #rows .abody,
+  .studio[data-view="list"] #rows .alist > .drop-market {grid-area:auto/1/auto/-1;margin-top:9px}
+  .studio[data-view="list"] #rows .alert-title {margin-bottom:4px}
+  .studio[data-view="list"] #rows .abody .pattern-tags {margin-top:2px}
+  .studio[data-view="list"] #rows .drop-highlights {margin-top:9px;padding-top:7px}
+  .studio[data-view="list"] #rows .drop-highlights .dh-title {margin-bottom:4px}
+  .studio[data-view="list"] #rows .drop-highlights,
+  .studio[data-view="list"] #rows .line-summary,
+  .studio[data-view="list"] #rows .amore {grid-column:1/-1}
+  .studio[data-view="list"] #rows .drop-extra {margin:3px 0 -5px}
+  .studio[data-view="list"] #rows .match-pin {position:absolute;top:4px;right:0;margin:0}
+}
+@media(max-width:360px) {
+  .studio[data-view] #rows .match-row {--price-size:16px;--art-col:74px;--gutter:12px}
+  .studio[data-view] #rows .amove .apct {font-size:13px}
+  .studio[data-view] #rows .drop-highlights {--highlight-cols:minmax(0,1fr) 19% 48px;font-size:11px}
+  .studio[data-view] #rows .drop-highlights .dh-title,
+  .studio[data-view] #rows .drop-highlights li {gap:3px}
+  .studio[data-view] #rows .drop-highlights b {font-size:12px}
+}
+@media(hover:hover) {
+  .studio[data-view] #rows .mcard:hover .mteams,
+  .studio[data-view] #rows .match-pin:hover,
+  .studio[data-view] #rows .drop-extra summary:hover {color:var(--accent)}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .studio[data-view] #rows .studio-kits {transition:transform .45s ease-out}
+  .studio[data-view] #rows .mcard:hover .studio-kits {transform:scale(1.04)}
+}
