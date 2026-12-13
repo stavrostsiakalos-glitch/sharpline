@@ -1,6 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { normalizeResponse } from "./normalize.ts";
-import { readBudget, planBudget } from "./budget.ts";
+import { readBudget, planBudget, recordBytes, failureInfo, type Route, type Session } from "./budget.ts";
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { db: { schema: 'sharp' } });
 const endpoint = 'https://pinnfeed.io/v1/drops?minutes=3&min_pct=3&limit=200&main=true&specials=false';
@@ -12,76 +12,66 @@ async function secret(name: string) {
   return typeof data === 'string' && data.length ? data : null;
 }
 
-function retrySeconds(retry: string | null) {
-  if (retry && /^\d+$/.test(retry)) return Math.max(120, Math.min(Number(retry),86400));
-  const until = retry ? Date.parse(retry) : NaN;
-  if (Number.isFinite(until)) return Math.max(120, Math.min(86400,(until-Date.now())/1000));
-  return 600;
-}
-
-// Never persist headers, credentials, or arbitrary error text. Honour explicit
-// provider backoff separately from voluntary pacing of the remaining Free quota.
-async function observe(result:Response,route:'drops'|'events') {
+// Read each body exactly once, including failed replies and malformed JSON.
+// The cron ticket and two-minute slot claim serialize writes to this singleton.
+async function observe(result:Response,route:Route,session:Session) {
   const now=Date.now();
+  const raw=await result.arrayBuffer().catch(()=>null);
+  const size=raw?.byteLength??Number(result.headers.get('content-length'));
+  const bytes=Number.isSafeInteger(size)&&size>=0?size:0;
+  recordBytes(session,route,bytes,now);
+  let body=null;
+  try { if(raw)body=JSON.parse(new TextDecoder().decode(raw)); } catch { /* still account for the response */ }
   const budget=readBudget(result.headers,now);
-  const plan=planBudget(budget,now);
-  let blockedUntil=budget?.remaining===0?budget.reset:0;
-  let code:string|null=null;
-  if(result.status===429){
-    const body=await result.json().catch(()=>null);
-    code=['daily_quota','rate_limited','full_board_quota'].includes(body?.code)?body.code:'http_429';
-    const after=result.headers.get('retry-after');
-    const daily=code==='daily_quota'||code==='full_board_quota';
-    if(daily){
-      const reset=Number(body?.reset_at)*1000 || Date.parse(body?.reset_at);
-      const midnight=(Math.floor(now/86400000)+1)*86400000;
-      blockedUntil=Math.max(blockedUntil,budget?.reset ??
-        (Number.isFinite(reset)&&reset>now&&Math.abs(reset-midnight)<=60000?reset:midnight));
-    }
-    if(after||!blockedUntil)blockedUntil=Math.max(blockedUntil,now+retrySeconds(after)*1000);
-  }else if(!result.ok){
-    await result.body?.cancel();
-    code='http_'+result.status;
-    if(result.status===401 || result.status===403)blockedUntil=Math.max(blockedUntil,now+3600000);
-  }
+  // Headers reflect this call. When the metadata reply omits them, decrement
+  // the fresh drop allowance instead of switching back to an unlimited plan.
+  session.budget=budget??(session.budget?{...session.budget,remaining:Math.max(0,session.budget.remaining-1)}:null);
+  const plan=planBudget(session.budget,now,session);
+  const fault=result.ok?null:failureInfo(result.status,result.headers,body,now);
+  const exhausted=session.budget?.remaining===0;
+  const blockedUntil=Math.max(fault?.until??0,exhausted?session.budget!.reset:0,plan.stop?plan.waitUntil!:0);
+  const code=fault?.code??null;
+  const reason=code??(exhausted?'daily_quota':plan.stop??null);
   const stamp=new Date(now).toISOString();
+  const request={at:stamp,route,status:result.status,code,reason,bytes,
+    ...(fault?.usage?{provider_bytes:fault.usage}:{})};
   const pace=result.ok && !blockedUntil && plan.waitUntil?new Date(plan.waitUntil).toISOString():null;
   const {error}=await db.from('pinnfeed_poll').update({
-    last_request:{at:stamp,route,status:result.status,code},
-    ...(code?{last_failure:{at:stamp,route,status:result.status,code}}:{}),
+    last_request:request,traffic:session.traffic,
+    ...(code?{last_failure:request}:{}),
     ...(budget?{daily_budget:{...budget,at:stamp}}:{}),
     pace_until:pace,...(blockedUntil?{next_at:new Date(blockedUntil).toISOString()}:{})
   }).eq('singleton',true);
   if(error){
-    // A diagnostic write must not discard a valid batch. Retain the old
-    // one-column backoff path if the schema cache is temporarily behind.
+    // Keep an explicit deadline even if new diagnostic columns are unavailable.
     if(blockedUntil){
       const saved=await db.from('pinnfeed_poll').update({next_at:new Date(blockedUntil).toISOString()}).eq('singleton',true);
       if(saved.error && !result.ok)throw Error('backoff storage');
     }
-    return {metadata:false,code};
+    return {metadata:false,code,body};
   }
-  return {metadata:plan.metadata&&!blockedUntil,code};
+  return {metadata:plan.metadata&&!blockedUntil,code,body};
 }
 
 // Regular goals/games, corners and bookings can be separate event IDs with
 // identical teams and kickoff. Only the event catalog identifies those units.
-async function updateEventMetadata(key: string) {
+async function updateEventMetadata(key:string,session:Session) {
   const {data: pending, error} = await db.rpc('claim_pinnfeed_metadata');
   if (error || !Array.isArray(pending)) return {status:'storage'};
   if (!pending.length) return {status:'current'};
   const ids = new Set<number>(pending.map(row => Number(row.provider_event)).filter(id => Number.isSafeInteger(id) && id > 0));
   if (!ids.size) return {status:'current'};
   const url = new URL('https://pinnfeed.io/v1/events');
-  url.search = new URLSearchParams({event:[...ids].join(','),include_started:'true',limit:'1000'}).toString();
+  url.search = new URLSearchParams({event:[...ids].join(','),include_started:'true',limit:String(ids.size)}).toString();
   // Free allows one request per second for the whole account.
   await new Promise(resolve => setTimeout(resolve,1150));
   const result = await fetch(url,{headers:{'x-api-key':key,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
-  const info=await observe(result,'events');
+  session.calls++;
+  const info=await observe(result,'events',session);
   if (!result.ok) {
     return {status:'provider',http:result.status,reason:info.code};
   }
-  const {events} = await result.json();
+  const events=info.body?.events;
   if (!Array.isArray(events)) return {status:'invalid_catalog'};
   const rows = events.filter(e => e && ids.has(e.id) && typeof e.units === 'string' && e.units.trim() &&
     typeof e.home === 'string' && e.home.trim() && typeof e.away === 'string' && e.away.trim() &&
@@ -109,15 +99,18 @@ Deno.serve(async req => {
     const claim = await db.rpc('claim_pinnfeed_poll');
     if (claim.error) return response(503,{status:'storage'});
     if (claim.data !== true) return response(200,{status:'waiting'});
+    const {data:state,error}=await db.from('pinnfeed_poll').select('traffic,calls').eq('singleton',true).single();
+    if(error || !state || !Array.isArray(state.traffic) || !Number.isInteger(state.calls))return response(503,{status:'storage'});
+    const session:Session={traffic:state.traffic,calls:state.calls,budget:null};
     const upstream = await fetch(endpoint,{headers:{'x-api-key':key,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
-    const info=await observe(upstream,'drops');
+    const info=await observe(upstream,'drops',session);
     if (!upstream.ok) {
       return response(502,{status:'provider',http:upstream.status,reason:info.code});
     }
     const headerDelay = upstream.headers.get('x-data-delay-seconds');
     // Free REST is documented as thirty seconds delayed even if a proxy strips its header.
     const delay = headerDelay === null ? 30 : /^\d+$/.test(headerDelay) ? Number(headerDelay) : NaN;
-    const rows = normalizeResponse(await upstream.json(),Date.now(),delay);
+    const rows = normalizeResponse(info.body,Date.now(),delay);
     let inserted = 0;
     if (rows.length) {
       const result = await db.from('pinnfeed_drops').upsert(rows,{onConflict:'provider_event,market_id,selection,moved_at',ignoreDuplicates:true,count:'exact'});
@@ -125,7 +118,7 @@ Deno.serve(async req => {
       inserted = result.count ?? 0;
     }
     let metadata;
-    try { metadata = info.metadata?await updateEventMetadata(key):{status:'reserved_for_drops'}; }
+    try { metadata = info.metadata?await updateEventMetadata(key,session):{status:'reserved_for_drops'}; }
     catch { metadata = {status:'unavailable'}; }
     return response(200,{status:'ok',observed:rows.length,inserted,delay_seconds:delay,metadata});
   } catch {

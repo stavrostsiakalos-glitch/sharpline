@@ -59,18 +59,40 @@ async function send(token:string,chat:number,text:string,html=false,thread?:numb
   return result;
 }
 
-type Notice={provider:string; down:boolean; last:string|null; resume:string|null};
+type Notice={provider:string; down:boolean; last:string|null; resume:string|null; reason?:string|null; route?:string|null};
+// Only known labels reach the chat. The provider may include URLs or credentials in its response.
+const pinnReasons=new Map([
+  ['daily_quota','Εξαντλήθηκε το ημερήσιο όριο κλήσεων'],
+  ['bandwidth_quota','Εξαντλήθηκε το ημερήσιο όριο δεδομένων'],
+  ['daily_data_cap','Εξαντλήθηκε το ημερήσιο όριο δεδομένων της δοκιμής'],
+  ['full_board_quota','Εξαντλήθηκε το ημερήσιο όριο πλήρων λήψεων'],
+  ['rate_limited','Περιορισμός συχνότητας κλήσεων'],
+  ['http_429','Περιορισμός από το PinnFeed (429) · άγνωστο όριο'],
+  ['http_401','Το PinnFeed απέρριψε το κλειδί πρόσβασης (401)'],
+  ['http_403','Το PinnFeed αρνήθηκε την πρόσβαση (403)'],
+  ['http_5xx','Σφάλμα διακομιστή του PinnFeed (5xx)'],
+  ['local_data_limit','Το SharpLine έφτασε το δικό του όριο δεδομένων'],
+  ['local_call_limit','Το SharpLine έφτασε το δικό του όριο κλήσεων'],
+]);
 function feedText(changes:Notice[]){
   const labels:Record<string,string>={infersports:'InferSports',moviodds:'bet365 AU · MoviOdds',
     pinnfeed:'PinnFeed',propline:'PropLine','1xbet':'1xBet'};
   const time=new Intl.DateTimeFormat('el-GR',{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit',
     hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-  const fmt=(s:string)=>time.format(new Date(s));
+  const fmt=(s:string|null)=>s && Number.isFinite(Date.parse(s))?time.format(new Date(s)):'';
   return ['SharpLine · Πηγές',...changes.map(n=>{
-    const title=labels[n.provider];
-    if(!n.down)return '🟢 '+title+' · Επανήλθε'+(n.last?' '+fmt(n.last):'');
-    if(n.resume)return '🟠 '+title+' · Παύση μέχρι '+fmt(n.resume);
-    return '🔴 '+title+' · Χωρίς ενημέρωση'+(n.last?' από '+fmt(n.last):'');
+    const title=Object.hasOwn(labels,n.provider)?labels[n.provider]:'Πηγή';
+    const last=fmt(n.last), resume=fmt(n.resume);
+    if(!n.down)return '🟢 '+title+' · Επανήλθε'+(last?' '+last:'');
+    if(n.provider==='pinnfeed'){
+      const route=n.route==='drops'?' · Πτώσεις':n.route==='events'?' · Στοιχεία αγώνων':'';
+      const reason=pinnReasons.get(n.reason??'')??'Χωρίς ενημέρωση · άγνωστη αιτία';
+      return (resume?'🟠 ':'🔴 ')+title+route+'\n'+reason+
+        (last?'\nΤελευταία ενημέρωση '+last:'')+
+        (resume?'\nΕπόμενη προσπάθεια από '+resume:'');
+    }
+    if(resume)return '🟠 '+title+' · Παύση μέχρι '+resume;
+    return '🔴 '+title+' · Χωρίς ενημέρωση'+(last?' από '+last:'');
   }),'Ώρες Ελλάδας'].join('\n');
 }
 async function notifyFeeds(token:string,chat:number){
