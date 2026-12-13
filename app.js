@@ -15,6 +15,30 @@ const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sha
   BET365_5D:{name:'bet365 · 5DollarFootballAPI',freshMs:600000,via:'5DollarFootballAPI'},
   BOVADA:{name:'Bovada',freshMs:600000,via:'PropLine World'},
   PAMESTOIXIMA:{name:'Pame Stoixima',freshMs:600000,via:'PropLine'} };
+// A feed can introduce a bookmaker between catalogue refreshes. The feed
+// prefix determines its quote policy even if the optional catalogue is offline.
+// Legacy feeds can also use free-form names, including spaces, dots and accents.
+const validBookCode=book=>typeof book==='string' && !!book.trim() && !Object.hasOwn(Object.prototype,book) && !/[\x00-\x1f<>]/.test(book);
+const isOddsLinkBook=book=>book==='PINNACLE_OL'||(typeof book==='string'&&book.startsWith('OL_'));
+const isPropLineBook=book=>book==='PINNACLE_PL'||(typeof book==='string'&&book.startsWith('PL_'))||!!BOOKS[book]?.via?.startsWith('PropLine');
+function bookFeed(book){
+  if(isOddsLinkBook(book))return 'OddsLink';
+  if(isPropLineBook(book))return 'PropLine';
+  if(BOOKS[book]?.via)return BOOKS[book].via;
+  if(book==='BET365_MOVI')return 'MoviOdds';
+  if(book==='1XBET'||book==='22BET')return '1xBet';
+  if(book==='PINNACLE')return 'PinnFeed';
+  return 'InferSports';
+}
+function bookInfo(book){
+  if(Object.hasOwn(BOOKS,book))return BOOKS[book];
+  if(validBookCode(book) && (isOddsLinkBook(book)||isPropLineBook(book))){
+    const feed=bookFeed(book), label=book.slice(3).replaceAll('_',' ');
+    BOOKS[book]={name:label+' · '+feed,via:feed==='PropLine'?'PropLine World':feed,
+      freshMs:feed==='OddsLink'?75*60000:600000,comparisonOnly:feed==='OddsLink'};
+    return BOOKS[book];
+  }
+}
 const MKT = {HTFT:slText('Ημίχρονο / Τελικό'), '1X2':slText('Τελικό αποτέλεσμα'), HDP:slText('Χάντικαπ'), TOT:slText('Σύνολο'), COR:slText('Κόρνερ'), CRD:slText('Κάρτες')};
 const PERIOD = {FT:slText('Αγώνας'),B365_GAME:slText('Αγώνας · bet365'),GR_GAME:slText('Αγώνας · ελληνικές εταιρείες'), '1H':slText('1ο ημίχρονο'), '2H':slText('2ο ημίχρονο'), H1:slText('1ο ημίχρονο'), H2:slText('2ο ημίχρονο')};
 const footballSports=new Set(['futbol','football','soccer']);
@@ -123,17 +147,18 @@ const alertCache=new Map();
 // The all-sports profile supplies starting settings for a sport's first visit.
 const BOOK_UNIVERSE=['PINNACLE','CROWN','PANDA','SABA','FB','M8BET','SBOBET','IMSPORTS','TSPORTS','BTI','CMD368','WBET','UG','FONBET','BET365','1XBET','22BET','NOVA88','HKJC','MACAU','STOIXIMAN','NOVIBET','PAMESTOIXIMA','PINNACLE_PL','BOVADA','UNIBET','SAZKA','BETMGM','BET365_5D'];
 const BOOKLABEL={M8BET:'M88',IMSPORTS:'IM Sports',TSPORTS:'T-Sports',WBET:'Wbet',FONBET:'Fonbet',BET365:'Bet365','1XBET':'1xBet','22BET':'22Bet',PANDA:'Panda',SABA:'SABA',FB:'FB',BTI:'BTI',CMD368:'CMD368',UG:'UG'};
-const bookName=b=>(BOOKS[b]&&BOOKS[b].name)||BOOKLABEL[b]||b;
-const quoteFreshMs=book=>BOOKS[book]?.freshMs??(BOOKS[book]?.you?90000:180000);
+const bookName=b=>bookInfo(b)?.name||BOOKLABEL[b]||b;
+const quoteFreshMs=book=>bookInfo(book)?.freshMs??(BOOKS[book]?.you?90000:180000);
 const bookmakerCount=books=>new Set(books.map(bookmakerIdentity)).size;
-const FDEF={books:null, lowerLeagues:false, marketVersion:2, markets:['HDP','TOT','1X2','COR','CRD','HTFT'], lineTypes:['Q','H','W'], oddsMin:1, oddsMax:0, minDrop:3, dropBasis:'total', lineMin:0, lineMax:0, hoursMin:0, hoursMax:72, minLimit:0, basketLineMax:0};
+const FDEF={books:null, excludedBooks:[], lowerLeagues:false, marketVersion:2, markets:['HDP','TOT','1X2','COR','CRD','HTFT'], lineTypes:['Q','H','W'], oddsMin:1, oddsMax:0, minDrop:3, dropBasis:'total', lineMin:0, lineMax:0, hoursMin:0, hoursMax:72, minLimit:0, basketLineMax:0};
 restoreSportProfile();
-const bookOn=b=> !F.books || F.books.includes(b);
+// All mode tracks exclusions so newly discovered operators stay enabled.
+const bookOn=b=>Array.isArray(F.books)?F.books.includes(b):!F.excludedBooks?.includes(b);
 function lineKind(x){ const f=Math.abs(+x)%1; if(f<0.12||f>0.88) return 'W'; if(f>0.38&&f<0.62) return 'H'; return 'Q'; }
 function normSig(r){ return {book:r.book,mtype:r.mtype,selection:r.selection,
   line:(r.line!=null?r.line:(r.line_to!=null?r.line_to:r.line_from)),odds_from:r.odds_from,pct:r.pct, lineChanged:r.line_from!=null && r.line_to!=null && +r.line_from!==+r.line_to}; }
 function passMarket(o,sport){
-  if(BOOKS[o.book]?.comparisonOnly)return false;
+  if(isOddsLinkBook(o.book)||BOOKS[o.book]?.comparisonOnly)return false;
   if(worldOn())return true;
   if(!bookOn(o.book)) return false;
   if(!F.markets.includes(o.mtype)) return false;
@@ -273,8 +298,11 @@ function filterBoardAlerts(e,withLines,minimum,log=false){
     return true;
   });
   const totals=totalDropMode()&&!log;
-  if((minimum>1||totals)&&result.length){
-    const groups=marketDrops(e,result,minimum,totals?row=>pricePaths.meetsTotal(row,F.minDrop,e.id):undefined);
+  if((minimum!==1||totals)&&result.length){
+    // Zero denotes exactly one brand in the newest window for the contract.
+    // Never scan backwards for a lone move once a second book has followed.
+    const windows=marketDrops(e,result,Math.max(1,minimum),totals?row=>pricePaths.meetsTotal(row,F.minDrop,e.id):undefined);
+    const groups=minimum===0?windows.filter(g=>g.rows.length===1):windows;
     const leads=groups.map(g=>g.lead);
     if(withLines&&(leads.length||minimum===1))for(const r of result)if(r.lineChanged)leads.push(r);
     groupedLeads.set(leads,groups);
@@ -293,13 +321,13 @@ function dropBooksKey(){return worldOn()?'worldDropBooks':'dropBooks'}
 function minimumDropBooks(){
   if(moveMode!=='drops')return 1;
   const n=sportTabs[filter]?.[dropBooksKey()];
-  return [1,2,3].includes(n)?n:(!worldOn()&&confirmedOnly?2:1);
+  return [0,1,2,3].includes(n)?n:(!worldOn()&&confirmedOnly?2:1);
 }
 function setDropBooks(n){
   sportTabs[filter]={...sportTabs[filter],[dropBooksKey()]:n};
   lastDropQuery='';
 }
-function requireBooks(){return moveMode==='drops'?minimumDropBooks()>1:confirmedOnly}
+function requireBooks(){return moveMode==='drops'?minimumDropBooks()!==1:confirmedOnly}
 // Use today's fixture status and kickoff, never the number of minutes to kickoff at signal time.
 function startsWithinHour(e,now=Date.now()){
   const remaining=Date.parse(e.start_ts)-now;
@@ -699,7 +727,7 @@ function compareCard(rows,fixture){
     const cells=bookset.map(b=>groups[k][b]);
     const label=escapeText(A[4]+' · '+marketText({period:A[3],mtype:mt,selection:sel,line:ln===''?null:ln},fixture));
     const tds=cells.map(c=>{ if(!c) return '<td class="r num faint">—</td>';
-      if(c.book==='PINNACLE_OL')return `<td class="r num" title="${slText('Ώρα καταγραφής')} ${shownTime(c.seen_at)}">${num(c.odds)}<br><small>${slText('Πηγή')} ${shownTime(c.source_at)}</small></td>`;
+      if(isOddsLinkBook(c.book))return `<td class="r num" title="${slText('Ώρα καταγραφής')} ${shownTime(c.seen_at)}">${num(c.odds)}<br><small>${slText('Πηγή')} ${shownTime(c.source_at)}</small></td>`;
       const o=+c.odds; return `<td title="${slText('Τελευταία αλλαγή')} ${clockTime(c.quote_at||c.ts)}${c.source_at?' · '+slText('Ώρα καταγραφής')+' '+clockTime(c.source_at):''}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
     return `<tr><td class="mkcol">${label}</td>${tds}</tr>`;}).join('');
   return `<details class="card comparison"><summary>${slText('Πίνακας ανά στοιχηματική (')}${bookmakerCount(bookset)})</summary>
@@ -819,7 +847,7 @@ function detailAlerts(e,{summary=false}={}){
 function renderLeadQuote(e,alert=detailAlerts(e,{summary:true})[0]){
   const target=document.getElementById('lead-latest');
   if(!target)return;
-  if(BOOKS[alert?.book]?.comparisonOnly || archivedSignal(alert) || (alert?.stage==='pre' && historicalPre(e)) || (alert?.stage==='live' && !activeLive(e))){target.hidden=true;target.textContent='';return;}
+  if(isOddsLinkBook(alert?.book) || (alert?.book&&!worldOn()&&!bookOn(alert.book)) || archivedSignal(alert) || (alert?.stage==='pre' && historicalPre(e)) || (alert?.stage==='live' && !activeLive(e))){target.hidden=true;target.textContent='';return;}
   const phase={pre:'Pre-match',live:'Live'}[alert?.stage];
   const firstObservation=Date.parse(alert?.observedAt || alert?.collectedAt || alert?.ts);
   const source=eventById.get(alert?.sourceId);
@@ -843,7 +871,7 @@ function renderDetail(refresh=false){
   const current=eventById.get(cur);
   const e=current&&displayFixture(current);
   const pad=document.getElementById('dpad');
-  if(!e){ pad.innerHTML=''; pad.removeAttribute('data-event'); return; }
+  if(!e){ if(typeof softWatch!=='undefined')softWatch.cancel(); pad.innerHTML=''; pad.removeAttribute('data-event'); return; }
   const groupKey=e.id+'-'+sourcesFor(e).map(x=>x.id).join('-');
   if(pad.dataset.event!==String(e.id) || pad.dataset.group!==groupKey || !pad.querySelector('#market-desk')){
     pad.dataset.group=groupKey;
@@ -851,6 +879,7 @@ function renderDetail(refresh=false){
        <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="${slText('Αγαπημένη διοργάνωση')}"></button> <button type="button" class="league-edit" id="edit-league" aria-haspopup="dialog"></button></div>
        <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
        <section id="lead-move" aria-label="${slText('Τελευταία κίνηση')}"></section>
+       <details id="soft-watch" hidden><summary></summary><div class="soft-watch-body" aria-live="polite"></div></details>
        <details id="signal-info"><summary>${slText('Στοιχεία σήματος και πηγές')}</summary>
          <div class="insight-body">
            <div id="signal-timing" aria-live="polite"></div>
@@ -881,6 +910,7 @@ function renderDetail(refresh=false){
   linePaths.detail(e,primary?[primary,...selectedAlerts]:selectedAlerts);
   const lead=document.getElementById('lead-move');lead.hidden=!primary;lead.innerHTML=leadMove(primary,e);renderLeadQuote(e,primary);
   matchInsights.attach(e,primary);
+  if(typeof softWatch!=='undefined')softWatch.attach(e,primary);
   document.getElementById('move-sequence').innerHTML=movementSequence(e,primary);
   document.getElementById('log-title').textContent=slText('Κινήσεις αγώνα (')+selectedAlerts.length+')';
   document.getElementById('match-alerts').innerHTML=selectedAlerts.map(a=>alertLine(a,false,e)).join('') || `<div class="amore">${slText('Δεν υπάρχουν κινήσεις με τα επιλεγμένα φίλτρα.')}</div>`;
@@ -1244,13 +1274,137 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){retryAt=D
 // Advanced filters.
 function fchip(cls,val,label,on){ return `<label class="fchip${on?' on':''}"><input type="checkbox" class="${cls}" value="${escapeText(val)}"${on?' checked':''}>${escapeText(label)}</label>`; }
 function fnum(id,val){ return `<input class="fnum" id="${id}" type="number" step="0.05" value="${val}">`; }
-function buildFilterPanel(){
-  const seen=new Set([...BOOK_UNIVERSE,...(F.books||[])]);
-  for(const id in signalsBy) signalsBy[id].forEach(s=>seen.add(s.book));
-  for(const rows of Object.values(movesBy)) rows.forEach(s=>seen.add(s.book));
+const feedBooks=new Set();
+let fetchingBooks=false, lastBookFetch=0;
+function registerFeedBooks(rows){
+  for(const row of rows){
+    const code=row?.book;
+    if(!validBookCode(code))continue;
+    const existing=bookInfo(code), prefixed=/^(OL|PL)_/.test(code);
+    const feed=!prefixed && typeof row.feed==='string' && row.feed.trim()?row.feed.trim():bookFeed(code);
+    const label=typeof row.label==='string'?row.label.trim():'';
+    const name=prefixed&&label?label+' · '+feed:existing?.name||label||bookName(code);
+    BOOKS[code]={...existing,name,via:existing?.via||feed};
+    feedBooks.add(code);
+  }
+}
+async function loadFeedBooks(){
+  if(!sb?.rpc || fetchingBooks || Date.now()-lastBookFetch<60000)return;
+  fetchingBooks=true;
+  try {
+    let request=sb.rpc('feed_book_list');
+    if(request.abortSignal && globalThis.AbortSignal?.timeout)request=request.abortSignal(AbortSignal.timeout(6000));
+    const {data,error}=await request;
+    if(error||!Array.isArray(data)||!data.length)return;
+    registerFeedBooks(data);
+    lastBookFetch=Date.now();
+    const picker=document.querySelector('#fpanel:not([hidden]) .book-filter');
+    if(picker)renderBookOptions(picker);
+  } catch {
+    // Older servers can still use the built-in list and observed prices.
+  } finally { fetchingBooks=false; }
+}
+function filterBooks(){
+  const seen=new Set(feedBooks.size?feedBooks:[...BOOK_UNIVERSE,...Object.keys(BOOKS)]);
+  for(const code of F.books||F.excludedBooks||[])seen.add(code);
+  for(const rows of Object.values(signalsBy))rows.forEach(s=>seen.add(s.book));
+  for(const rows of Object.values(movesBy))rows.forEach(s=>seen.add(s.book));
   desk.rows.forEach(s=>seen.add(s.book));
-  const books=[...seen].filter(b=>!BOOKS[b]?.comparisonOnly);
-  const bk=books.map(b=>fchip('fbk',b,bookName(b),bookOn(b))).join('');
+  return [...seen].filter(validBookCode).sort((a,b)=>bookName(a).localeCompare(bookName(b)));
+}
+function bookOption(code){
+  const name=bookName(code).split(' · ')[0], feed=bookFeed(code);
+  const suffix=isOddsLinkBook(code)?(slEnglish?' · compare only':' · μόνο σύγκριση'):'';
+  const checked=bookOn(code);
+  return `<label class="fchip${checked?' on':''}" data-feed="${escapeText(feed)}">
+    <input class="fbk" type="checkbox" value="${escapeText(code)}"${checked?' checked':''}>
+    <span>${escapeText(name)}<small>${escapeText(feed+suffix)}</small></span></label>`;
+}
+function bookPicker(){
+  const search=slEnglish?'Bookmaker or feed':'Εταιρεία ή πηγή';
+  return `<div class="book-filter">
+    <div class="book-search">
+      <input type="search" aria-label="${search}" placeholder="${search}">
+      <select aria-label="${slEnglish?'Feed':'Πηγή'}"></select>
+    </div>
+    <div class="book-actions">
+      <button type="button" class="fbtn" data-check="all"></button>
+      <button type="button" class="fbtn" data-check="none"></button>
+      <span role="status"></span>
+    </div>
+    <div class="book-choices"></div>
+  </div>`;
+}
+function renderBookOptions(picker){
+  const books=filterBooks(), select=picker.querySelector('select'), prev=select.value;
+  const feeds=[...new Set(books.map(bookFeed))].sort();
+  select.innerHTML=`<option value="">${slEnglish?'All feeds':'Όλες οι πηγές'}</option>`+
+    feeds.map(feed=>`<option${feed===prev?' selected':''}>${escapeText(feed)}</option>`).join('');
+  const list=picker.querySelector('.book-choices');
+  const focused=list.contains(document.activeElement)?document.activeElement.value:null;
+  list.innerHTML=books.map(bookOption).join('');
+  updateBookSearch(picker);
+  if(focused)[...list.querySelectorAll('input')].find(input=>input.value===focused)?.focus({preventScroll:true});
+}
+function updateBookSearch(picker){
+  const q=picker.querySelector('input[type="search"]').value.trim().toLowerCase();
+  const feed=picker.querySelector('select').value, scoped=!!(q||feed);
+  let count=0, selected=0;
+  for(const chip of picker.querySelectorAll('.fchip')){
+    const input=chip.querySelector('input');
+    chip.hidden=(feed!==''&&chip.dataset.feed!==feed) ||
+      !(bookName(input.value)+' '+bookFeed(input.value)+' '+input.value).toLowerCase().includes(q);
+    if(!chip.hidden){count++;if(input.checked)selected++;}
+  }
+  const [all,none]=picker.querySelectorAll('button');
+  all.textContent=scoped?(slEnglish?'Select results':'Επιλογή όλων'):(slEnglish?'All':'Όλες');
+  none.textContent=scoped?(slEnglish?'Clear results':'Αποεπιλογή'):(slEnglish?'None':'Καμία');
+  all.disabled=none.disabled=!count;
+  picker.querySelector('[role=status]').textContent=count?selected+' / '+count:(slEnglish?'No matches':'Χωρίς αποτέλεσμα');
+  return scoped;
+}
+// Preserve old explicit allowlists. “All” includes future companies, while
+// “None” starts an explicit list. Narrowing a search never resets hidden rows.
+function selectBooks(codes,checked,entireList){
+  if(entireList){
+    F.books=checked?null:[];
+    F.excludedBooks=[];
+    return;
+  }
+  const explicit=Array.isArray(F.books), keys=new Set(explicit?F.books:F.excludedBooks);
+  for(const code of codes)if(explicit===checked)keys.add(code);else keys.delete(code);
+  if(explicit)F.books=[...keys];else F.excludedBooks=[...keys];
+}
+function bindBookPicker(el){
+  const picker=el.querySelector('.book-filter');
+  renderBookOptions(picker);
+  picker.oninput=picker.onchange=e=>{
+    e.stopPropagation();
+    if(e.target.classList.contains('fbk')){
+      if(e.type!=='change')return;
+      selectBooks([e.target.value],e.target.checked,false);
+      e.target.closest('.fchip').classList.toggle('on',e.target.checked);
+      readPanel();
+    }else picker.querySelector('.book-choices').scrollTop=0;
+    updateBookSearch(picker);
+  };
+  picker.onclick=e=>{
+    const action=e.target.dataset.check;
+    if(!action)return;
+    const scoped=updateBookSearch(picker), checked=action==='all';
+    const rows=[...picker.querySelectorAll('.fchip:not([hidden]) input')];
+    selectBooks(rows.map(r=>r.value),checked,!scoped);
+    for(const input of rows){
+      input.checked=checked;
+      input.closest('.fchip').classList.toggle('on',checked);
+    }
+    updateBookSearch(picker);
+    readPanel();
+  };
+  loadFeedBooks();
+}
+loadFeedBooks();
+function buildFilterPanel(){
   const mk=[['HDP',slText('Χάντικαπ')],['TOT',slText('Σύνολα (Over/Under)')],['1X2',slText('Τελικό αποτέλεσμα (1Χ2)')],['HTFT',slText('Ημίχρονο / Τελικό')+' (1/2 · 2/1)'],['COR',slText('Κόρνερ')],['CRD',slText('Κάρτες')]].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');
   const lt=[['Q',slText('Τέταρτα (0.25, 0.75)')],['H',slText('Μισές (0.5, 1.5)')],['W',slText('Ακέραιες (0, 1, 2)')]].map(a=>fchip('flt',a[0],a[1],F.lineTypes.includes(a[0]))).join('');
   const el=document.getElementById('fpanel');
@@ -1258,7 +1412,7 @@ function buildFilterPanel(){
   el.oninput=el.onchange=null;
   el.innerHTML=`
     <div class="ftitle">${slText('Φίλτρα ·')} ${escapeText(sportOptionLabel(sportFilter))} <span>${slText('Αποθήκευση ανά άθλημα σε αυτή τη συσκευή')}</span></div>
-    <div class="frow"><span class="flab">${slText('Στοιχηματικές')}</span><div class="fset">${bk}</div></div>
+    <div class="frow"><span class="flab">${slText('Στοιχηματικές')}</span>${bookPicker()}</div>
     <div class="frow"><span class="flab">${slText('Αγορές')}</span><div class="fset">${mk}</div></div>
     <div class="frow"><span class="flab">${slText('Τύπος γραμμής')}</span><div class="fset">${lt}</div></div>
     <div class="frow"><span class="flab">${slText('Απόδοση πριν από την πτώση')}</span><div class="fset">${fnum('foMin',F.oddsMin)}<span class="fdash">–</span>${fnum('foMax',F.oddsMax)} <span class="funit">${slText('0 στο μέγιστο = χωρίς όριο')}</span></div></div>
@@ -1269,13 +1423,12 @@ function buildFilterPanel(){
     <div class="frow ffoot"><button class="fbtn" id="fReset">${slText('↺ Επαναφορά προεπιλογών')}</button><button class="fbtn prim" id="fClose">${slText('Εφαρμογή & κλείσιμο')}</button></div>`;
   el.oninput=el.onchange=readPanel;
   el.querySelectorAll('.fchip input').forEach(cb=>cb.addEventListener('change',()=>cb.closest('.fchip').classList.toggle('on',cb.checked)));
+  bindBookPicker(el);
   document.getElementById('fReset').onclick=()=>{ F={...FDEF}; saveBoardPrefs(); syncBoardControls(); buildFilterPanel(); renderRows(); renderDetail(); };
   document.getElementById('fClose').onclick=()=>{ el.hidden=true; document.getElementById('filt').classList.remove('on'); };
 }
 function readPanel(){
   const el=document.getElementById('fpanel');
-  const bks=[...el.querySelectorAll('.fbk')], onB=bks.filter(x=>x.checked).map(x=>x.value);
-  F.books = onB.length===bks.length ? null : onB;
   F.markets=[...el.querySelectorAll('.fmk:checked')].map(x=>x.value);
   F.lineTypes=[...el.querySelectorAll('.flt:checked')].map(x=>x.value);
   const g=id=>parseFloat((document.getElementById(id)||{}).value);

@@ -2,7 +2,6 @@
 'use strict';
 const {slText,slLocale,slEnglish}=typeof module!=='undefined' && module.exports ? require('./language.js') : window;
 const sport={futbol:slText('⚽ Ποδόσφαιρο'),table_tennis:slText('🏓 Πινγκ πονγκ'),basket:slText('🏀 Μπάσκετ'),tennis:slText('🎾 Τένις')};
-const books={BET365_MOVI:'bet365 AU',M8BET:'M88','1XBET':'1xBet',CROWN:'Crown',NOVA88:'Nova88',MACAU:'Macau',PINNACLE:'Pinnacle',STOIXIMAN:'Stoiximan',NOVIBET:'Novibet',PAMESTOIXIMA:'Pame Stoixima'};
 const num=(n,k=2)=>n.toFixed(k).replace('.',slEnglish?'.':',');
 const signed=n=>(n>0?'+':'')+num(n,3);
 const percent=n=>num(n*100,1)+'%';
@@ -188,7 +187,7 @@ async function refresh(){
   data=res;
   if($('save').checked){try{localStorage.setItem(tokenName,key)}catch{}}
   $('password').value=key;$('unlock').hidden=true;$('report').hidden=false;
-  rows=res.rows.map(x=>({...x,grade:settle(x),day:date(x.at),sport:typeof sportOptionLabel==='function'?sportOptionLabel(x.s):sport[x.s]||x.s,book:books[x.b]||x.b||slText('Άγνωστη'),league:x.l||slText('Άγνωστη'),
+  rows=res.rows.map(x=>({...x,grade:settle(x),day:date(x.at),sport:typeof sportOptionLabel==='function'?sportOptionLabel(x.s):sport[x.s]||x.s,book:bookName(x.b)||slText('Άγνωστη'),league:x.l||slText('Άγνωστη'),
     stage:x.c[1]==='live'?'Live':'Pre-match',band:x.o==null?slText('Άγνωστη'):bands[x.o<1.6?0:x.o<1.7?1:x.o<2?2:x.o<2.5?3:x.o<=3?4:5],
     drop:x.d==null?slText('Άγνωστη'):drops[x.d<10?0:x.d<15?1:x.d<20?2:x.d<25?3:x.d<30?4:5]}));
   $('message').textContent=`${slText('Δεδομένα από')} `+(data.first?date(data.first)+'/'+data.first.slice(0,4):'—')+` ${slText('· Ώρα Ελλάδας · Ανάκτηση')} `+new Date().toLocaleTimeString(slLocale,{timeZone:'Europe/Athens'});

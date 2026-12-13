@@ -19,13 +19,13 @@ const withMarkets = (...markets) => ({...fixture, bookmakers:[{...book, markets}
 const prices = (h,d,a) => withMarkets({...ft, outcomes:ft.outcomes.map((o,i) => ({...o,price:[a,h,d][i]}))});
 const expected = {
   id:fixture.id, home:'Home FC', away:'Away FC', league:'australia_a_league',
-  ko:iso(3600000), source_at:iso(-60000), h:2.45, d:3.5, a:3.1
+  ko:iso(3600000), prices:[{book:"PINNACLE_OL",source_at:iso(-60000), h:2.45, d:3.5, a:3.1}]
 };
 
-test('Pinnacle FT 1X2 uses names and the market timestamp, ignoring other books and periods', () => {
+test('All FT 1X2 sources use names and the market timestamp, ignoring other periods', () => {
   const row = withMarkets({...ft,period:'1h'}, {...ft,key:'totals'}, ft);
   row.bookmakers.unshift({...book, key:'bet365'});
-  assert.deepEqual(normalize([row], now), [expected]);
+  assert.deepEqual(normalize([row], now), [{...expected,prices:[{...expected.prices[0],book:"OL_BET365"},...expected.prices]}]);
   assert.deepEqual(normalize([withMarkets({...ft,period:'full',outcomes:[...ft.outcomes].reverse()})], now), [expected]);
 });
 
@@ -45,7 +45,7 @@ test('rejects invalid envelopes, wrong sport, started or non-scheduled fixtures 
 test('freshness boundaries apply to the market even when the book itself just updated', () => {
   for (const offset of [-75*60000,0,5000]) {
     const row = withMarkets({...ft,last_update:iso(offset)});
-    assert.equal(normalize([row],now)[0].source_at,iso(offset));
+    assert.equal(normalize([row],now)[0].prices[0].source_at,iso(offset));
   }
   for (const last_update of [null,undefined,'bad',now,iso(-75*60000-1),iso(5001)]) {
     assert.deepEqual(normalize([withMarkets({...ft,last_update})],now), []);
@@ -56,7 +56,7 @@ test('freshness boundaries apply to the market even when the book itself just up
 
 test('missing, ambiguous, point or partial lines cannot supply FT quotes', () => {
   for (const row of [
-    {...fixture,bookmakers:[{...book,key:'bet365'}]}, {...fixture,bookmakers:[book,book]},
+    {...fixture,bookmakers:[{...book,key:''}]}, {...fixture,bookmakers:[book,book]},
     withMarkets(null,{}), withMarkets(ft,ft), withMarkets({...ft,period:'1h'}),
     withMarkets({...ft,key:'h2h_3_way'}), withMarkets({...ft,outcomes:ft.outcomes.slice(0,2)}),
     withMarkets({...ft,outcomes:[...ft.outcomes,ft.outcomes[0]]}),
@@ -81,4 +81,69 @@ test('duplicate IDs or ambiguous pairings are excluded, preserving unrelated fix
     assert.deepEqual(normalize([fixture,other,duplicate],now), [{...expected,id:'second',ko:iso(7200000)}]);
   }
   assert.equal(normalize([fixture,other],now).length,2);
+});
+
+test('Normalize unknown vendors without whitelists, including an event without Pinnacle',()=>{
+  const keys=['bet365','4casters','future_book','future-book','3new','pinnacle_ol'];
+  const received=new Set();
+  const [row]=normalize([{...fixture,bookmakers:keys.map(key=>({...book,key}))}],now,received);
+  assert.deepEqual(row.prices.map(p=>p.book),['OL_BET365','OL_4CASTERS','OL_FUTURE_BOOK','OL_FUTURE-BOOK','OL_3NEW','OL_PINNACLE_OL']);
+  assert.deepEqual([...received],row.prices.map(p=>p.book));
+  assert.equal(row.prices.some(p=>p.book==='PINNACLE_OL'),false);
+});
+
+test('Bad, duplicate and stale sources are isolated. Count received keys before validating prices',()=>{
+  const received=new Set();
+  const [row]=normalize([{...fixture,bookmakers:[
+    ...[null,1,'bad key','<strong>','__proto__','x'.repeat(65),'\n','bad\n','not|valid'].map(key=>({...book,key})),
+    null,book,{...book,key:'bookX'},{...book,key:'BOOKX'},{...book,key:'bad',markets:[ft,ft]},
+    {...book,key:'old',markets:[{...ft,last_update:iso(-76*60000)}]},
+    {...book,key:'no_draw',markets:[{...ft,outcomes:ft.outcomes.slice(0,2)}]},
+    {...book,key:'local',markets:[{...ft,last_update:iso(-1000)}]}
+  ]}],now,received);
+  assert.deepEqual(row.prices,[...expected.prices,{...expected.prices[0],book:'OL_LOCAL',source_at:iso(-1000)}]);
+  assert.deepEqual([...received],['PINNACLE_OL','OL_BOOKX','OL_BAD','OL_OLD','OL_NO_DRAW','OL_LOCAL']);
+});
+
+test('Different books do not turn two ambiguous source fixtures into a verified match',()=>{
+  const alt={...fixture,id:'alt',bookmakers:[{...book,key:'bet365'}]};
+  assert.deepEqual(normalize([fixture,alt],now),[]);
+});
+
+test('One hourly call for 300 fixtures and 53 books posts compact fixture groups without a bookmaker filter',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {stripTypeScriptTypes}=await import('node:module');
+  const vm=await import('node:vm');
+  const src=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/poll-oddslink/index.ts',import.meta.url),
+    'utf8').replace(/^import .*$/gm,''));
+  let handler,finish;
+  const calls=[];
+  const bookmakers=Array.from({length:53},(_,i)=>({...book,key:i?'company_'+i:'pinnacle'}));
+  const body=Array.from({length:300},(_,i)=>({...fixture,id:'fixture_'+i,commence_time:iso(3600000+i*60000),bookmakers}));
+  const fetch=async(url,args)=>{
+    const u=new URL(url);
+    if(u.hostname==='oddslink.app'){
+      calls.push(u);
+      return Response.json(body,{headers:{'x-requests-remaining':'947'}});
+    }
+    if(u.pathname.endsWith('/oddslink_claim'))return Response.json(42);
+    if(u.pathname.endsWith('/oddslink_finish')){
+      finish=JSON.parse(args.body);
+      return Response.json(300);
+    }
+    throw Error('unexpected path');
+  };
+  vm.runInNewContext(src,{normalize,fetch,Response,AbortSignal,Date:class extends Date{static now(){return now;}},
+    Deno:{serve:f=>handler=f,env:{get:k=>k==='SUPABASE_URL'?'https://example.test':'test-key'}}});
+  const result=await handler(new Request('https://example.test',{method:'POST',headers:{'X-SharpLine-Cron':'a'.repeat(64)}}));
+  assert.equal(result.status,204);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].searchParams.has('bookmakers'),false);
+  assert.equal(calls[0].searchParams.get('markets'),'h2h');
+  assert.equal(finish.p_count,300);
+  assert.equal(finish.p_remaining,947);
+  assert.equal(finish.p_rows.books.length,53);
+  assert.equal(finish.p_rows.fixtures.length,300);
+  assert.ok(finish.p_rows.fixtures.every(f=>f.prices.length===53));
+  assert.ok(JSON.stringify(finish).length<2_000_000);
 });

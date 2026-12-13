@@ -124,6 +124,20 @@ test('Tudelano has one card, two full-time away drops and three additional marke
   assert.equal(api("setDropBooks(2);F.books=['CROWN'];alertCache.clear();visible().length"),0);
 });
 
+test('Only one counts brands on the newest contract window without hiding the history',()=>{
+  const store=new Map(),api=scanner(recorded(),store);
+  assert.equal(api('setDropBooks(0); const e=visible()[0];boardAlerts(e).length'),3);
+  assert.equal(api("boardAlerts(e).some(a=>a.mtype==='1X2'&&a.period==='FT')"),false);
+  assert.equal(api('detailAlerts(e).length'),5);
+  api('saveBoardPrefs()');
+  assert.equal(scanner(recorded(),store)('minimumDropBooks()'),0);
+  const data=recorded();
+  data.signals=data.signals.filter(a=>a.period==='FT'&&a.mtype==='1X2');
+  assert.equal(scanner(data)('includeQuiet=true;setDropBooks(0);visible().length'),0);
+  data.signals[1].book='PL_BET365';
+  assert.equal(scanner(data)('setDropBooks(0);visible().length'),1);
+});
+
 test('Equal-time markets keep the lead used for sorting, sudden drops and match detail',()=>{
   const first=drop('BOVADA',0,{selection:'HOME'});
   const groups=collect([first,drop('CROWN'),drop('BET365_MOVI')]);

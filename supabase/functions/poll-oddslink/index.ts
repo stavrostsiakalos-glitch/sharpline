@@ -2,7 +2,8 @@ import {normalize} from "./normalize.ts";
 
 // Deployed with verify_jwt=false. The one-use ticket is issued by the database
 // and consumed atomically before accessing OddsLink. Neither key leaves its host.
-const resource = "https://oddslink.app/v1/sports/soccer/odds?markets=h2h&bookmakers=pinnacle&oddsFormat=decimal&dateFormat=iso";
+// Omitting bookmakers requests all sources in this single, hourly call.
+const resource = "https://oddslink.app/v1/sports/soccer/odds?markets=h2h&oddsFormat=decimal&dateFormat=iso";
 const reply = (status:number) => new Response(null, {status, headers:{"cache-control":"no-store"}});
 async function rpc(name:string, args:Record<string,unknown>) {
   const role = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -33,6 +34,7 @@ Deno.serve(async (req:Request)=>{
     if(!Number.isSafeInteger(id)||id<=0)return reply(403);
     const secret=Deno.env.get("SHARPLINE_ODDSLINK_KEY");
     let state="missing_key",remaining:number|null=null,backoff=0,count=0;
+    const received=new Set<string>();
     let rows:ReturnType<typeof normalize>=[];
     if(secret){
       try{
@@ -46,14 +48,14 @@ Deno.serve(async (req:Request)=>{
           const body=await res.json();
           if(Array.isArray(body)&&body.length<=10000){
             count=body.length;
-            rows=normalize(body,Date.now());
+            rows=normalize(body,Date.now(),received);
             state=rows.length?"ok":count?"no_valid_prices":"empty";
           }else state="invalid_payload";
         }else await res.body?.cancel();
       }catch{state="provider_error"}
     }
     const finish=(result:string,items:typeof rows)=>rpc("oddslink_finish",{
-      p_id:id,p_result:result,p_count:count,p_rows:items,
+      p_id:id,p_result:result,p_count:count,p_rows:{fixtures:items,books:[...received].sort()},
       p_remaining:remaining,p_retry:backoff
     });
     try{

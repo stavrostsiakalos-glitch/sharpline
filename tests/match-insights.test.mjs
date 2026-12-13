@@ -67,12 +67,26 @@ test('A snapshot, a future time or a copied poll stamp never substitutes for a p
   const {timing}=setup().insights;
   for(const change of [{quoteAt:null,sourceAt:price.quoteAt},{observedAt:null},{collectedAt:'bad'},{baselineStage:'live'},
     {lf:1},{quoteAt:price.collectedAt},{observedAt:'2026-12-13T06:29:10Z'},{collectedAt:'2026-12-13T08:30:00Z'},
-    {book:'BET365_5D'},{book:'STOIXIMAN',observedAt:price.quoteAt},{book:'PINNACLE_PL',observedAt:price.quoteAt}]){
+    {book:'BET365_5D'},{book:'STOIXIMAN',observedAt:price.quoteAt},{book:'PINNACLE_PL',observedAt:price.quoteAt},
+    {book:'PL_UNLISTED',observedAt:price.quoteAt}]){
     const t=timing({...price,...change});
     assert.equal(t.source,null);assert.equal(t.delay,null);
   }
   assert.equal(timing(alerts[0]).delay,null);
   assert.equal(timing(alerts[0]).recorded,Date.parse(alerts[0].ts));
+});
+test('Timing for 100 books uses bounded lookups and matches every source individually',async()=>{
+  const c=setup(),controller=new AbortController();
+  const rows=Array.from({length:100},(_,i)=>({...alerts[0],book:'PL_REGIONAL_'+i}));
+  Object.defineProperty(c,'response',{get(){
+    const books=c.calls.at(-1).params.find(p=>p[0]==='book')[1];
+    return {data:books.map(book=>({...samples[0],book}))};
+  }});
+  const results=await c.insights.resolve(rows,controller.signal);
+  assert.equal(results.length,100);
+  assert.ok(results.every(t=>t.delay===c.insights.timing(price).delay));
+  assert.equal(c.calls.length,4);
+  assert.ok(c.calls.every(call=>call.signal===controller.signal));
 });
 test('No timing reads on board renders, only one lookup when expanded, and no late overwrite on fixture change',async()=>{
   const c=setup(),info=c.nodes['signal-info'],panel=c.nodes['signal-timing'];

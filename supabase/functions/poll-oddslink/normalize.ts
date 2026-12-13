@@ -1,7 +1,7 @@
 type Fields = Record<string, unknown>;
-type Quote = {
-  id: string; home: string; away: string; league: string;
-  ko: string; source_at: string; h: number; d: number; a: number;
+type Quote = {book:string; source_at:string; h:number; d:number; a:number};
+type Fixture = {
+  id:string; home:string; away:string; league:string; ko:string; prices:Quote[];
 };
 
 function object(value: unknown): value is Fields {
@@ -13,6 +13,14 @@ function label(value: unknown): value is string {
     value.trim() === value && !value.includes('\0');
 }
 
+// Keep sources separate even for the same brand on other feeds. Do not lose
+// punctuation distinctions or silently map an unknown key onto an existing one.
+function bookCode(key:unknown) {
+  if(typeof key!=='string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(key))return;
+  const canonical=key.toUpperCase();
+  return canonical==='PINNACLE'?'PINNACLE_OL':'OL_'+canonical;
+}
+
 // dateFormat=iso returns UTC. Don't let Date.parse coerce numbers or roll
 // invalid dates (e.g. 31 February) into apparently valid future kickoffs.
 function timestamp(value: unknown) {
@@ -21,18 +29,9 @@ function timestamp(value: unknown) {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19) ? ms : NaN;
 }
 
-function quote(fixture: Fields, now: number): Quote | undefined {
-  const {id, home_team: home, away_team: away, league, bookmakers} = fixture;
-  if (fixture.sport_key !== 'soccer' || fixture.status !== 'scheduled' || fixture.is_live !== false ||
-      !label(id) || !label(home) || !label(away) || !object(league) || !label(league.key) ||
-      new Set([home.toLowerCase(), away.toLowerCase(), 'draw']).size !== 3 ||
-      !Array.isArray(bookmakers)) return;
-  const ko = timestamp(fixture.commence_time);
-  if (!(ko > now)) return;
-
-  const books = bookmakers.filter(b => object(b) && b.key === 'pinnacle');
-  if (books.length !== 1 || !Array.isArray(books[0].markets)) return;
-  const markets = books[0].markets.filter((m: unknown) => object(m) && m.key === 'h2h' &&
+function quote(book:string, listing:Fields, home:string, away:string, ko:number, now:number):Quote|undefined {
+  if(!Array.isArray(listing.markets))return;
+  const markets = listing.markets.filter((m): m is Fields => object(m) && m.key === 'h2h' &&
     (m.period === undefined || m.period === 'full'));
   if (markets.length !== 1) return;
   const market = markets[0];
@@ -54,23 +53,44 @@ function quote(fixture: Fields, now: number): Quote | undefined {
   // three-way books without excluding legitimate longshots or integer odds.
   const implied = 1 / h + 1 / d + 1 / a;
   if (implied < 0.9 || implied > 1.35) return;
-  return {id, home, away, league: league.key, ko: new Date(ko).toISOString(),
-    source_at: new Date(source).toISOString(), h, d, a};
+  return {book,source_at:new Date(source).toISOString(),h,d,a};
 }
 
-export function normalize(payload: unknown, now: number): Quote[] {
+// One fixture per source ID keeps the match cardinality independent of the
+// number of bookmakers. Only the duplicate or malformed book is discarded.
+export function normalize(payload: unknown, now: number, received=new Set<string>()): Fixture[] {
   if (!Array.isArray(payload) || !Number.isFinite(now)) return [];
   const ids = new Set<string>(), repeated = new Set<string>();
-  const byFixture = new Map<string, Quote | null>();
+  const byFixture = new Map<string, Fixture | null>();
   for (const fixture of payload) {
-    if (!object(fixture) || !label(fixture.id)) continue;
-    if (ids.has(fixture.id)) repeated.add(fixture.id);
-    ids.add(fixture.id);
-    const row = quote(fixture, now);
-    if (!row) continue;
+    if (!object(fixture)) continue;
+    const {id, home_team:home, away_team:away, league, bookmakers}=fixture;
+    const books=new Map<string, Fields|null>();
+    if(Array.isArray(bookmakers))for(const b of bookmakers){
+      if(!object(b))continue;
+      const code=bookCode(b.key);
+      if(!code)continue;
+      received.add(code);
+      books.set(code,books.has(code)?null:b);
+    }
+    if (!label(id)) continue;
+    if (ids.has(id)) repeated.add(id);
+    ids.add(id);
+    if (fixture.sport_key !== 'soccer' || fixture.status !== 'scheduled' || fixture.is_live !== false ||
+        !label(home) || !label(away) || !object(league) || !label(league.key) ||
+        new Set([home.toLowerCase(), away.toLowerCase(), 'draw']).size !== 3) continue;
+    const ko=timestamp(fixture.commence_time);
+    if (!(ko > now)) continue;
     // Two source IDs for the same fixture (even reversed) are ambiguous.
-    const key = JSON.stringify([row.league, row.ko, ...[row.home, row.away].sort()]);
-    byFixture.set(key, byFixture.has(key) ? null : row);
+    const key=JSON.stringify([league.key, ko, ...[home,away].sort()]);
+    if(byFixture.has(key)){byFixture.set(key,null);continue}
+    const prices:Quote[]=[];
+    for(const [code,listing] of books){
+      if(!listing)continue;
+      const row=quote(code,listing,home,away,ko,now);
+      if(row)prices.push(row);
+    }
+    byFixture.set(key,{id,home,away,league:league.key,ko:new Date(ko).toISOString(),prices});
   }
-  return [...byFixture.values()].filter((row): row is Quote => row !== null && !repeated.has(row.id));
+  return [...byFixture.values()].filter((row): row is Fixture => row!==null && !!row.prices.length && !repeated.has(row.id));
 }

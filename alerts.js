@@ -5,7 +5,8 @@ function quoteNumber(value) {
 }
 
 function bookmakerIdentity(book) {
-  const code = String(book || '').trim().toUpperCase();
+  // A feed identifier distinguishes selectable prices, not independent confirmations.
+  const code = String(book || '').trim().toUpperCase().replace(/^(?:PL|OL)_/, '');
   return ['BET365_MOVI','BET365_5D'].includes(code) ? 'BET365' : ['PINNACLE_PL','PINNACLE_OL'].includes(code) ? 'PINNACLE' : code;
 }
 

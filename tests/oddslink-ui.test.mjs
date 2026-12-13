@@ -32,7 +32,7 @@ function setup(){
     block(app,'const BOOKLABEL=','const FDEF='),block(app,'function passMarket','function fmtKick'),
     app.match(/const num=.*;/)[0],app.match(/const BOOKCOLOR=.*;/)[0],app.match(/const bookColor=.*;/)[0],
     block(app,'function compareCard','function timeago'),
-    block(quality,'async function optionalOddsLink','(() => {'),
+    quality.slice(0,quality.indexOf('(() => {')),
     block(desk,'const escapeText','async function paged'),desk.slice(desk.indexOf('function eventIds')),
     'Object.assign(this,{desk,bookmakerCount,bookColor,bookName,quoteFreshMs});'
   ].join('\n'),ctx);
@@ -61,6 +61,55 @@ test('Only a complete pre-match 1X2 snapshot with fresh provider and capture tim
     const mixed=trial.map(row=>({...row,[field]:time(-75)}));
     assert.equal(c.activeDeskQuotes(mixed).length,0);
   }
+});
+
+test('A malformed or outdated book cannot suppress other complete OddsLink books',()=>{
+  const c=setup();
+  const quotes=(book,patch={})=>trial.map(r=>({...r,book,...patch}));
+  const good=quotes('OL_REGIONAL_1'),partial=quotes('OL_PARTIAL'),duplicate=quotes('OL_DUPLICATE');
+  const rows=[other,...trial,...good,...partial.slice(1),{...partial[0],book:'OL_DIFFERENT'},
+    ...duplicate,duplicate[0],...quotes('OL_STALE',{source_at:time(-75)})];
+  assert.deepEqual(c.activeDeskQuotes(rows),[other,...trial,...good]);
+  assert.equal(c.passSig({...good[0],pct:-22},'futbol',3),false);
+  assert.equal(c.quoteFreshMs('PL_REGIONAL_1'),600000);
+  assert.equal(c.quoteFreshMs('OL_REGIONAL_1'),75*60000);
+  assert.equal(c.bookmakerCount(['PL_REGIONAL_1','OL_REGIONAL_1']),1);
+});
+
+test('100 hourly books retain their own prices and expiries and can be filtered without another request',async()=>{
+  const c=setup(),quotes=c.elements['all-quotes'],market=c.elements['market-desk'];
+  const books=Array.from({length:100},(_,i)=>'OL_REGION_'+i);
+  const hourly=books.flatMap((book,i)=>trial.map(r=>({...r,book,source_at:time(i===99?-74:-50),seen_at:time(-45)})));
+  let requests=0;
+  c.paged=async()=>[{...other,book:'PL_REGION_0',source_at:time(-1),seen_at:time(-1)}];
+  c.sb.rpc=async()=>{requests++;return {data:hourly};};
+  c.worldOn=()=>false;
+  c.bookOn=()=>true;
+  await c.openDesk(fixture);
+  await settle();
+  assert.equal(c.desk.rows.length,301);
+  assert.match(market.innerHTML,/100 στοιχηματικές · 101 πηγές/);
+  assert.match(market.innerHTML,/Πηγή 08:46:00/);
+  assert.match(market.innerHTML,/Πηγή 09:10:00/);
+  assert.match(quotes.innerHTML,/REGION 99 · OddsLink/);
+  assert.match(quotes.innerHTML,/REGION 0 · PropLine/);
+  assert.equal(c.pending.delay,60000);
+  c.advance(c.pending.delay);
+  c.pending.fn();
+  assert.equal(c.desk.rows.length,298);
+  assert.doesNotMatch(quotes.innerHTML+market.innerHTML,/REGION 99/);
+  assert.match(market.innerHTML,/99 στοιχηματικές · 100 πηγές/);
+  assert.equal(c.pending.delay,24*60000);
+  c.bookOn=b=>b==='OL_REGION_0';
+  await c.openDesk(fixture);
+  assert.equal(c.desk.rows.length,298);
+  assert.doesNotMatch(quotes.innerHTML+market.innerHTML,/PropLine|REGION 1/);
+  assert.match(market.innerHTML,/1 στοιχηματική/);
+  assert.match(quotes.innerHTML,/REGION 0 · OddsLink/);
+  c.worldOn=()=>true;
+  await c.openDesk(fixture);
+  assert.match(market.innerHTML,/99 στοιχηματικές · 100 πηγές/);
+  assert.equal(requests,1);
 });
 
 test('Comparison shows distinct source and capture times and expires without a network refresh',()=>{
@@ -163,17 +212,22 @@ test('Bookmaker updates identify the hourly source and flag an expired observati
   c.sb={rpc:name=>name==='book_updates'?{data:[{...stamp,book:'CROWN'},stamp]}:
     name==='oddslink_stamp'?new Promise(resolve=>{release=resolve}):null};
   c.window=c;
-  vm.runInContext(read('quality.js'),c);
+  vm.runInContext(quality.slice(quality.indexOf('(() => {')),c);
   await drawer.ontoggle();
   assert.equal(panel.rows.length,1);
   assert.equal(panel.rows[0].cells[0].textContent,'Crown');
-  release({data:[stamp,stamp]});
+  const regional={...stamp,book:'OL_REGIONAL',stamp:time(-12)};
+  release({data:[stamp,stamp,{...regional,stamp:time(-76)},regional,{...regional,stamp:time(-55)},
+    {...stamp,book:'OL_BAD',stamp:'invalid'},{...stamp,book:'OL_WRONG_KIND',kind:'drop'}]});
   await settle();
-  assert.equal(panel.rows.length,2);
+  assert.equal(panel.rows.length,3);
   assert.equal(panel.rows[1].cells[0].textContent,'Pinnacle · OddsLink · ανά ώρα');
   assert.equal(panel.rows[1].cells[1].textContent,'08:46:00');
+  assert.equal(panel.rows[2].cells[0].textContent,'REGIONAL · OddsLink · ανά ώρα');
+  assert.equal(panel.rows[2].cells[1].textContent,'09:48:00');
   c.advance(60000);
   await drawer.ontoggle();
   assert.equal(panel.rows[1].className,'feedOld');
   assert.match(panel.rows[1].cells[1].textContent,/Παλιά ένδειξη/);
+  assert.equal(panel.rows[2].className,'');
 });

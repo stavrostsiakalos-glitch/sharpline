@@ -5,6 +5,13 @@ const contractLabel = r => r.phase+' · '+marketText(r,r.fixture);
 const clockTime = ts => athens.clock(ts);
 const desk = {id:null, sourceKey:'', rows:[], key:null, minutes:60, book:'', revision:0, history:0};
 
+function hourlyQuote(book){
+  return typeof isOddsLinkBook==='function' ? isOddsLinkBook(book) : book==='PINNACLE_OL'||book?.startsWith('OL_');
+}
+function deskBookOn(book){
+  return (typeof worldOn==='function' && worldOn()) || typeof bookOn!=='function' || bookOn(book);
+}
+
 function groupsForDesk(rows) {
   const groups = new Map();
   for (const row of rows) {
@@ -18,7 +25,7 @@ function groupsForDesk(rows) {
 
 function freshQuote(r,now=Date.now()) {
   if(!r.seen_at) return false;
-  if(r.book==='PINNACLE_OL'){
+  if(hourlyQuote(r.book)){
     return [r.source_at,r.seen_at].every(ts=>{
       const age=now-Date.parse(ts);
       return age>=-5000 && age<quoteFreshMs(r.book);
@@ -29,16 +36,25 @@ function freshQuote(r,now=Date.now()) {
   return age>=-5000 && age<=quoteFreshMs(r.book);
 }
 
-// Do not mix partial snapshots or stitch prices across a paired fixture.
+// Validate each bookmaker independently. Never combine outcomes from two
+// different bookmakers, captures or paired fixtures to complete a snapshot.
 function activeDeskQuotes(rows,now=Date.now()){
-  const trial=rows.filter(r=>r.book==='PINNACLE_OL');
-  if(!trial.length)return rows;
-  const complete=trial.length===3 && new Set(trial.map(r=>r.selection)).size===3 &&
-    trial.every(r=>r.event_id===trial[0].event_id && r.seen_at===trial[0].seen_at &&
-      r.source_at===trial[0].source_at && r.stage==='pre' && r.sourceStatus==='pre' &&
-      Date.parse(r.kickoff)>now && r.period==='FT' && r.mtype==='1X2' && r.line==null &&
-      ['HOME','DRAW','AWAY'].includes(r.selection) && r.odds>1 && r.odds<1000 && freshQuote(r,now));
-  return complete ? rows : rows.filter(r=>r.book!=='PINNACLE_OL');
+  const snapshots=new Map(), rejected=new Set();
+  for(const row of rows){
+    if(!hourlyQuote(row.book))continue;
+    if(!snapshots.has(row.book))snapshots.set(row.book,[]);
+    snapshots.get(row.book).push(row);
+  }
+  for(const [book,quotes] of snapshots){
+    const [first]=quotes;
+    const complete=quotes.length===3 && new Set(quotes.map(r=>r.selection)).size===3 &&
+      quotes.every(r=>r.event_id===first.event_id && r.seen_at===first.seen_at && r.source_at===first.source_at &&
+        r.stage==='pre' && r.sourceStatus==='pre' && Date.parse(r.kickoff)>now &&
+        r.period==='FT' && r.mtype==='1X2' && r.line==null && ['HOME','DRAW','AWAY'].includes(r.selection) &&
+        r.odds>1 && r.odds<1000 && freshQuote(r,now));
+    if(!complete)rejected.add(book);
+  }
+  return rejected.size ? rows.filter(r=>!rejected.has(r.book)) : rows;
 }
 
 function quotePhase(stage,ts,source,book) {
@@ -62,7 +78,7 @@ function bestDeskQuotes(rows,key,{sources,incidents,moves,enabled,now=Date.now()
     const {book,event_id,stage,period,mtype,line,selection}=row;
     const fixture=fixtures.get(event_id);
     const identity=bookmakerIdentity(book), price=quoteNumber(row.odds);
-    if(!identity || BOOKS[book]?.comparisonOnly || !enabled(book) || !(price>1 && price<1000) ||
+    if(!identity || hourlyQuote(book) || BOOKS[book]?.comparisonOnly || !enabled(book) || !(price>1 && price<1000) ||
        !period || !mtype || !selection || contract(row)!==key ||
        (line!=null && !Number.isFinite(quoteNumber(line))) ||
        (line==null && ['HDP','TOT'].includes(mtype)) ||
@@ -109,7 +125,7 @@ function watchDeskQuotes(el,rows){
     clearTimeout(desk.bestExpiry);
     const fixture=eventById.get(desk.id);
     const {best,until}=bestDeskQuotes(rows,desk.key,{sources:fixture && incidentsReadable?sourcesFor(fixture):[],
-      incidents:incidentsBy,moves:movesBy,enabled:bookOn});
+      incidents:incidentsBy,moves:movesBy,enabled:deskBookOn});
     badges.forEach((badge,i)=>{
       const row=rows[i];
       badge.hidden=!best.has(row);
@@ -129,29 +145,47 @@ function renderDeskControls(keepHistory=false) {
   if (!el) return;
   const history=keepHistory && el.querySelector('#desk-history'), previousKey=desk.key;
   const historyExpanded=!!el.querySelector('#desk-history details[open]');
-  const groups=groupsForDesk(desk.rows);
-  if (!groups.size) { el.textContent=slText('Δεν υπάρχουν καταγεγραμμένες αποδόσεις για τον αγώνα.'); return; }
+  const priorTable=el.querySelector('.desk-quotes');
+  const priorScroll=priorTable?.scrollTop;
+  const groups=groupsForDesk(desk.rows.filter(r=>deskBookOn(r.book)));
+  if (!groups.size) {
+    clearTimeout(desk.bestExpiry);
+    desk.updateBest=null;
+    el.textContent=desk.rows.length ? slText('Δεν υπάρχουν αποδόσεις με τα επιλεγμένα φίλτρα.') :
+      slText('Δεν υπάρχουν καταγεγραμμένες αποδόσεις για τον αγώνα.');
+    return;
+  }
   const options=[...groups].sort((a,b)=>bookmakerCount([...b[1].keys()])-bookmakerCount([...a[1].keys()]) ||
     contractLabel([...a[1].values()][0]).localeCompare(contractLabel([...b[1].values()][0]),'el',{numeric:true}));
   if (!groups.has(desk.key)) desk.key=options[0][0];
   const rows=[...groups.get(desk.key).values()].sort((a,b)=>Number(freshQuote(b))-Number(freshQuote(a)) || Date.parse(b.ts)-Date.parse(a.ts) || bookName(a.book).localeCompare(bookName(b.book)));
   if (!rows.some(r=>r.book===desk.book)) desk.book='';
   const operators=bookmakerCount(rows.map(r=>r.book));
-  const trial=rows.find(r=>r.book==='PINNACLE_OL');
+  const hourly=rows.some(r=>hourlyQuote(r.book));
   const tableTime=ts=>Number.isFinite(Date.parse(ts)) ? clockTime(ts) : '—';
-  const quoteRows=rows.map(r=>`<tr><th scope="row"><i style="background:${bookColor(r.book)}"></i>${escapeText(bookName(r.book))}</th>
-      <td>${num(r.odds)}<span class="best-quote" hidden></span></td><td>${r===trial?'—':tableTime(r.quote_at||r.ts)}</td>
-      <td class="${freshQuote(r)?'':'old-quote'}">${r===trial?shownTime(r.seen_at):r.seen_at ? tableTime(r.source_at || r.seen_at)+(freshQuote(r)?'':` ${slText('· παλαιότερη καταγραφή')}`):'—'}</td></tr>`).join('');
+  const quoteRows=rows.map(r=>{
+    const snapshot=hourlyQuote(r.book),fresh=freshQuote(r);
+    const name=bookName(r.book),feed=typeof bookFeed==='function' ? bookFeed(r.book) : '';
+    const source=feed&&!name.includes(feed) ? `<small>${escapeText(feed)}</small>` : '';
+    const recorded=snapshot ? `${shownTime(r.seen_at)}<small>${slText('Πηγή')} ${shownTime(r.source_at)}</small>` :
+      r.seen_at ? tableTime(r.source_at || r.seen_at)+(fresh?'':` ${slText('· παλαιότερη καταγραφή')}`) : '—';
+    return `<tr><th scope="row"><i style="background:${bookColor(r.book)}"></i>${escapeText(name)}${source}</th>
+      <td>${num(r.odds)}<span class="best-quote" hidden></span></td><td>${snapshot?'—':tableTime(r.quote_at||r.ts)}</td>
+      <td class="${fresh?'':'old-quote'}">${recorded}</td></tr>`;
+  }).join('');
   el.innerHTML=`<label class="contract-select">${slText('Επιλογή αγοράς')}
     <select id="desk-contract">${options.map(([k,rs])=>`<option value="${escapeText(k)}" ${k===desk.key?'selected':''}>${escapeText(contractLabel([...rs.values()][0]))} (${bookmakerCount([...rs.keys()])})</option>`).join('')}</select></label>
     <div class="desk-summary"><h3>${slText('Ιστορικό αποδόσεων')}</h3>
       <label><select id="desk-range" aria-label="${slText('Χρονικό παράθυρο')}">${[15,60,180,720].map(m=>`<option value="${m}" ${m===desk.minutes?'selected':''}>${m<60?m+` ${slText('λεπτά')}`:m===60?slText('1 ώρα'):m/60+` ${slText('ώρες')}`}</option>`).join('')}</select></label></div>
     <div id="desk-history" aria-live="polite"></div>
     <div class="desk-summary"><h3>${slText('Τελευταίες αποδόσεις')}</h3><span>${operators} ${operators===1?slText('στοιχηματική'):slText('στοιχηματικές')}${rows.length>operators?' · '+rows.length+` ${slText('πηγές')}`:''}</span></div>
-    <table class="desk-table"><thead><tr><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th><th title="${slText('Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής')}">${slText('Ώρα αλλαγής')}</th><th>${slText('Ώρα καταγραφής')}</th></tr></thead><tbody>${quoteRows}</tbody></table>
-    ${trial?`<div class="chart-key">${slText('OddsLink · 1Χ2 πριν την έναρξη · Έλεγχος ανά ώρα, μόνο για σύγκριση.')} ${slText('Πηγή')} ${shownTime(trial.source_at)}</div>`:''}
+    <div class="desk-quotes"><table class="desk-table"><thead><tr><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th><th title="${slText('Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής')}">${slText('Ώρα αλλαγής')}</th><th>${slText('Ώρα καταγραφής')}</th></tr></thead><tbody>${quoteRows}</tbody></table></div>
+    ${hourly?`<div class="chart-key">${slText('OddsLink · 1Χ2 πριν την έναρξη · Έλεγχος ανά ώρα, μόνο για σύγκριση.')}</div>`:''}
     ${rows.some(r=>r.book==='BET365_5D')?`<div class="chart-key">${slText('bet365 · 5DollarFootballAPI · Η ώρα δείχνει πότε καταγράψαμε την αλλαγή. Η εταιρεία δεν δίνει ακριβή ώρα αλλαγής.')}</div>`:''}
     ${rows.some(r=>BOOKS[r.book]?.via==='PropLine')?`<div class="chart-key">${slText('Ελληνικές εταιρείες · PropLine · Μόνο πριν την έναρξη · Οι αποδόσεις έχουν μετατραπεί σε δεκαδικές.')}</div>`:''}`;
+  const table=el.querySelector('.desk-quotes');
+  if(priorTable && table && priorTable.dataset.contract===desk.key)table.scrollTop=priorScroll;
+  if(table)table.dataset.contract=desk.key;
   el.querySelector('#desk-contract').onchange=e=>{desk.key=e.target.value; desk.book=''; renderDeskControls();};
   el.querySelector('#desk-range').onchange=e=>{desk.minutes=Number(e.target.value); loadHistory();};
   watchDeskQuotes(el,rows);
@@ -175,7 +209,8 @@ async function loadHistory(expanded=false) {
   if (!area || !desk.key) return;
   const rev=++desk.history;
   const [phase,period,mtype,selection,line]=JSON.parse(desk.key);
-  const scope=desk.rows.filter(r=>!BOOKS[r.book]?.comparisonOnly && contract(r)===desk.key);
+  const scope=desk.rows.filter(r=>deskBookOn(r.book) && !hourlyQuote(r.book) &&
+    !BOOKS[r.book]?.comparisonOnly && contract(r)===desk.key);
   if(!scope.length){area.textContent=slText('Καμία καταγραφή στο επιλεγμένο διάστημα.');return;}
   const sources=new Map();
   for(const row of scope){
@@ -195,13 +230,21 @@ async function loadHistory(expanded=false) {
       .gte('ts',new Date(start).toISOString()).lte('ts',new Date(end).toISOString())
       .order('ts').order('id')).then(rows=>marketTimeline.relatedEvents(rows,sources,phase)).catch(()=>null);
     const batches=await Promise.all([...sources].map(async ([id,books])=>{
-      const all=await paged(()=>sb.from('ticks').select('id,event_id,book,ts,odds,line,stage').eq('event_id',id)
-        .in('book',[...books.keys()]).eq('period',period).eq('mtype',mtype).eq('selection',selection)
-        .gte('ts',new Date(start).toISOString()).lte('ts',new Date(end).toISOString())
-        .order('ts').order('id'));
+      const codes=[...books.keys()];
+      // Avoid oversized PostgREST URLs when the feed returns many books.
+      // The fixture, contract and time range still bound every page.
+      const filterBooks=encodeURIComponent(codes.join(',')).length<1500;
+      const all=await paged(()=>{
+        const query=sb.from('ticks').select('id,event_id,book,ts,odds,line,stage').eq('event_id',id)
+          .eq('period',period).eq('mtype',mtype).eq('selection',selection)
+          .gte('ts',new Date(start).toISOString()).lte('ts',new Date(end).toISOString())
+          .order('ts').order('id');
+        return filterBooks ? query.in('book',codes) : query;
+      });
       const prev=new Map(), selected=[];
       for(const tick of all){
         const quote=books.get(tick.book);
+        if(!quote)continue;
         const actualPhase=quotePhase(tick.stage,tick.ts,{start_ts:quote.kickoff,status:quote.sourceStatus},tick.book);
         const actualLine=tick.line==null?null:Number(tick.line);
         const rawLine=quote.rawLine==null?null:Number(quote.rawLine);
@@ -416,14 +459,22 @@ function eventIds(id,group) {
 
 function renderDeskPrices(e,keepHistory=false){
   clearTimeout(desk.expiry);
+  // Keep the entire fixture available for the filter picker. The user's
+  // selection applies only to the rendered prices and the history query.
   const rows=desk.rows;
+  const visible=rows.filter(r=>deskBookOn(r.book));
+  desk.visibleBooks=new Set(visible.map(r=>r.book));
   renderLeadQuote(e);
   renderDeskControls(keepHistory);
   const comparison=document.getElementById('all-quotes'), priorOpen=!!comparison.querySelector('details[open]');
-  comparison.innerHTML=compareCard(rows,e);
-  if(priorOpen && comparison.firstElementChild)comparison.firstElementChild.open=true;
-  // The desk can stay open through an outage. Expire this snapshot even if refresh fails.
-  const trial=rows.filter(r=>r.book==='PINNACLE_OL');
+  const grid=comparison.querySelector('.cmpwrap'),x=grid?.scrollLeft,y=grid?.scrollTop;
+  comparison.innerHTML=compareCard(visible,e);
+  if(priorOpen && comparison.firstElementChild){
+    comparison.firstElementChild.open=true;
+    if(grid)comparison.querySelector('.cmpwrap')?.scrollTo(x,y);
+  }
+  // Expire only the affected bookmakers, even if the network is offline.
+  const trial=rows.filter(r=>hourlyQuote(r.book));
   if(!trial.length)return;
   const until=Math.min(...trial.map(r=>Math.min(Date.parse(r.kickoff),
     Math.min(Date.parse(r.source_at),Date.parse(r.seen_at))+quoteFreshMs(r.book))));
@@ -447,7 +498,10 @@ async function openDesk(e, refresh=false) {
     && trialIds.length>0 && trialIds.length<=2 && trialIds.every(id=>Number.isSafeInteger(id) && id>0)
     && (group || [e]).every(s=>s.status==='pre' && Date.parse(s.start_ts)>now && !s.snapshotOnly);
   const sourceKey=ids.join(',')+'|'+(eligible ? (group || [e]).map(s=>s.start_ts).join(',') : '');
-  if(desk.id===e.id && el.dataset.ready)desk.updateBest?.();
+  if(desk.id===e.id && desk.sourceKey===sourceKey && el.dataset.ready){
+    if(desk.rows.some(r=>desk.visibleBooks?.has(r.book)!==deskBookOn(r.book)))renderDeskPrices(e);
+    else desk.updateBest?.();
+  }
   if (desk.id===e.id && desk.sourceKey===sourceKey && !refresh && el.dataset.ready) return;
   if (desk.id!==e.id || desk.sourceKey!==sourceKey) {
     desk.rows=[]; desk.key=null; desk.book='';
@@ -474,7 +528,7 @@ async function openDesk(e, refresh=false) {
     const prepare=row=>{
       const source=sources.get(row.event_id);
       let kickoff=source?.start_ts;
-      if(row.book==='PINNACLE_OL'){
+      if(hourlyQuote(row.book)){
         // Every source in the group can have a slightly different kickoff.
         for(const candidate of [row.expires_at,...starts]){
           if(Date.parse(candidate)<Date.parse(kickoff))kickoff=candidate;
@@ -484,14 +538,13 @@ async function openDesk(e, refresh=false) {
       return {...row,fixture:e,phase,kickoff,sourceStatus:source?.status,rawLine:row.line,line:selectionLine(row.book,row.mtype,row.selection,row.line,source?.ext_key)};
     };
     if (rev!==desk.revision || !el.isConnected) return;
-    const base=quotes.filter(row=>row.book!=='PINNACLE_OL').map(prepare);
-    const combined=()=>trial?.length===3 && trial.every(row=>trialIds.includes(row.event_id))
-      && metadata.data.every(source=>source.status==='pre')
-      ? activeDeskQuotes(base.concat(trial.map(prepare))) : base;
+    const base=quotes.filter(row=>!hourlyQuote(row.book)).map(prepare);
+    const combined=()=>trial?.length && metadata.data.every(source=>source.status==='pre')
+      ? activeDeskQuotes(base.concat(trial.filter(r=>hourlyQuote(r.book)&&trialIds.includes(r.event_id)).map(prepare))) : base;
     const rows=desk.rows=combined();
     if(!desk.key){
       const alert=detailAlerts(e,{summary:true})[0];
-      const row=alert && rows.find(r=>r.period===alert.period && r.mtype===alert.mtype && r.selection===alert.selection &&
+      const row=alert && rows.find(r=>deskBookOn(r.book) && r.period===alert.period && r.mtype===alert.mtype && r.selection===alert.selection &&
         r.line===alert.line && ({pre:'Pre-match',live:'Live'}[alert.stage]===r.phase));
       if(row) desk.key=contract(row);
     }
