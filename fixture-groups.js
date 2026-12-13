@@ -6,7 +6,7 @@ const fixtureGroups=(()=>{
   const known=s=>/\p{L}/u.test(s) && !/^(?:unknown|unassigned|tbd|tba|to be (?:decided|announced|confirmed)|n a|na|other|none|null|undefined|home|away|team [12ab]|winner|loser|no league|friendlies|friendly)$/u.test(s);
   const leagues=new Map([
     ['turkey superliga','turkiye super lig'],['australia a league','a league'],
-    ['spain segunda division','spain segunda']
+    ['spain segunda division','spain segunda'],['germany bundesliga','germany bundesliga i']
   ]);
   const league=value=>{
     const normalized=clean(value).replace(/ı/g,'i');
@@ -17,7 +17,7 @@ const fixtureGroups=(()=>{
   const aliases=new Map([
     ['a league','ausla'],['czechia first league','czefl'],['japan j league','jap1'],['japan u21 league','japu21'],
     ['hong kong 1st division','hk1st'],['hong kong 2nd division','hk2nd'],
-    ['hong kong premier league','hkpl'],['italy serie a','ita'],
+    ['hong kong premier league','hkpl'],['italy serie a','ita'],['germany bundesliga i','ger'],
     ['turkiye 1 lig','tur 1'],['turkiye 2 lig kirmizi','tur2d'],['turkiye super lig','tsl']
   ]);
   function shortCode(name){
@@ -29,10 +29,20 @@ const fixtureGroups=(()=>{
     if(!known(a)||!known(b))return false;
     return a===b || (football.has(sport) && (shortCode(a)===b || shortCode(b)===a));
   }
-  // Do not strip club suffixes, age, gender, reserve or division markers.
+  // Only normalize verified full strings within their competition. Never drop
+  // arbitrary numbers, reserve markers or age and gender qualifiers.
+  const germanClubs=new Map([
+    ['werder bremen','werder bremen'],['w bremen','werder bremen'],
+    ['bayer leverkusen','bayer leverkusen'],['bayer 04 leverkusen','bayer leverkusen'],['leverkusen','bayer leverkusen']
+  ]);
+  function clubKeys(e){
+    if(!football.has(e.sport)||!['ger','germany bundesliga i'].includes(league(e.league)))return null;
+    return germanClubs;
+  }
   function identity(e){
     if(!e?.sport || typeof e.start_ts!=='string' || !/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(e.start_ts))return null;
-    const kickoff=Date.parse(e.start_ts), home=clean(e.home), away=clean(e.away);
+    const clubs=clubKeys(e), club=name=>{const key=clean(name);return clubs?.get(key)||key};
+    const kickoff=Date.parse(e.start_ts), home=club(e.home), away=club(e.away);
     if(!Number.isFinite(kickoff)||!known(home)||!known(away)||home===away)return null;
     return JSON.stringify([e.sport,kickoff,home,away]);
   }
@@ -77,7 +87,24 @@ const fixtureGroups=(()=>{
       }
     }
     for(const {movi,bases} of candidates.values()){
-      if(movi.length!==1 || bases.size!==1)continue;
+      if(movi.length!==1)continue;
+      if(bases.size===2){
+        // A missing upstream pair is safe to bridge only for a verified
+        // competition with complete team mappings and one ID per feed.
+        const [extra]=movi, sources=[...bases].flat();
+        if(sources.length!==2)continue;
+        const asian=sources.find(s=>s.ext_key.startsWith('is:'));
+        const xbet=sources.find(s=>s.ext_key.startsWith('1xbet:'));
+        if(!asian||!xbet||![extra,asian,xbet].every(s=>{
+          const clubs=clubKeys(s);
+          return s.status==='pre'&&!s.snapshotOnly&&clubs?.has(clean(s.home))&&clubs.has(clean(s.away))&&
+            sameFixture(s,extra)&&!pairedEvents.has(s.id);
+        }))continue;
+        for(const row of sources)members.delete(row.id);
+        register([extra,asian,xbet]);
+        continue;
+      }
+      if(bases.size!==1)continue;
       const [extra]=movi, [base]=bases;
       if(!base.every(row=>sameFixture(row,extra)) || (base.length===2 && !sameFixture(...base)))continue;
       const first=base[0];

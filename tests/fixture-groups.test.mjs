@@ -10,6 +10,22 @@ const xbet=Object.freeze({...movi,id:50,ext_key:'1xbet:78',league:'Spain. Segund
 const paired=new Map([[62,50],[50,62]]);
 const index=(events,pairs=new Map())=>fixtureGroups.index(events,pairs,e=>e.status==='live');
 
+test('Bundesliga aliases link three unique sources without flattening qualifiers or overriding pairs',()=>{
+  const a={...movi,league:'Germany Bundesliga I',home:'Werder Bremen',away:'Bayer Leverkusen'};
+  const b={...crown,league:'GER',home:'W.Bremen',away:'Leverkusen'};
+  const c={...xbet,league:'Germany. Bundesliga',home:'Werder Bremen',away:'Bayer 04 Leverkusen'};
+  assert.deepEqual(index([b,c,a]).members.get(a.id),[a,b,c]);
+  assert.deepEqual(index([a,b,c],paired).members.get(b.id),[b,c,a]);
+  assert.equal(index([a,c]).members.size,1);
+  assert.equal(index([a,b,{...b,id:142,ext_key:'is:142'},c]).members.size,4);
+  for(const change of [{league:'Germany Bundesliga II'},{home:'Werder Bremen II'},{away:'Leverkusen U19'},
+    {away:'Leverkusen (W)'},{away:'Bayer 04 Leverkusen B'},{start_ts:'2026-12-13T11:00:01Z'}]){
+    assert.equal(index([a,b,{...c,...change}]).members.size,2);
+  }
+  assert.equal(index([a,b,{...c,status:'live'}]).members.size,3);
+  assert.equal(index([a,b,{...c,snapshotOnly:true}]).members.size,3);
+});
+
 test('Tudelano–Olot has one canonical card and readable labels without mutating either source',()=>{
   for(const rows of [[movi,crown],[crown,movi]]){
     const {canonicalIds,members}=index(rows);
