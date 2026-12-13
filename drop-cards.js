@@ -51,5 +51,6 @@ function dropPreview(e,alerts){
   const extra=rest.length?'<details class="drop-extra"><summary><span>+'+rest.length+' '+
     (rest.length===1?slText('ακόμη αγορά με πτώση'):slText('ακόμη αγορές με πτώση'))+'</span>'+
     '<span>'+slText('Λιγότερα')+'</span></summary>'+rest.map(group=>dropMarket(e,group)).join('')+'</details>':'';
-  return {summary,extra,markets:groups.length,books:bookmakerCount(groups.flatMap(g=>g.rows.map(r=>r.book)))};
+  return {summary,extra,markets:groups.length,leadBooks:first.rows.length,
+    books:bookmakerCount(groups.flatMap(g=>g.rows.map(r=>r.book)))};
 }

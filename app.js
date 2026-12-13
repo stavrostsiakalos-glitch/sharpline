@@ -664,7 +664,8 @@ function paintRows(notify,keepPosition){
     const alerts=boardAlerts(e);
     const preview=dropPreview(e,alerts);
     const {line:relatedLine,books,moves:motionCount}=cardData(e,alerts);
-    const nbooks=preview?.books??books;
+    const priceDrop=moveMode==='drops'&&alerts.length>0&&!alerts[0].lineChanged;
+    const nbooks=priceDrop?(preview?.leadBooks??bookmakerCount(alerts[0].books)):books;
     const countLabel=preview?preview.markets+' '+(preview.markets===1?slText('αγορά'):slText('αγορές')):
       motionCount?motionCount+' '+(motionCount===1?slText('κίνηση'):slText('κινήσεις')):slText('Σε παρακολούθηση');
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
@@ -678,7 +679,7 @@ function paintRows(notify,keepPosition){
       <div class="mhead">
         <div class="mtop">${status}<span class="mcount">${countLabel}</span></div>
         <div class="mteams">${sportIcon(display.sport)}${escapeText(display.home)} — ${escapeText(display.away)}</div>
-        <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${slText('με καταγραφή')}`:''}</div>
+        <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${priceDrop?slText('με πτώση'):slText('με κίνηση')}`:''}</div>
       </div>
       <div class="alist">${preview?.summary??shown.map(a=>alertLine(a,true,e)).join('')}${lineSummary(e,relatedLine)}${!preview&&more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
     </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?slText('Ξεκαρφίτσωμα'):slText('Καρφίτσωμα')} ${slText('αγώνα')}"
@@ -1282,7 +1283,7 @@ function registerFeedBooks(rows){
     if(!validBookCode(code))continue;
     const existing=bookInfo(code), prefixed=/^(OL|PL)_/.test(code);
     const feed=!prefixed && typeof row.feed==='string' && row.feed.trim()?row.feed.trim():bookFeed(code);
-    const label=typeof row.label==='string'?row.label.trim():'';
+    const label=feedLabels[code]||(typeof row.label==='string'?row.label.trim():'');
     const name=prefixed&&label?label+' · '+feed:existing?.name||label||bookName(code);
     BOOKS[code]={...existing,name,via:existing?.via||feed};
     feedBooks.add(code);
@@ -1403,6 +1404,10 @@ function bindBookPicker(el){
   };
   loadFeedBooks();
 }
+const feedLabels={PL_ONEXBET:'1xBet',PL_SPORT888:'888sport',PL_BETONLINEAG:'BetOnline.ag',
+  PL_BETFAIR_EX:'Betfair Exchange',PL_THESCOREBET:'theScore Bet',PL_MERKURXBET:'MerkurXtip',
+  OL_THESCORE:'theScore Bet',OL_BETFAIR:'Betfair Exchange',OL_BETONLINE:'BetOnline',
+  OL_888SPORT:'888sport',OL_1XBET:'1xBet'};
 loadFeedBooks();
 function buildFilterPanel(){
   const mk=[['HDP',slText('Χάντικαπ')],['TOT',slText('Σύνολα (Over/Under)')],['1X2',slText('Τελικό αποτέλεσμα (1Χ2)')],['HTFT',slText('Ημίχρονο / Τελικό')+' (1/2 · 2/1)'],['COR',slText('Κόρνερ')],['CRD',slText('Κάρτες')]].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');

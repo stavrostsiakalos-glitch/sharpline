@@ -7,7 +7,18 @@ function quoteNumber(value) {
 function bookmakerIdentity(book) {
   // A feed identifier distinguishes selectable prices, not independent confirmations.
   const code = String(book || '').trim().toUpperCase().replace(/^(?:PL|OL)_/, '');
-  return ['BET365_MOVI','BET365_5D'].includes(code) ? 'BET365' : ['PINNACLE_PL','PINNACLE_OL'].includes(code) ? 'PINNACLE' : code;
+  // Keep the original code on every price and filter. Only the count of
+  // corroborating books uses these equivalent vendor keys across the feeds.
+  switch(code){
+    case 'BET365_MOVI': case 'BET365_5D': return 'BET365';
+    case 'PINNACLE_PL': case 'PINNACLE_OL': return 'PINNACLE';
+    case 'ONEXBET': return '1XBET';
+    case 'BETONLINEAG': return 'BETONLINE';
+    case 'SPORT888': return '888SPORT';
+    case 'BETFAIR_EX': return 'BETFAIR';
+    case 'THESCOREBET': return 'THESCORE';
+    default: return code;
+  }
 }
 
 // A lower quote can corroborate another book from its observation until it
