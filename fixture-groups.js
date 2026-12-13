@@ -1,0 +1,104 @@
+// Group cards only. Source IDs, quotes and archived fixture records stay intact.
+const fixtureGroups=(()=>{
+  const football=new Set(['futbol','football','soccer']);
+  const clean=value=>typeof value==='string'?value.toLowerCase().normalize('NFD')
+    .replace(/\p{M}+/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim():'';
+  const known=s=>/\p{L}/u.test(s) && !/^(?:unknown|unassigned|tbd|tba|to be (?:decided|announced|confirmed)|n a|na|other|none|null|undefined|home|away|team [12ab]|winner|loser|no league|friendlies|friendly)$/u.test(s);
+  const leagues=new Map([
+    ['turkey superliga','turkiye super lig'],['australia a league','a league'],
+    ['spain segunda division','spain segunda']
+  ]);
+  const league=value=>{
+    const normalized=clean(value).replace(/ı/g,'i');
+    return leagues.get(normalized)||normalized;
+  };
+  // Match a specific competition to a known short code. Two numbered groups
+  // must not match each other merely because their umbrella code is the same.
+  const aliases=new Map([
+    ['a league','ausla'],['czechia first league','czefl'],['japan j league','jap1'],['japan u21 league','japu21'],
+    ['hong kong 1st division','hk1st'],['hong kong 2nd division','hk2nd'],
+    ['hong kong premier league','hkpl'],['italy serie a','ita'],
+    ['turkiye 1 lig','tur 1'],['turkiye 2 lig kirmizi','tur2d'],['turkiye super lig','tsl']
+  ]);
+  function shortCode(name){
+    if(/^spain segunda division rfef group [1-5]$/.test(name))return 'ssdrfef';
+    if(/^spain tercera group (?:[1-9]|1[0-8])$/.test(name))return 'stdrfef';
+    return aliases.get(name);
+  }
+  function compatibleLeague(a,b,sport){
+    if(!known(a)||!known(b))return false;
+    return a===b || (football.has(sport) && (shortCode(a)===b || shortCode(b)===a));
+  }
+  // Do not strip club suffixes, age, gender, reserve or division markers.
+  function identity(e){
+    if(!e?.sport || typeof e.start_ts!=='string' || !/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(e.start_ts))return null;
+    const kickoff=Date.parse(e.start_ts), home=clean(e.home), away=clean(e.away);
+    if(!Number.isFinite(kickoff)||!known(home)||!known(away)||home===away)return null;
+    return JSON.stringify([e.sport,kickoff,home,away]);
+  }
+  function sameFixture(a,b){
+    const key=identity(a);
+    return key!==null && key===identity(b) && compatibleLeague(league(a.league),league(b.league),a.sport);
+  }
+
+  function index(events,pairedEvents,activeLive){
+    const byId=new Map(events.map(e=>[e.id,e])), canonicalIds=new Map(), members=new Map();
+    function register(group){
+      for(const row of group)canonicalIds.set(row.id,group[0].id);
+      members.set(group[0].id,group);
+    }
+    // Keep authoritative reciprocal pairs, including non-football fixtures.
+    for(const e of byId.values()){
+      if(canonicalIds.has(e.id))continue;
+      const peer=byId.get(pairedEvents.get(e.id));
+      if(!peer || peer===e || peer.sport!==e.sport || pairedEvents.get(peer.id)!==e.id){
+        register([e]);
+        continue;
+      }
+      const asian=e.ext_key?.startsWith('is:')?e:peer.ext_key?.startsWith('is:')?peer:null;
+      const first=activeLive(peer)!==activeLive(e)?(activeLive(peer)?peer:e):asian || (e.id<peer.id?e:peer);
+      register(first===e?[e,peer]:[peer,e]);
+    }
+
+    // Count candidates on both sides before attaching anything. An existing
+    // is/1xbet pair counts once, two unattached IDs are ambiguous.
+    const candidates=new Map();
+    for(const group of members.values()){
+      for(const row of group){
+        if(!football.has(row.sport))continue;
+        const movi=group.length===1 && row.ext_key?.startsWith('movi:');
+        if(!movi && !/^(?:is|1xbet):/.test(row.ext_key))continue;
+        const key=identity(row);
+        if(!key)continue;
+        if(!candidates.has(key))candidates.set(key,{movi:[],bases:new Set()});
+        const bucket=candidates.get(key);
+        if(movi)bucket.movi.push(row);
+        else bucket.bases.add(group);
+      }
+    }
+    for(const {movi,bases} of candidates.values()){
+      if(movi.length!==1 || bases.size!==1)continue;
+      const [extra]=movi, [base]=bases;
+      if(!base.every(row=>sameFixture(row,extra)) || (base.length===2 && !sameFixture(...base)))continue;
+      const first=base[0];
+      members.delete(first.id);
+      members.delete(extra.id);
+      const preferExtra=!activeLive(first) && (activeLive(extra) || (first.snapshotOnly && !extra.snapshotOnly));
+      register(preferExtra?[extra,...base]:[...base,extra]);
+    }
+    return {canonicalIds,members};
+  }
+
+  // Prefer mixed-case team names while retaining initials such as UE or FC.
+  const legibility=s=>Number(/\p{Lu}/u.test(s))+Number(/\p{Ll}/u.test(s))+Number(/\b[A-Z]{2,3}\b/.test(s))/2;
+  function display(group,fallback){
+    if(!fallback || !group || group.length<2)return fallback;
+    const full=group.find(row=>row.ext_key?.startsWith('movi:'));
+    if(!full || !sameFixture(fallback,full))return fallback;
+    const name=field=>legibility(full[field])>=legibility(fallback[field])?full[field]:fallback[field];
+    const competition=shortCode(league(full.league))?full:group.find(row=>shortCode(league(row.league)))||full;
+    return {...fallback,home:name('home'),away:name('away'),league:competition.league};
+  }
+  return {index,display,sameFixture};
+})();
+if(typeof module!=='undefined' && module.exports)module.exports=fixtureGroups;

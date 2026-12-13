@@ -41,7 +41,7 @@ function groupPriceMoves(moves, windowMinutes = 3, {acceptMove = () => true, acc
     const pct = !lineChanged && of > 1 && ot > 1 ? 100 * (ot - of) / of : null;
     const eventId = raw.eventId ?? raw.event_id ?? null;
     const row = {...raw, eventId, lf, lt, line:lt, of, ot, lineChanged, pct};
-    const streamKey = JSON.stringify([eventId, row.book, row.period, row.mtype, row.selection]);
+    const streamKey = JSON.stringify([eventId, row.sourceId, row.book, row.period, row.mtype, row.selection]);
     if (!streams.has(streamKey)) streams.set(streamKey, new Map());
     // Replayed snapshots have the same endpoints and observation time.
     const observationKey = JSON.stringify([Date.parse(row.ts), lf, lt, of, ot, row.stage]);

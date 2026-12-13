@@ -328,7 +328,15 @@ function paintTicks(canvas, ticks, start, end, changes=[]) {
   }
 }
 
-function eventIds(id) { return pairedEvents.has(id)?[id,pairedEvents.get(id)]:[id]; }
+function eventIds(id,group) {
+  // Scores and archived links also need every source, even outside the desk.
+  if(!group && typeof sourcesFor==='function' && typeof eventById!=='undefined'){
+    const event=eventById.get(id);
+    if(event)group=sourcesFor(event);
+  }
+  if(group?.length)return [...new Set(group.map(source=>source.id))];
+  return pairedEvents.has(id)?[id,pairedEvents.get(id)]:[id];
+}
 
 function renderDeskPrices(e,keepHistory=false){
   clearTimeout(desk.expiry);
@@ -353,28 +361,45 @@ function renderDeskPrices(e,keepHistory=false){
 async function openDesk(e, refresh=false) {
   const el=document.getElementById('market-desk');
   if (!el) return;
-  const ids=[...new Set(eventIds(e.id))], sourceKey=ids.join(',');
+  const group=typeof sourcesFor==='function' ? sourcesFor(e) : null;
+  const ids=eventIds(e.id,group);
+  // OddsLink attaches only to Movi fixtures. Never truncate the full group
+  // to the RPC's two-ID limit: the Movi fixture can be the third source.
+  const trialIds=group ? [...new Set(group.filter(s=>s.ext_key?.startsWith('movi:')).map(s=>s.id))] : ids;
+  const now=Date.now();
+  const eligible=typeof optionalOddsLink==='function' && footballSports.has(e.sport)
+    && trialIds.length>0 && trialIds.length<=2 && trialIds.every(id=>Number.isSafeInteger(id) && id>0)
+    && (group || [e]).every(s=>s.status==='pre' && Date.parse(s.start_ts)>now && !s.snapshotOnly);
+  const sourceKey=ids.join(',')+'|'+(eligible ? (group || [e]).map(s=>s.start_ts).join(',') : '');
   if (desk.id===e.id && desk.sourceKey===sourceKey && !refresh && el.dataset.ready) return;
-  if (desk.id!==e.id || desk.sourceKey!==sourceKey) {desk.rows=[]; desk.key=null; desk.book='';}
+  if (desk.id!==e.id || desk.sourceKey!==sourceKey) {
+    desk.rows=[]; desk.key=null; desk.book='';
+    if(el.dataset.ready){
+      // A regrouped match may keep its DOM. Never leave the previous sources
+      // on screen while the replacement request is pending or unavailable.
+      delete el.dataset.ready;
+      el.textContent=slText('Φόρτωση αποδόσεων…');
+      document.getElementById('all-quotes')?.replaceChildren();
+    }
+  }
   desk.id=e.id; desk.sourceKey=sourceKey;
   const rev=++desk.revision;
   ++desk.history;
   if (desk.observer) desk.observer.disconnect();
-  const eligible=typeof optionalOddsLink==='function' && e.status==='pre' && footballSports.has(e.sport) && Date.parse(e.start_ts)>Date.now()
-    && ids.length<=2 && ids.every(id=>Number.isSafeInteger(id) && id>0);
   let trial=null;
-  const pending=eligible ? optionalOddsLink('oddslink_compare',{p_events:ids}).then(rows=>{trial=rows}) : null;
+  const pending=eligible ? optionalOddsLink('oddslink_compare',{p_events:trialIds}).then(rows=>{trial=rows}) : null;
   try {
     const [quotes,metadata]=await Promise.all([paged(()=>sb.from('latest').select('event_id,book,period,mtype,selection,line,odds,ts,seen_at,source_at,stage,quote_at')
       .in('event_id',ids).order('event_id').order('book').order('period').order('mtype').order('selection')), sb.from('events').select('id,start_ts,status,ext_key').in('id',ids)]);
     if(metadata.error) throw metadata.error;
     const sources=new Map(metadata.data.map(source=>[source.id,source]));
+    const starts=[...(group || [e]),...sources.values()].map(s=>s.start_ts);
     const prepare=row=>{
       const source=sources.get(row.event_id);
       let kickoff=source?.start_ts;
       if(row.book==='PINNACLE_OL'){
-        // The provider, the matched event and its paired fixture can start minutes apart.
-        for(const candidate of [row.expires_at,e.start_ts]){
+        // Every source in the group can have a slightly different kickoff.
+        for(const candidate of [row.expires_at,...starts]){
           if(Date.parse(candidate)<Date.parse(kickoff))kickoff=candidate;
         }
       }
@@ -383,7 +408,8 @@ async function openDesk(e, refresh=false) {
     };
     if (rev!==desk.revision || !el.isConnected) return;
     const base=quotes.filter(row=>row.book!=='PINNACLE_OL').map(prepare);
-    const combined=()=>trial?.length===3 && trial.every(row=>ids.includes(row.event_id))
+    const combined=()=>trial?.length===3 && trial.every(row=>trialIds.includes(row.event_id))
+      && metadata.data.every(source=>source.status==='pre')
       ? activeDeskQuotes(base.concat(trial.map(prepare))) : base;
     const rows=desk.rows=combined();
     if(!desk.key){

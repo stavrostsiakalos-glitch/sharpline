@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fixtureGroups from '../fixture-groups.js';
+
+const crown=Object.freeze({id:62,ext_key:'is:256',sport:'futbol',league:'SSDrfef',home:'Tudelano',away:'Ue Olot',
+  status:'pre',start_ts:'2026-12-13T11:00:00Z'});
+const movi=Object.freeze({...crown,id:45,ext_key:'movi:36',league:'Spain Segunda Division RFEF Group 2',
+  away:'UE Olot',start_ts:'2026-12-13T13:00:00+02:00'});
+const xbet=Object.freeze({...movi,id:50,ext_key:'1xbet:78',league:'Spain. Segunda Division RFEF. Group 2'});
+const paired=new Map([[62,50],[50,62]]);
+const index=(events,pairs=new Map())=>fixtureGroups.index(events,pairs,e=>e.status==='live');
+
+test('Tudelano–Olot has one canonical card and readable labels without mutating either source',()=>{
+  for(const rows of [[movi,crown],[crown,movi]]){
+    const {canonicalIds,members}=index(rows);
+    assert.equal(members.size,1);
+    assert.equal(canonicalIds.get(45),62);
+    assert.equal(canonicalIds.get(62),62);
+    assert.deepEqual(members.get(62),[crown,movi]);
+    const fallback={...crown,score_home:1,fixtureRevision:76};
+    assert.deepEqual(fixtureGroups.display(members.get(62),fallback),{...fallback,away:'UE Olot',league:movi.league});
+    assert.equal(fixtureGroups.display(members.get(62),movi).id,45);
+  }
+});
+
+test('Known short codes require the same teams and exact kickoff, including accents and case',()=>{
+  for(const [full,code] of [['A-League','AUSLA'],['Czechia First League','CzeFL'],
+    ['Japan J-League','Jap1'],['Japan U21 League','JapU21'],['Türkiye Super Lig','Turkey. SuperLiga'],
+    ['A-League','Australia. A League'],['Spain Segunda','Spain. Segunda Division'],
+    ['Hong Kong 1st Division','HK1st'],['Hong Kong 2nd Division','HK2nd'],['Hong Kong Premier League','HKPL'],
+    ['Italy Serie A','ITA'],['Spain Segunda División RFEF Group 4','SSDrfef'],['Spain Tercera Group 18','STDrfef'],
+    ['Türkiye 1 Lig','Tur 1'],['Türkiye 2 Lig Kırmızı','TUR2D'],['Türkiye Super Lig','TSL']]){
+    const a={...crown,league:code,home:'  Túdélano  '}, b={...movi,league:full};
+    assert.ok(fixtureGroups.sameFixture(a,b),full);
+    assert.ok(fixtureGroups.sameFixture(b,a),code);
+    assert.equal(index([a,b]).members.size,1,full);
+  }
+});
+
+test('Existing reciprocal pair remains authoritative and takes one optional extra source',()=>{
+  for(const rows of [[crown,movi,xbet],[xbet,crown,movi],[movi,xbet,crown]]){
+    const {canonicalIds,members}=index(rows,paired);
+    assert.deepEqual([...canonicalIds.values()],[62,62,62]);
+    assert.deepEqual(members.get(62),[crown,xbet,movi]);
+  }
+  const live={...xbet,status:'live'};
+  assert.deepEqual(index([movi,crown,live],paired).members.get(50),[live,crown,movi]);
+  const liveMovi={...movi,status:'live'};
+  assert.deepEqual(index([liveMovi,crown,xbet],paired).members.get(45),[liveMovi,crown,xbet]);
+  assert.equal(index([movi,xbet]).members.size,1);
+  assert.equal(index([movi,crown,xbet]).members.size,3);
+});
+
+test('Ambiguity on either side cannot break existing pairs or combine different subgroups',()=>{
+  const duplicate={...movi,id:138,ext_key:'movi:37'};
+  const unpaired={...crown,id:139,ext_key:'is:12'};
+  const group1={...xbet,league:'Spain Segunda Division RFEF Group 1'};
+  for(const extra of [duplicate,unpaired]){
+    const result=index([crown,xbet,movi,extra],paired);
+    assert.equal(result.members.size,3);
+    assert.deepEqual(result.members.get(62),[crown,xbet]);
+  }
+  assert.equal(index([crown,group1,movi],paired).members.size,2);
+  assert.equal(index([group1,movi]).members.size,2);
+});
+
+test('Mismatched or missing identity, kickoff, qualifiers, competition, source or sport stays separate',()=>{
+  for(const change of [{home:'UE Olot',away:'Tudelano'},{home:''},{away:'TBD'},{home:'Tudelano B'},
+    {away:'UE Olot II'},{home:'Tudelano (W)'},{away:'UE Olot U19'},{home:'Tudelano reserves'},
+    {home:'Olot'},{home:'Tudelano FC'},{league:'SSDrfef Women'},{league:'SSDrfef U21'},
+    {league:'SSDrfef B'},{league:'STDrfef'},{league:'Spain Segunda'},{league:''},{league:null},
+    {start_ts:'2026-12-13T11:00:01Z'},{start_ts:null},{sport:'tennis'},{ext_key:'unknown:42'}]){
+    assert.equal(index([movi,{...crown,...change}]).members.size,2,JSON.stringify(change));
+  }
+  for(const patch of [{home:'TBD'},{away:'Tudelano'},{league:'N/A'},{league:'Unknown'},
+    {start_ts:'bad date'},{sport:'table_tennis',league:'Setka Cup'}]){
+    assert.equal(index([{...movi,...patch},{...crown,...patch}]).members.size,2,JSON.stringify(patch));
+  }
+});
+
+test('Non-football pairs are unchanged, identical labels alone never create new pairs in other sports',()=>{
+  const rows=[crown,xbet,movi].map(e=>({...e,sport:'tennis',league:'ITF'}));
+  const {members}=index(rows,paired);
+  assert.deepEqual(members.get(62),rows.slice(0,2));
+  assert.deepEqual(members.get(45),[rows[2]]);
+  assert.equal(index(rows).members.size,3);
+  assert.equal(index([movi],paired).canonicalIds.get(45),45);
+});
+
+test('Do not overwrite a historical label after a team or kickoff revision, even on the same ID',()=>{
+  for(const old of [{...crown,home:'Tudelano U18'},{...crown,start_ts:'2026-12-12T11:00:00Z'}]){
+    assert.equal(fixtureGroups.sameFixture(old,crown),false);
+    assert.strictEqual(fixtureGroups.display([crown,movi],old),old);
+  }
+  assert.strictEqual(fixtureGroups.display([crown],crown),crown);
+  assert.strictEqual(fixtureGroups.display(undefined,crown),crown);
+});

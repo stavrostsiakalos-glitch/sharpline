@@ -166,24 +166,21 @@ function refreshEventIndex(){
   nextPhaseChange=fixturePhase.boundary(events);
   pairedEvents=matchingPairs([...retained.pairs.values(),...hotPairs]);indexMatches();
 }
+let matchMembers=new Map();
 function indexMatches() {
   eventById=new Map(events.map(e=>[e.id,e]));
-  canonicalIds=new Map();
-  for(const event of events){
-    const peer=eventById.get(pairedEvents.get(event.id));
-    if(!peer || peer.sport!==event.sport) continue;
-    const asian=event.ext_key?.startsWith('is:')?event:peer.ext_key?.startsWith('is:')?peer:null;
-    const preferred=activeLive(peer)!==activeLive(event)?(activeLive(peer)?peer:event):asian;
-    const id=preferred?.id ?? Math.min(peer.id,event.id);
-    canonicalIds.set(event.id,id);
-  }
+  const grouped=fixtureGroups.index(events,pairedEvents,activeLive);
+  canonicalIds=grouped.canonicalIds;
+  matchMembers=grouped.members;
   boardMatches=events.filter(e=>(canonicalIds.get(e.id)??e.id)===e.id);
   if(cur!=null) cur=canonicalIds.get(cur)??cur;
   if(transientMatch!=null)transientMatch=canonicalIds.get(transientMatch)??transientMatch;
 }
 function sourcesFor(e){
-  const peer=eventById.get(pairedEvents.get(e.id));
-  return peer && canonicalIds.get(peer.id)===e.id && peer.id!==e.id?[e,peer]:[e];
+  return matchMembers.get(canonicalIds.get(e.id)??e.id)||[e];
+}
+function displayFixture(e){
+  return fixtureGroups.display(sourcesFor(e),e);
 }
 function beforeKickoff(e, ts) {
   return e.start_ts && Date.parse(ts) < Date.parse(e.start_ts);
@@ -242,7 +239,17 @@ function toggleMatchPin(e){
   renderRows();renderDetail();
 }
 const unusual=a=>a.patterns.some(p=>['large-drop','multi-book','reversal','market-status'].includes(p));
-function boardAlerts(e,withLines=includeLineOnly) {
+function boardAlerts(e,withLines=includeLineOnly,minimum=minimumDropBooks()) {
+  // Rendering, sorting and pagination all inspect the same filtered results.
+  // Limit reuse to a synchronous render so the next tick sees new observations.
+  if(minimum>1&&boardAlerts.cache){
+    const key=e.id+':'+withLines+':'+minimum;
+    if(!boardAlerts.cache.has(key))boardAlerts.cache.set(key,filterBoardAlerts(e,withLines,minimum));
+    return boardAlerts.cache.get(key);
+  }
+  return filterBoardAlerts(e,withLines,minimum);
+}
+function filterBoardAlerts(e,withLines,minimum){
   const near=nextHourActive();
   if(near&&!startsWithinHour(e))return [];
   if(!inCurrentTab(e))return [];
@@ -250,7 +257,7 @@ function boardAlerts(e,withLines=includeLineOnly) {
     if(near&&a.stage!=='pre')return false;
     if(filter==='pre' && a.stage!=='pre')return false;
     if(!withinSelection(a.fixtureSnapshot||e))return false;
-    if(!worldOn() && confirmedOnly && bookmakerCount(a.books)<2) return false;
+    if(moveMode!=='drops' && confirmedOnly && bookmakerCount(a.books)<2) return false;
     if(moveMode==='patterns') return unusual(a);
     if(a.type==='synchronized') return false;
     if(moveMode==='drops') {
@@ -260,6 +267,13 @@ function boardAlerts(e,withLines=includeLineOnly) {
     }
     return true;
   });
+  if(minimum>1&&result.length){
+    const groups=marketDrops(e,result,minimum);
+    const leads=groups.map(g=>g.lead);
+    if(withLines&&leads.length)for(const r of result)if(r.lineChanged)leads.push(r);
+    groupedLeads.set(leads,groups);
+    return leads;
+  }
   // A line-only match can enter the board, but a price drop always stays on top of its own card.
   if(moveMode==='drops'&&withLines&&result[0]?.lineChanged){
     const first=result.findIndex(a=>!a.lineChanged);
@@ -267,6 +281,19 @@ function boardAlerts(e,withLines=includeLineOnly) {
   }
   return result;
 }
+// The old personal checkbox continues to apply to non-drop views.
+// Migrate it as the initial minimum only for personal drops.
+function dropBooksKey(){return worldOn()?'worldDropBooks':'dropBooks'}
+function minimumDropBooks(){
+  if(moveMode!=='drops')return 1;
+  const n=sportTabs[filter]?.[dropBooksKey()];
+  return [1,2,3].includes(n)?n:(!worldOn()&&confirmedOnly?2:1);
+}
+function setDropBooks(n){
+  sportTabs[filter]={...sportTabs[filter],[dropBooksKey()]:n};
+  lastDropQuery='';
+}
+function requireBooks(){return moveMode==='drops'?minimumDropBooks()>1:confirmedOnly}
 // Use today's fixture status and kickoff, never the number of minutes to kickoff at signal time.
 function startsWithinHour(e,now=Date.now()){
   const remaining=Date.parse(e.start_ts)-now;
@@ -288,9 +315,14 @@ function changeHourFilter(enabled){
 }
 function withinSelection(e) {
   if(sportFilter && e.sport!==sportFilter) return false;
-  if(!worldOn() && favoritesOnly && !favorites.has(leagueKey(e))) return false;
-  if(F.lowerLeagues && !leagueScope.matches(e,'lower'))return false;
-  return leagueScope.search(e,searchText.trim());
+  const fav=!worldOn()&&favoritesOnly, query=searchText.trim();
+  if(!fav&&!F.lowerLeagues&&!query)return true;
+  const members=e.id!=null&&typeof sourcesFor==='function'?sourcesFor(e):null;
+  const own=members&&eventById.get(e.id);
+  const aliases=members?.length>1&&(e===own||fixtureGroups.sameFixture(e,own))?members:[e];
+  if(fav&&!aliases.some(x=>favorites.has(leagueKey(x))))return false;
+  if(F.lowerLeagues&&!aliases.some(x=>leagueScope.matches(x,'lower')))return false;
+  return !query||aliases.some(x=>leagueScope.search(x,query));
 }
 function withinPrematchWindow(ts,kickoff,nextHour){
   if(!kickoff)return !nextHour;
@@ -320,7 +352,7 @@ function visible() {
     if(!inCurrentTab(e))return false;
     if(near&&!startsWithinHour(e))return false;
     const alerts=boardAlerts(e);
-    const showQuiet=!worldOn() && includeQuiet && !confirmedOnly && filter!=='signals';
+    const showQuiet=!worldOn() && includeQuiet && !requireBooks() && filter!=='signals';
     if(alerts.length)return true;
     if(!showQuiet)return false;
     if(near)return withinSelection(e);
@@ -494,13 +526,14 @@ function monitorNotice(count,historicOnly=false) {
   const subject=filter==='live'?'live':slText('επερχόμενοι');
   const info=count===1?`1 ${filter==='live'?'live':slText('επερχόμενος')} ${slText('αγώνας στα φίλτρα σου')}`:`${count} ${subject} ${slText('αγώνες στα φίλτρα σου')}`;
   return `<div class="empty"><strong>${slText('Δεν βρέθηκαν')} ${modeNames[moveMode]}${historicOnly?` ${slText('σε επερχόμενους αγώνες')}`:''} ${slText('με αυτά τα φίλτρα.')}</strong><p>${info}.</p>
-    ${count && (!includeQuiet || confirmedOnly)?`<button type="button" class="fbtn show-quiet">${slText('Δες τους αγώνες')}</button>`:''}</div>`;
+    ${count && (!includeQuiet || requireBooks())?`<button type="button" class="fbtn show-quiet">${slText('Δες τους αγώνες')}</button>`:''}</div>`;
 }
 function attachQuietAction(el){
   const button=el.querySelector('.show-quiet');
   if(button) button.onclick=()=>{
     if(worldOn())selectWorldMode(false);
     includeQuiet=true;confirmedOnly=false;
+    if(moveMode==='drops')setDropBooks(1);
     applyBoardPrefs();
   };
 }
@@ -513,7 +546,11 @@ function syncRowNodes(el,entries){
       const template=document.createElement('template');template.innerHTML=markup;
       const replacement=template.content.firstElementChild;
       replacement.boardKey=key;replacement.boardMarkup=markup;
-      if(node)node.replaceWith(replacement);
+      if(node){
+        const extra=replacement.querySelector('.drop-extra');
+        if(extra&&node.querySelector('.drop-extra[open]'))extra.open=true;
+        node.replaceWith(replacement);
+      }
       node=replacement;
     }
     const place=previous?previous.nextElementSibling:el.firstElementChild;
@@ -523,6 +560,11 @@ function syncRowNodes(el,entries){
   while(previous?previous.nextElementSibling:el.firstElementChild)(previous?previous.nextElementSibling:el.firstElementChild).remove();
 }
 function renderRows(notify=false,keepPosition=notify){
+  if(minimumDropBooks()===1)return paintRows(notify,keepPosition);
+  boardAlerts.cache=new Map();
+  try{return paintRows(notify,keepPosition)}finally{boardAlerts.cache=null}
+}
+function paintRows(notify,keepPosition){
   if(!archiveSnapshotReady){
     document.getElementById('board-count').textContent='—';
     const message=snapshotFailures?slText('Η φόρτωση καθυστερεί. Γίνεται νέα προσπάθεια…'):slText('Φόρτωση αγώνων και αποδόσεων…');
@@ -536,6 +578,7 @@ function renderRows(notify=false,keepPosition=notify){
   const anchorTop=anchor?anchor.getBoundingClientRect().top:0;
   const focusedCard=document.activeElement?.closest?.('#rows .mcard')?.dataset.id;
   const focusedPin=document.activeElement?.dataset.pinId;
+  const focusedExtra=document.activeElement?.closest?.('.drop-extra')?.parentElement?.boardKey;
   const list=visible().map(e=>{
     const lead=boardAlerts(e)[0], quiet=lead?null:historicFixture(e,filter==='pre'?'pre':null);
     return {e,signal:!!lead,ts:Date.parse(lead?.ts||quiet?.ts)||0};
@@ -562,9 +605,13 @@ function renderRows(notify=false,keepPosition=notify){
   let lastSection=null;
   for(const e of listPage(list)){
     const alerts=boardAlerts(e);
-    const {line:relatedLine,books:nbooks,moves:motionCount}=cardData(e,alerts);
+    const preview=dropPreview(e,alerts);
+    const {line:relatedLine,books,moves:motionCount}=cardData(e,alerts);
+    const nbooks=preview?.books??books;
+    const countLabel=preview?preview.markets+' '+(preview.markets===1?slText('αγορά'):slText('αγορές')):
+      motionCount?motionCount+' '+(motionCount===1?slText('κίνηση'):slText('κινήσεις')):slText('Σε παρακολούθηση');
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
-    const display=alerts[0]?.fixtureSnapshot||(!alerts.length && historicFixture(e,filter==='pre'?'pre':null)?.fixtureSnapshot)||e;
+    const display=displayFixture(alerts[0]?.fixtureSnapshot||(!alerts.length && historicFixture(e,filter==='pre'?'pre':null)?.fixtureSnapshot)||e);
     const pinned=pinnedMatch(e);
     const section=pinned?slText('Καρφιτσωμένοι αγώνες'):'';
     const title=section && section!==lastSection?`<h3 class="board-section">${section}</h3>`:'';lastSection=section;
@@ -572,13 +619,13 @@ function renderRows(notify=false,keepPosition=notify){
     if(title)entries.push(['heading-'+section,title]);
     entries.push([e.id,`<div class="match-row"><div tabindex="0" role="button" class="mcard ${e.id===cur?'sel':''}" data-id="${e.id}" data-sport="${escapeText(e.sport)}">
       <div class="mhead">
-        <div class="mtop">${status}<span class="mcount">${motionCount?motionCount+(motionCount===1?` ${slText('κίνηση')}`:` ${slText('κινήσεις')}`):slText('Σε παρακολούθηση')}</span></div>
+        <div class="mtop">${status}<span class="mcount">${countLabel}</span></div>
         <div class="mteams">${sportIcon(display.sport)}${escapeText(display.home)} — ${escapeText(display.away)}</div>
         <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${slText('με καταγραφή')}`:''}</div>
       </div>
-      <div class="alist">${shown.map(a=>alertLine(a,true,e)).join('')}${lineSummary(e,relatedLine)}${more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
+      <div class="alist">${preview?.summary??shown.map(a=>alertLine(a,true,e)).join('')}${lineSummary(e,relatedLine)}${!preview&&more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
     </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?slText('Ξεκαρφίτσωμα'):slText('Καρφίτσωμα')} ${slText('αγώνα')}"
-      aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button></div>`]);
+      aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button>${preview?.extra||''}</div>`]);
   }
   if(worldOn()&&list.length>dropLimit)entries.push(['more-drops',`<button class="fbtn" id="showMoreDrops">${slText('Περισσότερες πτώσεις')} · +${Math.min(90,list.length-dropLimit)}</button>`]);
   syncRowNodes(el,entries);attachQuietAction(el);connectDropPages(el);pricePaths.watch(el);linePaths.watch(el);
@@ -601,6 +648,7 @@ function renderRows(notify=false,keepPosition=notify){
       if(card && (key.key==='Enter'||key.key===' ')){key.preventDefault();card.click();}
     });
   }
+  if(focusedExtra)el.querySelector(`.mcard[data-id="${focusedExtra}"] ~ .drop-extra summary`)?.focus({preventScroll:true});
   if(focusedPin)el.querySelector(`.match-pin[data-pin-id="${focusedPin}"]`)?.focus({preventScroll:true});
   if(focusedCard && !document.body.classList.contains('match-open'))el.querySelector(`.mcard[data-id="${focusedCard}"]`)?.focus({preventScroll:true});
 
@@ -632,7 +680,7 @@ function timeago(ts){ const seconds=Math.max(0,Math.floor((Date.now()-new Date(t
 
 const checkedScores=new Map(), scoreCache=new Map();
 function scoreData(e) {
-  const sources=eventIds(e.id).flatMap(id=>[scoreCache.get(id),events.find(row=>row.id===id)]);
+  const sources=eventIds(e.id).flatMap(id=>[scoreCache.get(id),eventById.get(id)]);
   return sources.filter(v=>v?.score_as_of && v.score_home!=null && v.score_away!=null)
     .sort((a,b)=>Date.parse(b.score_as_of)-Date.parse(a.score_as_of))[0];
 }
@@ -645,7 +693,7 @@ function scoreLabel(e){
 }
 function showScores(e){
   for(const node of document.querySelectorAll('[data-score-id]')) if(eventIds(e.id).includes(Number(node.dataset.scoreId))){
-    const row=events.find(item=>item.id===Number(node.dataset.scoreId));
+    const row=eventById.get(Number(node.dataset.scoreId));
     if(row) node.textContent=scoreLabel(row);
   }
   if(cur===e.id){const phase=document.getElementById('phase');if(phase) phase.textContent=[phaseLabel(e),scoreLabel(e)].filter(Boolean).join(' · ');}
@@ -653,8 +701,7 @@ function showScores(e){
 async function refreshScore(e){
   if(!activeLive(e) || document.hidden) return;
   const ids=eventIds(e.id);
-  const own=ids.find(id=>events.find(x=>x.id===id)?.ext_key?.startsWith('is:'));
-  const source=own || (e.ext_key?.startsWith('1xbet:') ? pairedEvents.get(e.id) : e.id);
+  const source=ids.find(id=>eventById.get(id)?.ext_key?.startsWith('is:'));
   if(!source || Date.now()-(checkedScores.get(source)||0)<60000) return;
   checkedScores.set(source,Date.now());
   try{
@@ -728,6 +775,13 @@ function movementSequence(e,lead){
 function detailAlerts(e){
  if(transientMatch===e.id)return buildAlerts(e).filter(a=>a.type!=='synchronized');
  const list=boardAlerts(e);
+ // Filtering cards must not remove recorded quotes from the match history.
+ if(minimumDropBooks()>1&&list.length){
+   const lead=list[0], log=boardAlerts(e,true,1);
+   const i=log.findIndex(r=>r.id===lead.id);
+   if(i>0)log.unshift(...log.splice(i,1));
+   return log;
+ }
  return moveMode==='drops'&&list.length&&!includeLineOnly?boardAlerts(e,true):list;
 }
 function renderLeadQuote(e,alert=detailAlerts(e)[0]){
@@ -754,10 +808,13 @@ function renderLeadQuote(e,alert=detailAlerts(e)[0]){
   target.textContent=label+' · '+num(quote.odds)+' · '+bookName(quote.book)+' · '+clockTime(ts);
 }
 function renderDetail(refresh=false){
-  const e=events.find(x=>x.id===cur);
+  const current=eventById.get(cur);
+  const e=current&&displayFixture(current);
   const pad=document.getElementById('dpad');
   if(!e){ pad.innerHTML=''; pad.removeAttribute('data-event'); return; }
-  if(pad.dataset.event!==String(e.id) || !pad.querySelector('#market-desk')){
+  const groupKey=e.id+'-'+sourcesFor(e).map(x=>x.id).join('-');
+  if(pad.dataset.event!==String(e.id) || pad.dataset.group!==groupKey || !pad.querySelector('#market-desk')){
+    pad.dataset.group=groupKey;
     pad.innerHTML=`<button id="back-board" class="fbtn">${slText('← Αγώνες')}</button>
        <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="${slText('Αγαπημένη διοργάνωση')}"></button> <button type="button" class="league-edit" id="edit-league" aria-haspopup="dialog"></button></div>
        <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
@@ -772,10 +829,11 @@ function renderDetail(refresh=false){
     document.getElementById('back-board').onclick=()=>{closeMatch();renderRows();renderDetail();};
   }
   const pin=document.getElementById('pin-league');
-  pin.textContent=favorites.has(leagueKey(e))?'★':'☆';pin.setAttribute('aria-pressed',String(favorites.has(leagueKey(e))));
+  const starred=sourcesFor(e).filter(x=>favorites.has(leagueKey(x)));
+  pin.textContent=starred.length?'★':'☆';pin.setAttribute('aria-pressed',String(!!starred.length));
   const editLeague=document.getElementById('edit-league');
   pin.hidden=editLeague.hidden=!leagueScope.named(e);
-  pin.onclick=()=>{leagueLists.edit([e],'favorite',!favorites.has(leagueKey(e)));refreshLeagueLists();};
+  pin.onclick=()=>{leagueLists.edit(starred.length?starred:[e],'favorite',!starred.length);refreshLeagueLists();};
   editLeague.textContent=leagueLists.lower(e)?slText('Μικρές λίγκες')+' ⚙':slText('Λίστες')+' ⚙';
   editLeague.title=slText('Διαχείριση λίστας για τη διοργάνωση');
   editLeague.onclick=()=>window.openLeagueManager('all',e);
@@ -818,6 +876,10 @@ function syncBoardControls(){
   document.getElementById('imminent').checked=nextHourActive();
   document.getElementById('lower-only').checked=F.lowerLeagues;
   document.getElementById('only-confirmed').checked=confirmedOnly;
+  document.getElementById('confirmed-label').hidden=moveMode==='drops';
+  const dropBooks=document.getElementById('drop-books');
+  dropBooks.hidden=moveMode!=='drops';
+  dropBooks.value=String(minimumDropBooks());
   document.getElementById('favorites-filter').checked=favoritesOnly;
   const sports=document.getElementById('sport-filter');
   if(sportFilter && ![...sports.options].some(o=>o.value===sportFilter))
@@ -1138,6 +1200,11 @@ quickDrop.oninput=quickDrop.onchange=e=>{
 document.getElementById('match-search').oninput=e=>{searchText=e.target.value;applyBoardPrefs();};
 document.getElementById('imminent').onchange=e=>changeHourFilter(e.target.checked);
 document.getElementById('lower-only').onchange=e=>{F.lowerLeagues=e.target.checked;applyBoardPrefs();};
+document.getElementById('drop-books').onchange=e=>{
+  setDropBooks(Number(e.target.value));
+  document.querySelector('.board').scrollTop=0;
+  applyBoardPrefs();
+};
 document.getElementById('only-confirmed').onchange=e=>{confirmedOnly=e.target.checked;applyBoardPrefs();};
 document.getElementById('quiet').onchange=e=>{includeQuiet=e.target.checked;applyBoardPrefs();};
 document.getElementById('favorites-filter').onchange=e=>{favoritesOnly=e.target.checked;applyBoardPrefs();};

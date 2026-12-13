@@ -28,7 +28,7 @@ function syncDropMode(){
 }
 function countDropLeagues(list){
   if(!worldOn())return;
-  const n=new Set(list.map(e=>leagueKey(boardAlerts(e)[0]?.fixtureSnapshot||e))).size;
+  const n=new Set(list.map(e=>leagueKey(displayFixture(boardAlerts(e)[0]?.fixtureSnapshot||e)))).size;
   document.getElementById('worldTotal').textContent=headState.error?slText('Μερική φόρτωση'):headState.waiting?'…':n+' '+(n===1?slText('διοργάνωση'):slText('διοργανώσεις'));
 }
 // The ordering is independent of the thresholds and only runs on cards
