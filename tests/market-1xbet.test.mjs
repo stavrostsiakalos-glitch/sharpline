@@ -24,7 +24,7 @@ async function run(games,{enabled=true,failed=false,http=200}={}){
     requests.push(url);
     return Response.json({Value:games},{status:http});
   };
-  vm.runInNewContext(code,{Deno:{serve:fn=>handler=fn,env:{get:k=>k==='SHARPLINE_WIDE_MARKETS'&&enabled?'1':undefined}},
+  vm.runInNewContext(code,{Deno:{serve:fn=>handler=fn,env:{get:k=>k==='SHARPLINE_WIDE_MARKETS'?(enabled?'1':'0'):undefined}},
     createClient:()=>db,fetch,AbortSignal,Response,Date:class extends Date{constructor(value=fixed){super(value)} static now(){return fixed}}});
   const response=await handler({});
   return {requests,calls,primary,batches,body:await response.json(),rows:batches.flatMap(b=>b.p_rows)};

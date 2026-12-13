@@ -200,6 +200,17 @@ function reason(error:unknown){
   if(error instanceof Error && error.message==='configuration')return 'configuration';
   return 'connection or data';
 }
+// Feed-specific overrides take priority. A short, read-only service call
+// permits independent rollout and rollback without redeploying a collector.
+async function captureEnabled(){
+  const local=(Deno.env.get('SHARPLINE_WIDE_INFERSPORTS')??Deno.env.get('SHARPLINE_WIDE_MARKETS'));
+  if(local!=null)return local==='1';
+  try{
+    const {data,error}=await DB.rpc('market_feed_enabled',{p_feed:'InferSports'}).abortSignal(AbortSignal.timeout(1200));
+    return !error&&data===true;
+  }catch{return false;}
+}
+
 Deno.serve(async (req:Request) => {
   let owned:string|null=null, prior=0;
   async function record(ok:boolean, fault:string|null){
@@ -271,7 +282,7 @@ Deno.serve(async (req:Request) => {
     const selected=selectFixtures([...byId.values()],recoveryRefresh?40:80,cycle);
     if(!selected.length && !fault && !freshCatalog)return json({ok:true,skipped:true});
     const counts:Record<string,number>={}, asOf:number[]=[];
-    const wide=(Deno.env.get('SHARPLINE_WIDE_INFERSPORTS')??Deno.env.get('SHARPLINE_WIDE_MARKETS'))==='1';
+    const wide=(await captureEnabled());
     const extra:InferMarketRow[]=[], coverage={written:0,failed:0,fixtures:0,prices:0};
     let updated=0, ticks=0, moves=0, incidents=0, stale=0, partial=0;
     for(let i=0;i<selected.length;i+=20){

@@ -12,7 +12,7 @@ const edge=name=>stripTypeScriptTypes(readFileSync(new URL('../supabase/function
 const infer=edge('infersports'),movi=edge('moviodds');
 function sandbox(code,enabled,fetch,db){
   const env={SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake',INFERSPORTS_API_KEY:'fake',
-    MOVIODDS_API_KEY:'fake',SHARPLINE_WIDE_MARKETS:enabled?'1':undefined};
+    MOVIODDS_API_KEY:'fake',SHARPLINE_WIDE_MARKETS:enabled==null?undefined:enabled?'1':'0'};
   const context={Deno:{serve:fn=>context.handler=fn,env:{get:k=>env[k]}},createClient:()=>db,
     fetch,Response,AbortSignal,TextDecoder,Error,marketFixture,moviUrl,normalizeBoard:board=>normalizeBoard(board,fixed),
     Date:class extends Date{constructor(value=fixed){super(value)} static now(){return fixed}}};

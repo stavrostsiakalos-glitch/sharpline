@@ -50,6 +50,16 @@ function retryIn(res:Response){
   return [401,403,429].includes(res.status)?86400:0;
 }
 
+// Feed-specific overrides take priority. A short, read-only service call
+// permits independent rollout and rollback without redeploying a collector.
+async function captureEnabled(){
+  const local=(Deno.env.get('SHARPLINE_WIDE_ODDSLINK')??Deno.env.get('SHARPLINE_WIDE_MARKETS'));
+  if(local!=null)return local==='1';
+  try{
+    return (await rpc('market_feed_enabled',{p_feed:'OddsLink'},1200))===true;
+  }catch{return false;}
+}
+
 Deno.serve(async (req:Request)=>{
   if(req.method!=="POST") return reply(405);
   const ticket=req.headers.get("X-SharpLine-Cron");
@@ -65,9 +75,9 @@ Deno.serve(async (req:Request)=>{
     let payload:unknown[]|undefined,observed=0;
     if(secret){
       try{
-        const wide=(Deno.env.get('SHARPLINE_WIDE_ODDSLINK')??Deno.env.get('SHARPLINE_WIDE_MARKETS'))==='1';
-        const url=wide?wideResource(resource,Deno.env.get('SHARPLINE_ODDSLINK_MARKETS'),
-          Deno.env.get('SHARPLINE_ODDSLINK_PERIODS')):resource;
+        const wide=(await captureEnabled());
+        const url=wide?wideResource(resource,Deno.env.get('SHARPLINE_ODDSLINK_MARKETS')??'h2h,totals,spreads,team_totals,btts,dnb,double_chance',
+          Deno.env.get('SHARPLINE_ODDSLINK_PERIODS')??'all'):resource;
         const res=await fetch(url,{headers:{"X-API-Key":secret,accept:"application/json"},
           redirect:"error",signal:AbortSignal.timeout(20000)});
         const left=res.headers.get("x-requests-remaining");

@@ -113,6 +113,17 @@ async function saveMarkets(games:any[],observed:string){
   return stats;
 }
 
+// Feed-specific overrides take priority. A short, read-only service call
+// permits independent rollout and rollback without redeploying a collector.
+async function captureEnabled(){
+  const local=(Deno.env.get('SHARPLINE_WIDE_1XBET')??Deno.env.get('SHARPLINE_WIDE_MARKETS'));
+  if(local!=null)return local==='1';
+  try{
+    const {data,error}=await DB.rpc('market_feed_enabled',{p_feed:'1xBet'}).abortSignal(AbortSignal.timeout(1200));
+    return !error&&data===true;
+  }catch{return false;}
+}
+
 Deno.serve(async (_req) => {
   let games:any[] = [];
   let observed='';
@@ -125,7 +136,7 @@ Deno.serve(async (_req) => {
   }
   catch (e) { return json({ ok:false, stage:"fetch", error:String(e) }); }
 
-  const supplement=async()=>observed&&(Deno.env.get('SHARPLINE_WIDE_1XBET')??Deno.env.get('SHARPLINE_WIDE_MARKETS'))==='1'
+  const supplement=async()=>observed&&(await captureEnabled())
     ?{wide_markets:await saveMarkets(games,observed).catch(()=>({failed:games.length}))}:{};
   const all:any[] = [];
   for (const g of games) if(g&&Array.isArray(g.E))all.push(...readings(g));

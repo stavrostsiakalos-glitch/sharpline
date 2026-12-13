@@ -2,7 +2,7 @@
 -- substitution and role revocation removal as tests/coverage-sql.mjs.
 begin;
 set local statement_timeout='10s';
-create temp table five_jobs(pid bigint,sent timestamptz,done timestamptz);
+create temp table five_jobs(pid bigint,sent timestamptz,done timestamptz,received integer);
 create temp table events(id bigint primary key,ext_key text,sport text,home text,away text,league text,
  status text,start_ts timestamptz);
 create temp table five_targets(pid bigint primary key,eid bigint,home text,away text,league text,

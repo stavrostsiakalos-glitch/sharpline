@@ -17,3 +17,28 @@ test('PropLine extra processing only reads completed cached replies',()=>{
   assert.match(worker,/g\.done is not null and g\.status=200 and g\.issue is null/);
   assert.match(worker,/if page_end=n then perform sharp\.market_close_missing/);
 });
+
+import {stripTypeScriptTypes} from 'node:module';
+import vm from 'node:vm';
+for(const [dir,feed] of [['1xbet','1xBet'],['moviodds','MoviOdds'],['infersports','InferSports'],['oddslink','OddsLink']]){
+  test(feed+' uses only its own database switch and degrades to primary only on errors', async()=>{
+    const source=readFileSync(new URL('../supabase/functions/poll-'+dir+'/index.ts',import.meta.url),'utf8');
+    const helper=(source.split('async function captureEnabled(){')[1].split('Deno.serve(')[0].trim().slice(0,-1));
+    const env={};
+    let allowed=true, calls=0;
+    function rpc(op,args){
+      assert.equal(op,'market_feed_enabled');assert.equal(args.p_feed,feed);
+      calls++;
+      if(allowed==null)throw Error('offline');
+      return allowed;
+    }
+    const check=vm.runInNewContext(stripTypeScriptTypes('(async()=>{'+helper+'})'),{Deno:{env:{get:k=>env[k]}},AbortSignal,rpc,
+      DB:{rpc:(op,args)=>({abortSignal:async()=>({data:rpc(op,args)})})}});
+    assert.equal(await check(),true);
+    allowed=false;assert.equal(await check(),false);
+    allowed=null;assert.equal(await check(),false);
+    env.SHARPLINE_WIDE_MARKETS='1';assert.equal(await check(),true);
+    env['SHARPLINE_WIDE_'+dir.toUpperCase()]='0';assert.equal(await check(),false);
+    assert.equal(calls,3);
+  });
+}

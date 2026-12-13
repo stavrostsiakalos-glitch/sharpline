@@ -45,6 +45,16 @@ async function saveMarkets(matches:Record<string,unknown>[],fixtures:ReturnType<
   return stats;
 }
 
+// Feed-specific overrides take priority. A short, read-only service call
+// permits independent rollout and rollback without redeploying a collector.
+async function captureEnabled(){
+  const local=(Deno.env.get('SHARPLINE_WIDE_MOVIODDS')??Deno.env.get('SHARPLINE_WIDE_MARKETS'));
+  if(local!=null)return local==='1';
+  try{
+    return (await rpc('market_feed_enabled',{p_feed:'MoviOdds'},AbortSignal.timeout(1200)))===true;
+  }catch{return false;}
+}
+
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return json({error:"method"},405);
   const token=req.headers.get("X-SharpLine-Cron");
@@ -83,7 +93,7 @@ Deno.serve(async(req:Request)=>{
     const board=JSON.parse(parts.join(""));
     parts.length=0;
     const fixtures=normalizeBoard(board);
-    const wide=(Deno.env.get('SHARPLINE_WIDE_MOVIODDS')??Deno.env.get('SHARPLINE_WIDE_MARKETS'))==='1';
+    const wide=(await captureEnabled());
     const matches=wide?board.matches:[];
     board.matches=null;
     const supplement=()=>saveMarkets(matches,fixtures).catch(()=>({failed:fixtures.length}));

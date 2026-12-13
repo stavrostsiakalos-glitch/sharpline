@@ -121,12 +121,12 @@ revoke all on function sharp.five_market_events(jsonb,bigint,timestamptz) from p
 -- supplied fixture may expire one of its own scopes, including by empty quotes.
 create function sharp.five_capture_markets(body jsonb, expected bigint, stamp timestamptz)
 returns void language plpgsql set search_path='' as $fn$
-declare batch jsonb; received int:=0;
+declare batch jsonb; accepted_count int:=0;
 begin
  if sharp.market_feed_enabled('5Dollar') then
   select jsonb_agg(item) into batch from sharp.five_market_events(body,expected,stamp) item;
-  if batch is not null then received:=sharp.record_market_batch('5Dollar',batch); end if;
-  update sharp.five_jobs set market_rows=received,market_error=null
+  if batch is not null then accepted_count:=sharp.record_market_batch('5Dollar',batch); end if;
+  update sharp.five_jobs set market_rows=accepted_count,market_error=null
    where done is null and sent=stamp and pid is not distinct from expected;
  end if;
 exception when others then

@@ -25,7 +25,7 @@ provider-only records. Cursor pages show 50 quotes and use one lookahead row.
 | OddsLink | Current hourly pre-match soccer request | Parse additional identifiable markets and configurable periods from that response. |
 | PinnFeed | Separate reported moves | No change to its percentage-only report storage, event lookup or request budget. |
 
-No new provider polling slots are created. Library coverage, request rights,
+No new provider polling slots are created. Feed coverage, request rights,
 competition selection and usable feed fields vary. This does not fetch every
 market in the providers' catalogs. No turnover collection is added.
 
@@ -62,8 +62,8 @@ Edge entrypoints under Deno separately before promoting them.
 3. For each Edge adapter use only its own flag first. The names are
    `SHARPLINE_WIDE_MOVIODDS`, `SHARPLINE_WIDE_INFERSPORTS`,
    `SHARPLINE_WIDE_1XBET` and `SHARPLINE_WIDE_ODDSLINK`. Value 1 enables capture,
-   0 disables it. Unset names fall back to `SHARPLINE_WIDE_MARKETS` (off by default).
-   For the wider soccer request set `SHARPLINE_ODDSLINK_PERIODS=all` and
+   0 disables it. Unset names fall back to `SHARPLINE_WIDE_MARKETS` and finally to the service-only database switch named for each input. A missing or unreadable switch disables capture.
+   When enabled the soccer request defaults to `SHARPLINE_ODDSLINK_PERIODS=all` and
    `SHARPLINE_ODDSLINK_MARKETS=h2h,totals,spreads,team_totals,btts,dnb,double_chance`.
    Confirm the full-time response remains present. Check written counts and
    failed batches separately from the primary collector response.
