@@ -40,7 +40,7 @@
     if(group){
       for(const e of group){
         const books=Object.entries(e.books).sort((a,b)=>Date.parse(b[1])-Date.parse(a[1]));
-        const sub=books.length?books.map(([b,ts])=>bookName(b)+' '+timeago(ts)).join('  ·  '):slText('Μόνο πρόγραμμα');
+        const sub=books.length?books.map(([b,ts])=>bookName(b)+' '+timeago(ts)+(isOddsLinkBook(b)?(slEnglish?' (comparison only)':' (μόνο σύγκριση)'):'')).join('  ·  '):slText('Μόνο πρόγραμμα');
         add(sportEmoji[e.sport]||'🏅',e.home+' — '+e.away,sub,e.status==='live'?'● LIVE':when(e.start_ts),()=>{
           win.close();
           const hash='#match/'+e.id;

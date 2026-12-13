@@ -40,7 +40,7 @@ function bookInfo(book){
   }
 }
 const MKT = {HTFT:slText('Ημίχρονο / Τελικό'), '1X2':slText('Τελικό αποτέλεσμα'), HDP:slText('Χάντικαπ'), TOT:slText('Σύνολο'), COR:slText('Κόρνερ'), CRD:slText('Κάρτες')};
-const PERIOD = {FT:slText('Αγώνας'),B365_GAME:slText('Αγώνας · bet365'),GR_GAME:slText('Αγώνας · ελληνικές εταιρείες'), '1H':slText('1ο ημίχρονο'), '2H':slText('2ο ημίχρονο'), H1:slText('1ο ημίχρονο'), H2:slText('2ο ημίχρονο')};
+const PERIOD = {FT:slText('Αγώνας'),B365_GAME:slText('Αγώνας · bet365'),GR_GAME:slText('Αγώνας · PropLine'), '1H':slText('1ο ημίχρονο'), '2H':slText('2ο ημίχρονο'), H1:slText('1ο ημίχρονο'), H2:slText('2ο ημίχρονο')};
 const footballSports=new Set(['futbol','football','soccer']);
 const playerSports=new Set(['tennis','tenis','table_tennis','badminton','squash','snooker','darts','boxing','mma']);
 function marketLabel(mtype,sport) {
