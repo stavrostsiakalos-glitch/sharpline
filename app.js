@@ -112,6 +112,10 @@ function restoreSportProfile(){
   const profile=saved||boardPrefs.sportProfiles[allSportsKey];
   F={...FDEF,...profile.filters,lowerLeagues:saved?.filters?.lowerLeagues===true};
   F.dropBasis=F.dropBasis==='signal'?'signal':'total';
+  for(const key of ['cardOddsMin','cardOddsMax']){
+    if(!Number.isFinite(F[key])||F[key]<1)F[key]=null;
+  }
+  if(F.cardOddsMax && F.cardOddsMin>F.cardOddsMax)F.cardOddsMin=F.cardOddsMax=null;
   // The all-sports view has no market picker. Ignore legacy choices in that
   // profile and never inherit one when visiting a sport for the first time.
   F.dropMarket=sportFilter?saved?.filters?.dropMarket??null:null;
@@ -301,6 +305,17 @@ function boardAlerts(e,withLines=includeLineOnly,minimum=minimumDropBooks()) {
   return filterBoardAlerts(e,withLines,minimum);
 }
 function totalDropMode(){return moveMode==='drops'&&F.dropBasis==='total'}
+function cardOddsActive(){
+  return moveMode==='drops'&&!!(F.cardOddsMin||F.cardOddsMax);
+}
+function matchesCardOdds(row){
+  // Match the bold price, including the same two-decimal rounding as the card.
+  // The personal pre-drop filter in passMarket has its own independent bounds.
+  const end=Number(pricePaths.get(row)?.end??row.ot);
+  const shown=Number(end.toFixed(2));
+  return Number.isFinite(end)&&end>1&&(!F.cardOddsMin||shown>=F.cardOddsMin)&&
+    (!F.cardOddsMax||shown<=F.cardOddsMax);
+}
 // A small last step can belong to a qualifying cumulative drop. The path
 // threshold is applied later, independently for each bookmaker and line.
 function candidateFloor(){return totalDropMode()?0:F.minDrop}
@@ -328,13 +343,22 @@ function filterBoardAlerts(e,withLines,minimum,log=false,allMarkets=false){
     return true;
   });
   const totals=totalDropMode()&&!log;
-  if((minimum!==1||totals)&&result.length){
+  const range=!log&&cardOddsActive();
+  if((minimum!==1||totals||range)&&result.length){
     // Zero denotes exactly one brand in the newest window for the contract.
     // Never scan backwards for a lone move once a second book has followed.
-    const windows=marketDrops(e,result,Math.max(1,minimum),totals?row=>pricePaths.meetsTotal(row,F.minDrop,e.id):undefined);
+    // Resolve each book's own path before testing the price. Filtering only
+    // the lead could hide another book that passes or inflate a 2+ count.
+    const accept=totals||range?row=>{
+      if(totals&&!pricePaths.meetsTotal(row,F.minDrop,e.id))return false;
+      if(!range)return true;
+      if(!totals)pricePaths.trackPrice(row,F.minDrop,e.id);
+      return matchesCardOdds(row);
+    }:undefined;
+    const windows=marketDrops(e,result,Math.max(1,minimum),accept);
     const groups=minimum===0?windows.filter(g=>g.rows.length===1):windows;
     const leads=groups.map(g=>g.lead);
-    if(withLines&&(leads.length||minimum===1))for(const r of result)if(r.lineChanged)leads.push(r);
+    if(withLines&&(leads.length||minimum===1&&!range))for(const r of result)if(r.lineChanged)leads.push(r);
     groupedLeads.set(leads,groups);
     return leads;
   }
@@ -426,7 +450,7 @@ function visible(tally){
       const available=narrowed?filterBoardAlerts(e,includeLineOnly,minimum,false,true):alerts;
       tally.add(e.id,available,alerts,minimum);
     }
-    const showQuiet=!worldOn() && includeQuiet && !requireBooks() && filter!=='signals' && !globalThis.dropMarketFilter?.active();
+    const showQuiet=!worldOn() && includeQuiet && !requireBooks() && filter!=='signals' && !globalThis.dropMarketFilter?.active() && !cardOddsActive();
     if(alerts.length)return true;
     if(!showQuiet)return false;
     if(near)return withinSelection(e);
@@ -619,7 +643,7 @@ function alertLine(a,compact=false,fixture){
 const modeNames={drops:slText('πτώσεις αποδόσεων'),patterns:slText('ασυνήθιστες κινήσεις'),lines:slText('αλλαγές γραμμής'),any:slText('κινήσεις')};
 function monitorNotice(count,historicOnly=false) {
   if(globalThis.studioBoard?.pinsOnly())return globalThis.studioBoard.emptyPins();
-  if(globalThis.dropMarketFilter?.active())count=0;
+  if(globalThis.dropMarketFilter?.active()||cardOddsActive())count=0;
   const subject=filter==='live'?'live':slText('επερχόμενοι');
   const info=count===1?`1 ${filter==='live'?'live':slText('επερχόμενος')} ${slText('αγώνας στα φίλτρα σου')}`:`${count} ${subject} ${slText('αγώνες στα φίλτρα σου')}`;
   return `<div class="empty"><strong>${slText('Δεν βρέθηκαν')} ${modeNames[moveMode]}${historicOnly?` ${slText('σε επερχόμενους αγώνες')}`:''} ${slText('με αυτά τα φίλτρα.')}</strong><p>${info}.</p>
@@ -663,7 +687,7 @@ function renderRows(notify=false,keepPosition=notify){
 function renderBoardPage(notify,keepPosition){
   globalThis.wideDropRows?.refresh?.();
   globalThis.dropMarketFilter?.sync();
-  if(minimumDropBooks()===1&&!totalDropMode())return paintRows(notify,keepPosition);
+  if(minimumDropBooks()===1&&!totalDropMode()&&!cardOddsActive())return paintRows(notify,keepPosition);
   boardAlerts.cache=new Map();
   try{return paintRows(notify,keepPosition)}finally{boardAlerts.cache=null}
 }
@@ -896,7 +920,7 @@ function detailAlerts(e,{summary=false}={}){
    return [{...group.lead,books:group.rows.map(r=>r.book),evidence:group.rows}];
  }
  // Keep the original, chronological log regardless of the count filter.
- return transitory?list:totalDropMode()?filterBoardAlerts(e,true,1,true):boardAlerts(e,true,1);
+ return transitory?list:totalDropMode()||cardOddsActive()?filterBoardAlerts(e,true,1,true):boardAlerts(e,true,1);
 }
 function renderLeadQuote(e,alert=detailAlerts(e,{summary:true})[0]){
   const target=document.getElementById('lead-latest');
@@ -942,6 +966,7 @@ function renderDetail(refresh=false){
        <details id="signal-info"><summary>${slText('Στοιχεία σήματος και πηγές')}</summary>
          <div class="insight-body">
            <div id="signal-timing" aria-live="polite"></div>
+           ${(footballSports.has(e.sport)||e.sport==='futsal')?'<p class="st-small">'+(slEnglish?'The shirts are illustrations. Home is on the left and away on the right. Colours are assigned by name and may differ from actual kits.':'Οι φανέλες είναι ενδεικτικές. Αριστερά η γηπεδούχος, δεξιά η φιλοξενούμενη. Τα χρώματα επιλέγονται βάσει ονόματος και μπορεί να διαφέρουν από τις επίσημες εμφανίσεις.')+'</p>':''}
            <button type="button" class="fbtn" id="source-status" aria-haspopup="dialog" aria-controls="feedInfo">${slText('Κατάσταση πηγών')}</button>
          </div>
        </details>

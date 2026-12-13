@@ -53,7 +53,7 @@
  };
  visible=function(){
   const tally=globalThis.dropMarketFilter?.counter?.(toggle.checked);
-  if(moveMode==='drops'&&F.dropBasis==='total'){
+  if(moveMode==='drops'&&(F.dropBasis==='total'||F.cardOddsMin||F.cardOddsMax)){
    pricePaths.beginTotals(toggle.checked);
    const fixtures=baseVisible(tally);
    const {waiting,failed}=pricePaths.finishTotals();
@@ -63,7 +63,8 @@
    };
    const matches=toggle.checked?fixtures.filter(e=>sudden(boardAlerts(e)[0])):fixtures;
    tally?.publish(waiting||failed,probe=>sudden(probe.marketLead));
-   if(waiting)display(slText('Έλεγχος συνολικής πτώσης')+'… '+waiting);
+   if(waiting)display((F.dropBasis==='total'?slText('Έλεγχος συνολικής πτώσης'):
+      (typeof slEnglish!=='undefined'&&slEnglish?'Checking displayed odds':'Έλεγχος αποδόσεων'))+'… '+waiting);
    else if(failed)display(slText('Μερική ενημέρωση τιμών')+' · '+failed,failed);
    else display(!matches.length&&toggle.checked?slText('Δεν βρέθηκαν απότομες πτώσεις με αυτά τα φίλτρα.'):'');
    return matches;

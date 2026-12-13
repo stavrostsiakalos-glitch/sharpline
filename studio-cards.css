@@ -75,6 +75,12 @@
 }
 .studio[data-view] #rows .mtop .st {color:var(--text);font:500 13px/1.4 var(--mono);letter-spacing:-.035em;margin-right:9px}
 .studio[data-view] #rows .mtop .live2 {color:var(--accent)}
+.studio[data-view][data-theme=dark] #rows .mtop .pre2 {color:var(--st-time)}
+.studio[data-view][data-theme=dark] #rows .match-pin[aria-pressed=true]{color:var(--st-time)}
+.studio[data-view][data-theme=dark] #rows .mcard[data-sport="tennis"],
+.studio[data-view][data-theme=dark] #rows .mcard[data-sport="table_tennis"]{--cloth:#2a5156}
+.studio[data-view][data-theme=dark] #rows .mcard[data-sport="basket"],
+.studio[data-view][data-theme=dark] #rows .mcard[data-sport="basketball"]{--cloth:#504357}
 .studio[data-view] #rows .mtop .mcount {max-width:none;text-align:left}
 .studio[data-view] #rows .mtop .mcount::before {content:none}
 

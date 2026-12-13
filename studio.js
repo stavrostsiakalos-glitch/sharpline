@@ -58,11 +58,23 @@
     '<div id="st-mobile-tabs"></div><div id="st-tools"></div><div id="st-settings"></div>'+
     '<div id="st-connection"></div><div class="st-small">'+
     t('Preview · Local preferences. Team colours are illustrative.','Προεπισκόπηση · Οι επιλογές αποθηκεύονται στη συσκευή. Τα χρώματα των ομάδων είναι ενδεικτικά.')+'</div>');
+  const oddsTitle=t('Displayed odds','Απόδοση στην κάρτα');
+  const oddsInput=(id,label)=>'<label for="'+id+'"><span>'+label+'</span>'+
+    '<input type="text" inputmode="decimal" id="'+id+'" autocomplete="off" placeholder="—" '+
+    'aria-describedby="st-odds-note st-odds-error"></label>';
   const drawer=sheet('st-drawer',t('Filters','Φίλτρα'),
     '<div id="st-modes"></div><div id="st-scope"></div><p id="st-hint" class="st-small"></p>'+
     '<div id="st-picks">'+field('st-sport',t('Sport','Άθλημα'))+field('st-market',t('Market','Αγορά'))+'</div>'+
     '<div id="st-more-market"></div>'+
     field('st-drop',t('Minimum drop','Ελάχιστη πτώση'))+
+    '<div id="st-odds" role="group" aria-labelledby="st-odds-title">'+
+    '<div class="st-odds-head"><span class="st-label" id="st-odds-title">'+oddsTitle+'</span>'+
+    '<button id="st-odds-preset" type="button">1.60 – 3.00</button>'+
+    '<button id="st-odds-any" type="button">'+t('Any odds','Όλες')+'</button></div>'+
+    '<div class="st-odds-fields">'+oddsInput('st-odds-from',t('Min','Από'))+oddsInput('st-odds-to',t('Max','Έως'))+'</div>'+
+    '<div id="st-odds-error" role="alert" hidden></div>'+
+    '<div id="st-odds-note">'+t('Uses the bold price on the card. Leave a field blank for no limit.',
+      'Μετράει η έντονη τιμή της κάρτας. Κενό πεδίο σημαίνει χωρίς όριο.')+'</div></div>'+
     '<div id="st-sort">'+field('st-books',t('Bookmakers','Εταιρείες'))+field('st-order',t('Sort by','Ταξινόμηση'))+'</div>'+
     '<div id="st-flags"></div><details id="st-advanced"><summary>'+t('Bookmakers, odds & lines','Εταιρείες, αποδόσεις & γραμμές')+'</summary></details>');
   drawer.insertAdjacentHTML('beforeend','<div class="st-actions">'+button('st-clear',t('Reset','Επαναφορά'),'',true)+'<button id="st-done" type="button"></button></div>');
@@ -97,7 +109,9 @@
     button('st-grid',t('Collection','Συλλογή'),'grid')+button('st-list',t('List','Λίστα'),'list')+'</div></div>'+
     '<div id="st-find" hidden>'+icon('search')+button('st-hide',t('Clear search','Καθαρισμός αναζήτησης'),'close')+'</div>'+
     '<div class="st-bar">'+slot('st-sports')+slot('st-markets')+
-    '<button type="button" id="st-min"><span></span>'+icon('down')+'</button>'+slot('st-orders')+'<div id="st-filter"></div></div>'+
+    '<button type="button" id="st-min"><span></span>'+icon('down')+'</button>'+
+    '<button type="button" id="st-price" aria-haspopup="dialog" aria-controls="st-drawer"><span></span>'+icon('down')+'</button>'+
+    slot('st-orders')+'<div id="st-filter"></div></div>'+
     '<div class="st-applied" id="st-applied" hidden></div>';
   const marketCount=document.createElement('small');
   marketCount.setAttribute('aria-hidden','true');
@@ -152,6 +166,7 @@
   $('st-grid').onclick=()=>layout('catalogue');
   $('st-list').onclick=()=>layout('list');
   phone.addEventListener('change',()=>{layout();sync()});
+  compact.addEventListener('change',sync);
   function ensurePanel(){
     if(!worldOn()&&$('st-advanced').open&&panel.hidden){
       buildFilterPanel();panel.hidden=false;
@@ -161,8 +176,64 @@
     if($('st-advanced').open)ensurePanel();
     else panel.hidden=true;
   };
+  const low=$('st-odds-from'),high=$('st-odds-to'),error=$('st-odds-error');
+  const priceLabel=t('Odds','Αποδόσεις');
+  const formatOdds=n=>n==null?'':n.toFixed(2);
+  const rangeLabel=()=>F.cardOddsMin&&F.cardOddsMax?formatOdds(F.cardOddsMin)+'–'+formatOdds(F.cardOddsMax):
+    F.cardOddsMin?'≥ '+formatOdds(F.cardOddsMin):F.cardOddsMax?'≤ '+formatOdds(F.cardOddsMax):'';
+  let oddsProfile;
+  function oddsError(message=''){
+    error.hidden=!message;text(error,message);
+    for(const input of [low,high])input.setAttribute('aria-invalid',String(!!message));
+    $('st-done').disabled=!!message;
+  }
+  function loadRange(){
+    oddsProfile=F;
+    low.value=formatOdds(F.cardOddsMin);
+    high.value=formatOdds(F.cardOddsMax);
+    oddsError();
+  }
+  function parseOdds(input){
+    const raw=input.value.trim().replace(',','.');
+    if(!raw)return null;
+    const n=Number(raw);
+    return /^\d+(?:\.\d{0,2})?$/.test(raw)&&Number.isFinite(n)&&n>=1?n:NaN;
+  }
+  function applyRange(){
+    const from=parseOdds(low),to=parseOdds(high);
+    if(Number.isNaN(from)||Number.isNaN(to)){
+      oddsError(t('Use odds of 1.00 or more, with up to two decimals.','Βάλε απόδοση από 1,00 με έως δύο δεκαδικά.'));
+      return;
+    }
+    if(from&&to&&from>to){
+      oddsError(t('Min cannot be higher than Max.','Το «Από» πρέπει να είναι μικρότερο ή ίσο με το «Έως».'));
+      return;
+    }
+    oddsError();
+    if(from===(F.cardOddsMin??null)&&to===(F.cardOddsMax??null))return;
+    F.cardOddsMin=from;F.cardOddsMax=to;
+    board.scrollTop=0;lastDropQuery='';
+    if(transientMatch!=null)closeMatch();
+    saveBoardPrefs();renderRows();renderDetail();
+  }
+  for(const input of [low,high]){
+    input.addEventListener('input',applyRange);
+    input.addEventListener('blur',()=>{
+      const n=parseOdds(input);
+      if(Number.isFinite(n))input.value=formatOdds(n);
+    });
+    input.addEventListener('keydown',e=>{
+      if(e.key==='Enter'){e.preventDefault();if(input===low)high.focus();else if(error.hidden)drawer.close()}
+    });
+  }
+  $('st-odds-preset').onclick=()=>{low.value='1.60';high.value='3.00';applyRange()};
+  $('st-odds-any').onclick=()=>{low.value='';high.value='';applyRange()};
   function openFilters(where){
-    dock(true);sync();drawer.showModal();drawer.querySelector('.st-body').scrollTop=0;
+    dock(true);loadRange();sync();drawer.showModal();drawer.querySelector('.st-body').scrollTop=0;
+    if(where==='odds'){
+      $('st-odds').scrollIntoView({block:'center'});
+      if(!phone.matches){low.focus({preventScroll:true});low.select()}
+    }
     if(where==='threshold'){
       $('st-drop').scrollIntoView({block:'center'});
       // A software keyboard would hide the presets and the live result count.
@@ -172,6 +243,7 @@
   filterButton.onclick=()=>openFilters();
   el('#st-mode button').onclick=()=>openFilters();
   $('st-min').onclick=()=>openFilters('threshold');
+  $('st-price').onclick=()=>openFilters('odds');
   $('st-done').onclick=()=>drawer.close();
   drawer.addEventListener('close',()=>{
     if(drawer.open)return;
@@ -212,28 +284,39 @@
   }
   function tags(){
     const items=[];
+    if(phone.matches&&cardOddsActive())items.push(priceLabel+' '+rangeLabel());
     if(pinsOnly)items.push(t('Pinned','Καρφιτσωμένα'));
     if(nextHourActive())items.push(t('Next hour','Επόμενη ώρα'));
     if(F.lowerLeagues)items.push(t('Lower leagues','Μικρές λίγκες'));
     if($('sudden-only').checked)items.push(t('Sudden only','Απότομες'));
     if(minimumDropBooks()!==1)items.push(books.selectedOptions[0].textContent);
-    if(moveMode==='drops'&&includeLineOnly)items.push(t('Line shifts','Αλλαγές γραμμής'));
+    if(moveMode==='drops'&&includeLineOnly&&!cardOddsActive())items.push(t('Line shifts','Αλλαγές γραμμής'));
     if(moveMode==='drops'&&!worldOn())items.push(t('My filters','Τα φίλτρα μου'));
     if(!worldOn()&&favoritesOnly)items.push(t('Favourites','Αγαπημένες'));
-    if(!worldOn()&&includeQuiet&&!requireBooks()&&filter!=='signals'&&!dropMarketFilter.active())items.push(t('Monitoring','Παρακολούθηση'));
+    if(!worldOn()&&includeQuiet&&!requireBooks()&&filter!=='signals'&&!dropMarketFilter.active()&&!cardOddsActive())items.push(t('Monitoring','Παρακολούθηση'));
     if(moveMode!=='drops'&&confirmedOnly)items.push(t('2+ bookmakers','2+ εταιρείες'));
     if(!worldOn()&&(Array.isArray(F.books)||F.excludedBooks?.length))items.push(t('Selected books','Επιλογή εταιρειών'));
-    if(!worldOn()&&(F.oddsMin!==FDEF.oddsMin||F.oddsMax))items.push(t('Odds','Αποδόσεις')+' '+F.oddsMin+'–'+(F.oddsMax||'∞'));
+    if(!worldOn()&&(F.oddsMin!==FDEF.oddsMin||F.oddsMax))items.push(t('Before drop','Πριν την πτώση')+' '+F.oddsMin+'–'+(F.oddsMax||'∞'));
     if(!worldOn()&&(F.markets.length!==FDEF.markets.length||!otherMarketsOn()))items.push(t('Selected markets','Επιλογή αγορών'));
     if(!worldOn()&&(F.lineMin||F.lineMax||F.basketLineMax||F.lineTypes.length!==3))items.push(t('Handicap','Χάντικαπ'));
     if(!worldOn()&&!nextHourActive()&&(F.hoursMin||F.hoursMax!==FDEF.hoursMax))items.push(F.hoursMin+'–'+F.hoursMax+'h');
     const c=dropMarketFilter.criteria();
     if(c.period&&c.quick!=='1X2'||c.selection||c.line!=null)items.push($('dm-toggle').textContent);
-    if(phone.matches&&order.value==='largest'&&!order.hidden)items.push(order.selectedOptions[0].textContent);
+    if(compact.matches&&order.value==='largest'&&!order.hidden)items.push(order.selectedOptions[0].textContent);
     return items;
   }
   function sync(){
     const drops=moveMode==='drops',global=worldOn();
+    if(oddsProfile!==F||!drops)loadRange();
+    const priced=cardOddsActive();
+    $('st-price').hidden=$('st-odds').hidden=!drops;
+    text(el('#st-price span'),priceLabel+(priced?' '+rangeLabel():''));
+    $('st-price').classList.toggle('st-active',priced);
+    $('st-odds-preset').setAttribute('aria-pressed',String(F.cardOddsMin===1.6&&F.cardOddsMax===3));
+    $('st-odds-any').setAttribute('aria-pressed',String(!priced));
+    // Keep saved opt-ins, but hide unpriced alternatives during a range search.
+    $('includeLines').hidden=priced;
+    $('quiet-label').hidden=priced||filter==='signals';
     const activeTab=tabs.querySelector('[aria-pressed=true]');
     text(section,(activeTab?.querySelector('.tab-small')||activeTab||title).textContent);
     section.title=title.textContent;
@@ -249,7 +332,7 @@
     if(global)$('st-advanced').open=false;
     $('st-hint').hidden=!drops;
     text($('st-hint'),global?
-      t('All leagues, last 24h. Choose My filters for specific bookmakers, odds and favourite leagues.','Όλες οι λίγκες του 24ώρου. Επίλεξε «Τα φίλτρα μου» για εταιρείες, αποδόσεις και αγαπημένες διοργανώσεις.'):
+      t('All leagues, last 24h. Choose My filters for bookmakers, pre-drop odds and favourite leagues.','Όλες οι λίγκες του 24ώρου. Επίλεξε «Τα φίλτρα μου» για εταιρείες, αποδόσεις πριν την πτώση και αγαπημένες διοργανώσεις.'):
       t('Personal settings are saved for this sport on this device.','Οι ρυθμίσεις αποθηκεύονται για αυτό το άθλημα στη συσκευή σου.'));
     for(const b of presets.children)b.setAttribute('aria-pressed',String(parseFloat(b.textContent)===F.minDrop));
     showChoice('st-sports',sport);showChoice('st-markets',go);showChoice('st-orders',order);
@@ -258,7 +341,7 @@
     active.hidden=!list.length;
     const label=list.join(' · ');
     if(active.textContent!==label){
-      const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>openFilters();
+      const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>openFilters(phone.matches&&cardOddsActive()?'odds':undefined);
       active.replaceChildren(b);
     }
     text(filterButton.querySelector('small'),list.length?String(list.length):'');
@@ -267,7 +350,7 @@
     // Clear the current sport's visible constraints without deleting other
     // sports, personal lists, pins, or a hidden custom bookmaker selection.
     pinsOnly=false;searchText='';showSearch(false);
-    if(worldOn())F={...F,minDrop:FDEF.minDrop,dropMarket:null,dropBasis:'total',lowerLeagues:false};
+    if(worldOn())F={...F,minDrop:FDEF.minDrop,dropMarket:null,dropBasis:'total',lowerLeagues:false,cardOddsMin:null,cardOddsMax:null};
     else{
       F={...FDEF};favoritesOnly=false;confirmedOnly=false;includeQuiet=filter==='all';
       imminent=false;

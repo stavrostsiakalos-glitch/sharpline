@@ -1,5 +1,4 @@
-/* SharpLine preview — the board and its drawers share a neutral palette.
-   Keep the existing Inter and IBM Plex Mono faces across both themes. */
+/* Keep the existing Inter and IBM Plex Mono faces across both themes. */
 :root.studio {
   --bg:#fff; --rail:#fafaf8; --panel:#fff; --panel2:#f6f6f3; --raise:#eeeFEB;
   --cloth:#f4f3ef; --text:#1d211e; --muted:#636a64; --faint:#707972;
@@ -9,10 +8,11 @@
   --st-width:min(89%,1536px); --st-ease:cubic-bezier(.22,.74,.24,1);
 }
 :root.studio[data-theme=dark] {
-  --bg:#171918;--rail:#1b1e1c;--panel:#1b1d1b;--panel2:#222522;--raise:#303431;
-  --cloth:#2a2c2a;--text:#f4f3ee;--muted:#b3b7b1;--faint:#9da59f;
-  --line:#393d39;--line2:#303632;--accent:#94d1b3;--drop:var(--accent);
-  --accent-fill:#a0d4b8;--accent-soft:#25372e;--accent-line:#506f60;
+  --bg:#1b2c3d;--rail:#1e3345;--panel:#223749;--panel2:#294155;--raise:#334e61;
+  --cloth:#324d63;--text:#f4f6f7;--muted:#b9cbda;--faint:#a5bbce;
+  --line:#405569;--line2:#344b60;--accent:#7de3c3;--drop:var(--accent);
+  --accent-fill:#80dcbe;--accent-soft:#214b50;--accent-line:#528880;
+  --st-time:#ffcc91;
 }
 .studio body{background:var(--bg);letter-spacing:-.014em;font-size:14px;transition:background .3s,color .3s}
 .studio .app{height:100vh;height:100dvh;grid-template-rows:auto minmax(0,1fr)}
@@ -39,6 +39,12 @@
 .studio .st-left{margin-left:-10px}
 .studio .app>header :is(.st-btn,#theme),.studio .st-heading button,.studio #st-hide{width:43px;height:44px}
 .studio .app>header #theme{font-size:0;min-width:0}
+.studio[data-theme=dark] .app>header{background:#183747;border-bottom-color:#365563}
+.studio[data-theme=dark] #st-logo b.wordmark span,
+.studio[data-theme=dark] .app>header #tabs button.on,
+.studio[data-theme=dark] #st-views button[aria-pressed=true],
+.studio[data-theme=dark] .st-bar #filt{color:var(--accent)}
+.studio[data-theme=dark] .app>header #tabs button.on:after{background:var(--accent)}
 .studio .app>header #theme::before,.studio #st-drawer #dm-toggle::before{content:none}
 .studio .app>header #st-section{display:none}
 .studio #st-logo b{font:625 25px/1 var(--sans);text-transform:uppercase;letter-spacing:.155em;margin-right:-.155em;white-space:nowrap}
@@ -79,7 +85,7 @@
 .studio #st-grid[aria-pressed=true] svg{fill:currentColor}
 .studio #st-list[aria-pressed=true] svg{stroke-width:2}
 .studio .st-bar{gap:clamp(18px,2.4vw,36px);border-bottom:1px solid var(--line);padding:0 0 8px;min-height:43px;font-size:13.5px}
-.studio .st-choice,.studio #st-min{min-width:0;display:flex;align-items:center;gap:9px;position:relative;height:39px}
+.studio .st-choice,.studio #st-min,.studio #st-price{min-width:0;display:flex;align-items:center;gap:9px;position:relative;height:39px}
 .studio .st-choice{max-width:23%}
 .studio .st-choice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .studio .st-choice select{
@@ -89,8 +95,9 @@
 .studio #st-markets small{flex:none;font:inherit;font-variant-numeric:tabular-nums}
 .studio #st-markets small:empty{display:none}
 .studio .st-choice:focus-within{outline:2px solid var(--accent);outline-offset:3px}
-.studio .st-choice svg,.studio #st-min svg{width:14px;height:14px}
-.studio #st-min{white-space:nowrap;flex-shrink:0}
+.studio .st-choice svg,.studio #st-min svg,.studio #st-price svg{width:14px;height:14px}
+.studio #st-min,.studio #st-price{white-space:nowrap;flex-shrink:0}
+.studio #st-price.st-active{color:var(--accent);font-weight:550}
 .studio #st-orders{margin-left:auto}
 .studio #st-orders[hidden]+#st-filter{margin-left:auto}
 .studio #filt{font-size:inherit;gap:8px;min-height:40px;position:relative;font-weight:460}
@@ -186,6 +193,23 @@
   padding:7px 5px;min-height:36px;font-size:13px;border:1px solid var(--line);border-radius:2px;text-align:center;line-height:1.28
 }
 .studio #st-presets button[aria-pressed=true],.studio #st-drawer .dm-quick button[aria-pressed=true]{color:var(--bg);background:var(--text);border-color:var(--text)}
+.studio #st-odds{margin:12px 0 7px;padding:4px 0 12px;border-block:1px solid var(--line)}
+.studio #st-odds .st-odds-head{display:flex;align-items:center;gap:14px;min-height:40px}
+.studio #st-odds .st-label{margin:0 auto 0 0;font-size:13px;font-weight:550;color:var(--text)}
+.studio #st-odds button{font-size:12px;font-weight:500;min-height:38px;white-space:nowrap;color:var(--muted)}
+.studio #st-odds button[aria-pressed=true]{color:var(--accent);font-weight:610}
+.studio .st-odds-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.studio #st-odds label{display:flex;align-items:center;min-width:0;gap:6px;min-height:44px;
+  border:1px solid var(--line);border-radius:3px;padding:0 10px;color:var(--muted);font:440 13px var(--sans)}
+.studio #st-odds label:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.studio #st-odds input{min-width:0;width:100%;height:40px;border:0;outline:0;box-shadow:none;padding:0;
+  background:none;color:var(--text);text-align:right;font:500 16px var(--mono)}
+.studio #st-odds input::placeholder{color:var(--muted)}
+.studio #st-odds-note,.studio #st-odds-error{font-size:12px;color:var(--muted);margin:7px 0 0}
+.studio #st-odds-error{color:#a5362b}
+.studio[data-theme=dark] #st-odds-error{color:#ffb3a5}
+.studio[data-theme=dark] #st-presets button[aria-pressed=true],
+.studio[data-theme=dark] #st-done{background:var(--accent);color:var(--bg);border-color:var(--accent)}
 .studio #st-drawer #drop-market-filter,.studio #st-drawer #dm-extras{display:block;width:100%;border:0;padding:0;background:none}
 .studio #st-drawer #dm-toggle{margin:0 0 7px;min-height:33px;max-width:100%;color:var(--accent);font:490 13px var(--sans);text-align:left}
 .studio #st-drawer #dm-toggle:after{content:'+';margin-left:10px}
@@ -226,6 +250,8 @@
 @media(max-width:1250px){:root.studio{--st-width:92%}.studio .app>header #tabs{gap:13px;margin-left:5px}}
 @media(max-width:1100px){
   .studio[data-view=catalogue] #rows{grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 3%}
+  .studio #st-orders{display:none}
+  .studio #st-filter{margin-left:auto}
   .studio #st-phase{display:block;position:absolute;left:0}
   .studio #st-phase h1{font:450 13px var(--sans);color:var(--muted)}
   .studio #st-logo b{font-size:23px}
@@ -253,15 +279,15 @@
   .studio #st-views{right:-8px}
   .studio #st-views button{width:36px}
   .studio #st-views svg{width:18px;height:18px}
-  .studio #st-orders{display:none}
+  .studio #st-price{display:none}
+  .studio #st-odds .st-odds-head{gap:10px}
   .studio .st-bar{gap:12px;padding:0 0 5px;font-size:clamp(11px,3.2vw,13.5px);min-height:39px}
   .studio .st-choice,.studio #st-min{gap:4px;height:40px}
   .studio .st-choice{max-width:35%}
   .studio #st-sports{flex:0 1 auto}
   .studio #st-markets{max-width:43%;flex:0 2 auto}
   .studio .st-choice svg,.studio #st-min svg{width:12px;height:12px}
-  .studio #st-filter{margin-left:auto}
-  .studio #filt{width:33px;margin-right:-6px}
+  .studio #filt{width:33px;margin-right:0}
   .studio #filt span{display:none}
   .studio #filt small{position:absolute;top:0;right:0;font-size:10px}
   .studio[data-view=catalogue] #rows{grid-template-columns:minmax(0,1fr);gap:30px}
