@@ -182,7 +182,7 @@ function renderDeskControls(keepHistory=false) {
     <div class="desk-quotes"><table class="desk-table"><thead><tr><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th><th title="${slText('Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής')}">${slText('Ώρα αλλαγής')}</th><th>${slText('Ώρα καταγραφής')}</th></tr></thead><tbody>${quoteRows}</tbody></table></div>
     ${hourly?`<div class="chart-key">${slText('OddsLink · 1Χ2 πριν την έναρξη · Έλεγχος ανά ώρα, μόνο για σύγκριση.')}</div>`:''}
     ${rows.some(r=>r.book==='BET365_5D')?`<div class="chart-key">${slText('bet365 · 5DollarFootballAPI · Η ώρα δείχνει πότε καταγράψαμε την αλλαγή. Η εταιρεία δεν δίνει ακριβή ώρα αλλαγής.')}</div>`:''}
-    ${rows.some(r=>BOOKS[r.book]?.via==='PropLine')?`<div class="chart-key">${slText('Ελληνικές εταιρείες · PropLine · Μόνο πριν την έναρξη · Οι αποδόσεις έχουν μετατραπεί σε δεκαδικές.')}</div>`:''}`;
+    ${rows.some(r=>BOOKS[r.book]?.via?.startsWith('PropLine'))?`<div class="chart-key">${slText('PropLine · Μόνο πριν την έναρξη · Οι αποδόσεις έχουν μετατραπεί σε δεκαδικές.')}</div>`:''}`;
   const table=el.querySelector('.desk-quotes');
   if(priorTable && table && priorTable.dataset.contract===desk.key)table.scrollTop=priorScroll;
   if(table)table.dataset.contract=desk.key;
