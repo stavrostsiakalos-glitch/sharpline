@@ -58,10 +58,11 @@ function quote(book:string, listing:Fields, home:string, away:string, ko:number,
 
 // One fixture per source ID keeps the match cardinality independent of the
 // number of bookmakers. Only the duplicate or malformed book is discarded.
-export function normalize(payload: unknown, now: number, received=new Set<string>()): Fixture[] {
+type Listing = Omit<Fixture,'prices'> & {books:Map<string,Fields|null>};
+function listings(payload: unknown, now: number, received?:Set<string>): Listing[] {
   if (!Array.isArray(payload) || !Number.isFinite(now)) return [];
   const ids = new Set<string>(), repeated = new Set<string>();
-  const byFixture = new Map<string, Fixture | null>();
+  const byFixture = new Map<string, Listing | null>();
   for (const fixture of payload) {
     if (!object(fixture)) continue;
     const {id, home_team:home, away_team:away, league, bookmakers}=fixture;
@@ -70,7 +71,7 @@ export function normalize(payload: unknown, now: number, received=new Set<string
       if(!object(b))continue;
       const code=bookCode(b.key);
       if(!code)continue;
-      received.add(code);
+      received?.add(code);
       books.set(code,books.has(code)?null:b);
     }
     if (!label(id)) continue;
@@ -84,13 +85,113 @@ export function normalize(payload: unknown, now: number, received=new Set<string
     // Two source IDs for the same fixture (even reversed) are ambiguous.
     const key=JSON.stringify([league.key, ko, ...[home,away].sort()]);
     if(byFixture.has(key)){byFixture.set(key,null);continue}
+    byFixture.set(key,{id,home,away,league:league.key,ko:new Date(ko).toISOString(),books});
+  }
+  return [...byFixture.values()].filter((row): row is Listing => row!==null && !repeated.has(row.id));
+}
+
+export function normalize(payload: unknown, now: number, received=new Set<string>()): Fixture[] {
+  const fixtures:Fixture[]=[];
+  for(const {books,...fixture} of listings(payload,now,received)) {
     const prices:Quote[]=[];
+    const starts=Date.parse(fixture.ko);
     for(const [code,listing] of books){
       if(!listing)continue;
-      const row=quote(code,listing,home,away,ko,now);
+      const row=quote(code,listing,fixture.home,fixture.away,starts,now);
       if(row)prices.push(row);
     }
-    byFixture.set(key,{id,home,away,league:league.key,ko:new Date(ko).toISOString(),prices});
+    if(prices.length)fixtures.push({...fixture,prices});
   }
-  return [...byFixture.values()].filter((row): row is Fixture => row!==null && !!row.prices.length && !repeated.has(row.id));
+  return fixtures;
+}
+
+// https://oddslink.app/docs/api-reference/operations/listodds/
+// The soccer request counts once, including all requested periods and lines.
+// Each additional sport would consume another request (free: 1,000/month).
+// This list validates *requests* only. The parser accepts new native markets.
+export function wideResource(resource:string, markets?:string, periods?:string) {
+  const keys=(markets||'h2h').split(',').map(s=>s.trim());
+  const parts=(periods||'full').split(',').map(s=>s.trim());
+  if(!keys.every(k=>['h2h','spreads','totals','team_totals','btts','dnb','double_chance'].includes(k)) ||
+     !(periods==='all'||parts.every(p=>['full','1h','2h'].includes(p))))return resource;
+  const families=[...new Set(['h2h',...keys])].join(',');
+  const segments=periods==='all'?'all':[...new Set(['full',...parts])].join(',');
+  return resource.replace('markets=h2h','markets='+families)+(segments==='full'?'':'&periods='+segments);
+}
+
+type Price = {
+  book:string; period:string; market:string; selection:string; line:number|null;
+  subject?:string; variant?:string; odds:number; source_at:string; primary_quote:boolean;
+};
+
+function unavailable(value:Fields) {
+  return value.suspended===true||(value.availability!=null&&value.availability!=='open');
+}
+
+function outcomePrice(outcome:unknown, key:string, period:string, fixture:Listing,
+                      book:string, source_at:string, primary?:Quote):Price|undefined {
+  if(!object(outcome)||unavailable(outcome))return;
+  const {name,price,point,description}=outcome;
+  if(!label(name)||typeof price!=='number'||!Number.isFinite(price)||price<=1||
+     (point!=null&&(typeof point!=='number'||!Number.isFinite(point)))||
+     (description!=null&&!label(description)))return;
+  const team=(s:string)=>s===fixture.home?'HOME':s===fixture.away?'AWAY':undefined;
+  const base={book,period,source_at,line:point??null,odds:price,primary_quote:false};
+  if(key==='h2h'||key==='spreads'){
+    const selection=key==='h2h'&&name==='Draw'?'DRAW':team(name);
+    if(!selection||description!=null||(key==='h2h'?(point!=null):(point==null)))return;
+    const field=selection==='HOME'?'h':selection==='AWAY'?'a':'d';
+    return {...base,market:key==='h2h'?'1X2':'HDP',selection,
+      primary_quote:key==='h2h'&&period==='FT'&&primary?.source_at===source_at&&primary[field]===price};
+  }
+  if(key==='totals'||key==='team_totals'){
+    if((name!=='Over'&&name!=='Under')||point==null)return;
+    const selection=name.toUpperCase();
+    if(key==='totals'){
+      if(description!=null)return;
+      return {...base,market:'TOT',selection};
+    }
+    if(!description||!team(description))return;
+    return {...base,market:'team_totals',subject:description,selection};
+  }
+  // Native families are not aliases of FT or handicap. Preserve their outcome
+  // descriptions (e.g. player names) and isolate even a key called "TOT".
+  return {...base,market:key,selection:name,subject:description??undefined,variant:'native'};
+}
+
+// Stream a whole event at a time. Never split ladders by page or pair prices
+// by array position. No legacy triplet is required to record a total or side.
+export function* marketSnapshots(payload:unknown,now:number,legacy:Fixture[]) {
+  const baseline=new Map(legacy.map(f=>[f.id,f.prices]));
+  for(const event of listings(payload,now)) {
+    const {id,home,away,league,ko,books}=event;
+    const starts=Date.parse(ko), prices=new Map((baseline.get(id)??[]).map(q=>[q.book,q]));
+    const outcomes=new Map<string,Price|null>();
+    for(const [book,listing] of books) {
+      if(!listing||unavailable(listing)||!Array.isArray(listing.markets))continue;
+      for(const entry of listing.markets) {
+        if(!object(entry)||unavailable(entry)||!label(entry.key)||!Array.isArray(entry.outcomes))continue;
+        const period=entry.period===undefined||entry.period==='full'?'FT':
+          entry.period==='1h'?'1H':entry.period==='2h'?'2H':entry.period;
+        if(!label(period)||entry.period==='FT')continue;
+        const source=timestamp(entry.last_update);
+        if(!Number.isFinite(source)||source<now-75*60000||source>now+5000||source>=starts)continue;
+        // A complete, implausible soccer moneyline must not re-enter through
+        // the general path after rejection by the legacy decimal-odds check.
+        if(entry.key==='h2h'&&entry.outcomes.length===3&&
+           !quote(book,{markets:[{...entry,period:'full'}]},home,away,starts,now))continue;
+        const stamp=new Date(source).toISOString();
+        for(const o of entry.outcomes) {
+          const q=outcomePrice(o,entry.key,period,event,book,stamp,prices.get(book));
+          if(!q)continue;
+          const identity=JSON.stringify([book,period,q.market,q.selection,q.line,q.subject,q.variant]);
+          const previous=outcomes.get(identity);
+          if(previous===undefined)outcomes.set(identity,q);
+          else if(previous?.odds!==q.odds||previous.source_at!==q.source_at)outcomes.set(identity,null);
+        }
+      }
+    }
+    yield {provider_id:id,scope:'soccer',sport:'futbol',home,away,league,starts_at:ko,
+      stage:'pre',observed_at:new Date(now).toISOString(),quotes:[...outcomes.values()].filter((q):q is Price=>!!q)};
+  }
 }

@@ -1,0 +1,111 @@
+-- Replace the marker with the migration, changing sharp. to pg_temp. and
+-- create table to create temp table. Omit NOTIFY, REVOKE, GRANT for local roles.
+begin;
+set local statement_timeout='10s';
+create temp table events(id bigint primary key,ext_key text unique,sport text,home text,away text,status text,start_ts timestamptz);
+create temp table movi_bindings(provider_id text primary key,event_id bigint,sport text,home text,away text);
+create temp table oddslink_prices(provider_id text,event_id bigint,home text,away text,kickoff timestamptz);
+/*MARKET_SERIES*/
+create function pg_temp.sample_market(q jsonb,age int,extra jsonb default '{}') returns jsonb language sql as $$
+ select jsonb_build_array(jsonb_build_object('provider_id','17','scope','football','sport','futbol',
+ 'home','A','away','B','league','Local','starts_at',now()+interval '3 hours','stage','pre',
+ 'observed_at',now()-age*interval '1 second','quotes',coalesce(
+   (select jsonb_agg(jsonb_build_object('book','LOCAL','period','1H','market','TOT','selection','OVER',
+     'line',1.5,'odds',2,'source_at',now()-age*interval '1 second')||x)
+    from jsonb_array_elements(q) x),'[]'::jsonb))||extra)
+$$;
+do $test$
+declare base jsonb:='[{},{"line":1.25},{"period":"FT"},{"subject":"home"},{"variant":"cards"},
+ {"line":null,"market":"1X2","selection":"HOME"},{"line":null,"market":"1X2","selection":"AWAY"}]';
+ fresh jsonb; result integer;
+begin
+ if pg_temp.market_feed_enabled('5Dollar') then raise exception 'default opt in';end if;
+ insert into pg_temp.market_feed_switches values('5Dollar',true);
+ if not pg_temp.market_feed_enabled('5Dollar') then raise exception 'missing opt in';end if;
+ result:=pg_temp.record_market_batch('PropLine',pg_temp.sample_market(base,270));
+ if result<>7 or (select count(*) from pg_temp.market_prices())<>7 or
+  exists(select from pg_temp.market_prices() where previous is not null or changed_at is not null or total_pct is not null)
+ then raise exception 'first poll %',result;end if;
+ fresh:=jsonb_set(base,'{0}','{"odds":1.6,"primary_quote":true}')
+  ||'[{"book":"SECOND","odds":1.4},{"line":1.75,"odds":1.3}]'::jsonb;
+ result:=pg_temp.record_market_batch('PropLine',pg_temp.sample_market(fresh,240,'{"event_id":101}'));
+ if result<>9 or (select count(*) from pg_temp.market_prices() where step_pct is not null)<>1 or
+ not exists(select from pg_temp.market_prices() where total_pct=-20 and step_pct=-20 and line=1.5 and period='1H'
+  and changed_at=now()-interval '240 seconds' and opening=2 and primary_quote)
+ then raise exception 'same contract or false change %',result;end if;
+ if (select count(*) from pg_temp.market_prices('{"quick":"OVER15","book":"LOCAL","feed":"PropLine","stage":"pre","sport":"futbol"}',
+     null,array[101]::bigint[],'total',20))<>1 or
+    (select count(*) from pg_temp.market_prices('{"quick":"1X2"}'))<>2 or
+    (select count(*) from pg_temp.market_prices('{"line":1.25}'))<>1 or
+    exists(select from pg_temp.market_prices('{"quick":"OVER15"}',null,null,'step',20.01)) or
+    exists(select from pg_temp.market_prices('{}',null,array[999]::bigint[]))
+ then raise exception 'server filters';end if;
+ if pg_temp.record_market_batch('PropLine',pg_temp.sample_market(base,240))<>0 or
+  pg_temp.record_market_batch('PropLine',pg_temp.sample_market(base,260))<>0 or
+  pg_temp.record_market_batch('PropLine',pg_temp.sample_market(base,-120))<>0 then raise exception 'replay or future snapshot';end if;
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market(fresh,230,'{"event_id":101}'));
+ if not exists(select from pg_temp.market_prices() where changed_at=now()-interval '240 seconds' and previous=2)
+ then raise exception 'unchanged quote generated a move';end if;
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[{"odds":1.5}]',220,'{"event_id":101}'));
+ if (select count(*) from pg_temp.market_prices())<>1 or
+ not exists(select from pg_temp.market_prices() where total_pct=-25 and step_pct=-6.25 and previous=1.6)
+ then raise exception 'consecutive and total';end if;
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[{"odds":1.30},{"odds":1.32},{"line":1.25}]',210,'{"event_id":101}'));
+ if (select count(*) from pg_temp.market_prices())<>1 or exists(select from pg_temp.market_prices() where changed_at is not null)
+ then raise exception 'contradictory quote or missed withdrawal';end if;
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[{"odds":1.3},{"line":1.25,"suspended":true}]',200,'{"event_id":101}'));
+ if (select count(*) from pg_temp.market_prices())<>1 or exists(select from pg_temp.market_prices() where changed_at is not null)
+ then raise exception 'suspended quote';end if;
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[]',190));
+ if exists(select from pg_temp.market_prices()) then raise exception 'empty snapshot';end if;
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[{"odds":1.22}]',180));
+ perform pg_temp.record_market_batch('5Dollar',pg_temp.sample_market('[{"odds":1.15}]',180));
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[{"odds":1.16}]',170,'{"scope":"other"}'));
+ if (select count(*) from pg_temp.market_prices())<>3 or exists(select from pg_temp.market_prices() where changed_at is not null)
+ then raise exception 'feed or scope isolation';end if;
+ if pg_temp.market_close_missing('PropLine','football',array['17'],now()-interval '155 seconds')<>0 or
+    pg_temp.market_close_missing('PropLine','football','{}',now()-interval '150 seconds')<>1
+ then raise exception 'withdrawal';end if;
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[{"odds":1.11}]',140));
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[{"odds":1.09}]',130,'{"home":"C"}'));
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market('[{"odds":1.08}]',120,'{"home":"C","stage":"live"}'));
+ if exists(select from pg_temp.market_prices() where changed_at is not null) then raise exception 'identity or stage reset';end if;
+ insert into pg_temp.events values(10,'is:17','futbol','A','B','pre',now()+interval '3 hours');
+ perform pg_temp.record_market_batch('InferSports',pg_temp.sample_market('[{"odds":1.7}]',100));
+ if not exists(select from pg_temp.market_prices() where event_id=10 and feed='InferSports')
+ then raise exception 'external identity';end if;
+ update pg_temp.market_sources set expires_at=now()-interval '3 seconds' where feed='InferSports';
+ perform pg_temp.record_market_batch('InferSports',pg_temp.sample_market('[{"odds":1.2}]',1));
+ if not exists(select from pg_temp.market_prices() where event_id=10 and opening=1.2 and previous is null)
+ then raise exception 'expiry';end if;
+ if not exists(select from pg_temp.market_options() where kind='selection' and value='OVER')
+ then raise exception 'option projection';end if;
+ insert into pg_temp.oddslink_prices values('17',10,'A','B',now()+interval '3 hours');
+ perform pg_temp.record_market_batch('OddsLink',pg_temp.sample_market('[{"odds":1.7}]',100));
+ if not exists(select from pg_temp.market_prices() where event_id=10 and feed='OddsLink')
+ then raise exception 'OddsLink identity';end if;
+ insert into pg_temp.oddslink_prices values('17',11,'A','B',now()+interval '3 hours');
+ perform pg_temp.record_market_batch('OddsLink',pg_temp.sample_market('[{"odds":1.3}]',80));
+ if not exists(select from pg_temp.market_prices() where event_id is null and changed_at is null and feed='OddsLink')
+ then raise exception 'ambiguous OddsLink identity';end if;
+ fresh:=pg_temp.sample_market('[{"odds":1.5}]',120);
+ perform pg_temp.record_market_batch('1xBet',fresh);
+ -- A fresh observation can confirm an unchanged quote with an old source stamp.
+ fresh:=jsonb_set(fresh,'{0,observed_at}',to_jsonb(now()-interval '90 seconds'));
+ if pg_temp.record_market_batch('1xBet',fresh)<>1 then raise exception 'unchanged source';end if;
+ fresh:=jsonb_set(fresh,'{0,observed_at}',to_jsonb(now()-interval '70 seconds'));
+ if pg_temp.record_market_batch('1xBet',jsonb_set(fresh,'{0,quotes,0,odds}','1.2'))<>0
+ then raise exception 'same source timestamp changed price';end if;
+ perform pg_temp.record_market_batch('1xBet',pg_temp.sample_market('[{"odds":1.25}]',60));
+ if not exists(select from pg_temp.market_prices() where feed='1xBet' and opening=1.25 and previous is null)
+ then raise exception 'interrupted source';end if;
+ perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market(
+   (select jsonb_agg(jsonb_build_object('line',i)) from generate_series(1,111) i),20));
+ if (select count(*) from pg_temp.market_prices('{"feed":"MoviOdds"}'))<>51 or
+    (select count(*) from pg_temp.market_prices('{"feed":"MoviOdds"}',
+       (select min(id) from pg_temp.market_prices('{"feed":"MoviOdds"}'))))<>51 or
+    (select count(*) from pg_temp.market_prices('{"feed":"MoviOdds","line":111}'))<>1
+ then raise exception 'keyset pagination';end if;
+end $test$;
+select true as tested;
+rollback;
