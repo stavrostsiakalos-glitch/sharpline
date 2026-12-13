@@ -86,11 +86,11 @@
 #drop-timing label:has(:checked){background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
 #drop-timing label:has(input[type=checkbox]:focus-visible){outline:2px solid var(--accent)}
 #drop-timing input[type=checkbox]{margin:0;accent-color:var(--accent)}
-#drop-timing #drop-order{appearance:none;display:block;flex:0 0 auto;min-width:0;width:auto;height:28px;min-height:28px;padding:3px 22px 3px 9px;border:1px solid var(--line);border-radius:7px;cursor:pointer;font:550 11.5px/1.2 var(--sans);color:var(--muted);background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239ab2c3' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") right 5px center/13px no-repeat}
-#drop-timing #drop-order[hidden]{display:none}
-#drop-timing #drop-order:has(option[value="largest"]:checked){color:var(--accent);border-color:var(--accent-line);background-color:var(--accent-soft)}
-#drop-order:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-#drop-order option{background:#10202c;color:#edf6fb}
+#drop-timing :is(#drop-order,#drop-books){appearance:none;display:block;flex:0 0 auto;min-width:0;width:auto;height:28px;min-height:28px;padding:3px 22px 3px 9px;border:1px solid var(--line);border-radius:7px;cursor:pointer;font:550 11.5px/1.2 var(--sans);color:var(--muted);background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239ab2c3' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") right 5px center/13px no-repeat}
+#confirmed-label[hidden],#drop-timing :is(#drop-order,#drop-books)[hidden]{display:none}
+#drop-timing #drop-books:has(option:not([value="1"]):checked),#drop-timing #drop-order:has(option[value="largest"]:checked){color:var(--accent);border-color:var(--accent-line);background-color:var(--accent-soft)}
+:is(#drop-order,#drop-books):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+:is(#drop-order,#drop-books) option{background:#10202c;color:#edf6fb}
 #drop-timing #worldTotal{margin-left:auto}
 #pace-status{padding:10px 14px;font:550 12px/1.5 var(--sans);color:var(--muted)}
 #pace-status button{margin-left:7px}
@@ -192,4 +192,34 @@
 @media(max-height:600px){
  #world.managing{overflow:auto}
  #world #leagueManager{flex:none;min-height:390px}
+}
+
+/* Per-market drops use the same event heading, pin and detail link. */
+#rows .drop-market{margin:0 13px;padding:8px 0 6px}
+.bd-head,.bd-name,.drop-extra summary{display:flex;align-items:center;gap:6px}
+.bd-head{justify-content:space-between;flex-wrap:wrap;font:550 11.5px/1.35 var(--sans);color:var(--muted);overflow-wrap:anywhere}
+.bd-count{background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-line);padding:2px 6px;border-radius:5px;font-size:11px;white-space:nowrap}
+.book-drop{display:grid;grid-template-columns:minmax(83px,0.8fr) minmax(0,2fr);gap:2px 8px;align-items:center;padding:7px 0}
+.book-drop+.book-drop,.drop-extra .drop-market{border-top:1px solid var(--line2)}
+.bd-name{align-self:start;flex-wrap:wrap;font:600 12px/1.4 var(--sans);color:var(--text);row-gap:2px;overflow-wrap:anywhere}
+.bd-name time{width:100%;padding-left:14px;font:500 11px/1.35 var(--sans);font-variant-numeric:tabular-nums;color:var(--faint)}
+.bd-prices{font:500 14px/1.5 var(--mono);letter-spacing:-.04em;color:var(--muted);text-align:right}
+.bd-prices b{color:var(--text);font-size:16px}
+.bd-prices .apct{white-space:nowrap}
+#rows .book-drop .pattern-tags{grid-area:auto;grid-column:2;justify-content:flex-end;margin:0}
+.bd-score{grid-column:1/-1;color:var(--muted);font-size:11px}
+.match-row:has(.drop-extra) .mcard{margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.drop-extra{border-bottom:1px solid var(--line2);margin-bottom:6px}
+.drop-extra summary{cursor:pointer;list-style:none;padding:8px 13px;min-height:34px;color:var(--you);font:580 11.5px/1.4 var(--sans)}
+.drop-extra summary::-webkit-details-marker{display:none}
+.drop-extra summary:after{content:'';width:6px;height:6px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;margin:-3px 4px 0 auto}
+.drop-extra[open] summary:after{transform:rotate(225deg);margin-top:3px}
+.drop-extra:not([open]) summary span+span,.drop-extra[open] summary span:first-child{display:none}
+.drop-extra summary:hover,.match-row:has(.mcard.sel) .drop-extra{background:var(--panel2)}
+@media(max-width:440px){
+ .bd-prices{font-size:13px}
+ .bd-prices b{font-size:15px}
+ .drop-extra summary{min-height:41px}
+ .book-drop{column-gap:4px}
+ #rows .book-drop .pattern-tags{grid-column:1/-1}
 }

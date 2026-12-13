@@ -9,6 +9,16 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "αγορά": "market",
+  "αγορές": "markets",
+  "Ελάχιστος αριθμός εταιρειών με πτώση": "Minimum bookmakers with a drop",
+  "Ίδια αγορά, σημείο και γραμμή σε 10′ πριν την έναρξη ή 3′ στο live": "Same market, selection and line within 10 minutes pre-match or 3 minutes live",
+  "1+ εταιρεία": "1+ bookmaker",
+  "2+ εταιρείες": "2+ bookmakers",
+  "3+ εταιρείες": "3+ bookmakers",
+  "ακόμη αγορά με πτώση": "more market with a drop",
+  "ακόμη αγορές με πτώση": "more markets with drops",
+  "Λιγότερα": "Show less",
   "Ιστορικό γραμμής": "Line history",
   "Τελευταία αλλαγή γραμμής": "Latest line change",
   "Ιστορικό": "History",

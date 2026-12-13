@@ -106,7 +106,7 @@ const pricePaths=(()=>{
   if(backlog.size&&!timer&&!busy)timer=setTimeout(fetchBatch,80);
   for(const node of visible)if(node.isConnected)request(Number(node.dataset.pathId));
   const selected=eventById.get(cur);
-  if(selected)request(key(primary(detailAlerts(selected)[0])));
+  if(selected)request(key(primary(detailAlerts(selected,{summary:true})[0])));
  }
  setInterval(update,10000);
  document.addEventListener('visibilitychange',update);
@@ -223,7 +223,7 @@ const pricePaths=(()=>{
   if(previousSelection!==cur){renderDetail();return}
   const fixture=eventById.get(cur),lead=document.getElementById('lead-move');
   if(fixture&&lead){
-   const alert=detailAlerts(fixture)[0];
+   const alert=detailAlerts(fixture,{summary:true})[0];
    if(ids.includes(key(primary(alert)))){lead.innerHTML=leadMove(alert,fixture);renderLeadQuote(fixture,alert)}
    const log=document.getElementById('match-alerts');
    if(log?.closest('details')?.open&&unknown.length){
