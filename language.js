@@ -9,6 +9,22 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "Κατάσταση πηγών": "Feed status",
+  "Στοιχεία σήματος και πηγές": "Signal details & sources",
+  "Ώρα πηγής": "Source time",
+  "Καταγραφή SharpLine": "SharpLine record",
+  "Διαφορά": "Time gap",
+  "Αγορά σήματος": "Signal market",
+  "Ώρα Ελλάδας. Η διαφορά μετρά τον χρόνο από την τιμή της πηγής μέχρι την καταγραφή της στο SharpLine.": "Athens time. The gap runs from the provider’s quote time to the SharpLine record.",
+  "Η παύλα σημαίνει ότι δεν υπάρχει επιβεβαιωμένη ώρα.": "A dash means no verified time is available.",
+  "Καλύτερη": "Best",
+  "Υψηλότερη πρόσφατη απόδοση στις επιλεγμένες εταιρείες": "Highest recent odds across selected bookmakers",
+  "Προσωρινά εκτός σύνδεσης": "Temporarily offline",
+  "Αποθηκευμένη λίστα": "Saved matches",
+  "Οι τιμές είναι παλιές. Εμφανίζεται το τελευταίο σήμα ανά αγώνα.": "Prices are outdated. Showing the last signal for each match.",
+  "Δεν υπάρχει πρόσφατη λίστα για αυτά τα φίλτρα.": "No recent saved matches for these filters.",
+  "Οι τιμές μπορεί να έχουν αλλάξει.": "Prices may have changed.",
+  "Τελευταία ενημέρωση": "Last update",
   "αγορά": "market",
   "αγορές": "markets",
   "Ελάχιστος αριθμός εταιρειών με πτώση": "Minimum bookmakers with a drop",

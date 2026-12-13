@@ -1,7 +1,7 @@
 // SharpLine — live frontend. Reads the `sharp` schema in Supabase (read-only, anon key).
 const SUPABASE_URL  = 'https://ezuuuypfwlsrywgrbfqf.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV6dXV1eXBmd2xzcnl3Z3JiZnFmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2NTM2MTYsImV4cCI6MjEwODIyOTYxNn0.ZO37gBUPbQpemnN-OLKToVOtK47GC2XSVdWgkQoEd34';
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { db: { schema: 'sharp' } });
+const sb = window.supabase?.createClient(SUPABASE_URL, SUPABASE_ANON, { db: { schema: 'sharp' } });
 
 const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sharp:true},
   CROWN:{name:'Crown',sharp:true}, M8BET:{name:'M8bet',sharp:true}, NOVA88:{name:'Nova88',sharp:true},
@@ -390,7 +390,7 @@ function observationRows(e){
     const lf=selectionLine(m.book,m.mtype,m.selection,m.line_from,source.ext_key);
     const lt=selectionLine(m.book,m.mtype,m.selection,m.line_to,source.ext_key);
     return {eventId:e.id,sourceId:source.id,rawId:m.id,fixtureSnapshot:m.fixtureSnapshot,archiveContext:m.archiveContext,archived:m.archived,kickoffAt:m.kickoffAt??m.kickoff_at??source.start_ts,book:m.book,period:m.period,mtype:m.mtype,selection:m.selection,line:lt,
-      lf,lt,of:m.odds_from,ot:m.odds_to,ts:m.source_at || m.ts,collectedAt:m.ts,observedAt:m.observed_at,sourceAt:m.source_at,baselineStage:m.baseline_stage,baselineAt:m.baseline_at,stage:recordedStage(source,m.source_at || m.ts,m),
+      lf,lt,of:m.odds_from,ot:m.odds_to,ts:m.source_at || m.ts,collectedAt:m.ts,observedAt:m.observed_at,quoteAt:m.quote_at,sourceAt:m.source_at,baselineStage:m.baseline_stage,baselineAt:m.baseline_at,stage:recordedStage(source,m.source_at || m.ts,m),
       score_home:m.score_home,score_away:m.score_away,score_as_of:m.score_as_of,clock:m.clock};
   }));
 }
@@ -567,6 +567,7 @@ function renderRows(notify=false,keepPosition=notify){
 function paintRows(notify,keepPosition){
   if(!archiveSnapshotReady){
     document.getElementById('board-count').textContent='—';
+    if(snapshotFailures)boardFallback.show(document.getElementById('board-fallback'),boardScope(),retryBoard);
     const message=snapshotFailures?slText('Η φόρτωση καθυστερεί. Γίνεται νέα προσπάθεια…'):slText('Φόρτωση αγώνων και αποδόσεων…');
     syncRowNodes(document.getElementById('rows'),[['pending','<div class="empty" role="status">'+message+'</div>']]);
     return;
@@ -584,7 +585,7 @@ function paintRows(notify,keepPosition){
     return {e,signal:!!lead,ts:Date.parse(lead?.ts||quiet?.ts)||0};
   }).sort((a,b)=>Number(pinnedMatch(b.e))-Number(pinnedMatch(a.e)) ||
     Number(b.signal)-Number(a.signal) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts) || a.e.id-b.e.id).map(x=>x.e);
-  countDropLeagues(list);pingNew(list,notify);
+  countDropLeagues(list);pingNew(list,notify&&!snapshotFailures);
   document.getElementById('board-count').textContent=list.length+(list.length===1?` ${slText('αγώνας')}`:` ${slText('αγώνες')}`);
   const el=document.getElementById('rows');
   const scoped=filter==='pre' || filter==='live';
@@ -601,9 +602,9 @@ function paintRows(notify,keepPosition){
     attachQuietAction(el);
     return;
   }
-  const entries=[];
+  const entries=[],page=listPage(list);
   let lastSection=null;
-  for(const e of listPage(list)){
+  for(const e of page){
     const alerts=boardAlerts(e);
     const preview=dropPreview(e,alerts);
     const {line:relatedLine,books,moves:motionCount}=cardData(e,alerts);
@@ -629,6 +630,7 @@ function paintRows(notify,keepPosition){
   }
   if(worldOn()&&list.length>dropLimit)entries.push(['more-drops',`<button class="fbtn" id="showMoreDrops">${slText('Περισσότερες πτώσεις')} · +${Math.min(90,list.length-dropLimit)}</button>`]);
   syncRowNodes(el,entries);attachQuietAction(el);connectDropPages(el);pricePaths.watch(el);linePaths.watch(el);
+  if(!snapshotFailures)boardFallback.remember(page,lastBoardRead,boardScope());
   if(anchor){const replacement=el.querySelector(`.mcard[data-id="${anchor.dataset.id}"]`);if(replacement)scroller.scrollTop+=replacement.getBoundingClientRect().top-anchorTop;}
   if(!el.boundCards){
     el.boundCards=true;
@@ -821,6 +823,12 @@ function renderDetail(refresh=false){
        <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="${slText('Αγαπημένη διοργάνωση')}"></button> <button type="button" class="league-edit" id="edit-league" aria-haspopup="dialog"></button></div>
        <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
        <section id="lead-move" aria-label="${slText('Τελευταία κίνηση')}"></section>
+       <details id="signal-info"><summary>${slText('Στοιχεία σήματος και πηγές')}</summary>
+         <div class="insight-body">
+           <div id="signal-timing" aria-live="polite"></div>
+           <button type="button" class="fbtn" id="source-status" aria-haspopup="dialog" aria-controls="feedInfo">${slText('Κατάσταση πηγών')}</button>
+         </div>
+       </details>
        <details id="line-history" hidden><summary></summary><div class="mono"></div></details>
        <div id="pinnacle-drops" hidden aria-live="polite"></div>
        <section id="move-sequence" aria-label="${slText('Ακολουθία παρατηρήσεων')}"></section>
@@ -844,6 +852,7 @@ function renderDetail(refresh=false){
   const primary=detailAlerts(e,{summary:true})[0];
   linePaths.detail(e,primary?[primary,...selectedAlerts]:selectedAlerts);
   const lead=document.getElementById('lead-move');lead.hidden=!primary;lead.innerHTML=leadMove(primary,e);renderLeadQuote(e,primary);
+  matchInsights.attach(e,primary);
   document.getElementById('move-sequence').innerHTML=movementSequence(e,primary);
   document.getElementById('log-title').textContent=slText('Κινήσεις αγώνα (')+selectedAlerts.length+')';
   document.getElementById('match-alerts').innerHTML=selectedAlerts.map(a=>alertLine(a,false,e)).join('') || `<div class="amore">${slText('Δεν υπάρχουν κινήσεις με τα επιλεγμένα φίλτρα.')}</div>`;
@@ -905,11 +914,39 @@ function updateBoard(refreshDesk=false) {
   refreshStats(); renderRows(true); renderDetail(refreshDesk);
   if(refreshDesk) lastDeskRefresh=Date.now();
 }
-async function missingEvents(rows,known){
+function boardScope(){
+  // Match the exact board settings without copying search text or personal lists into the snapshot.
+  const settings=JSON.stringify([filter,sportFilter,searchText,moveMode,worldOn(),F,minimumDropBooks(),
+    confirmedOnly,includeQuiet,includeLineOnly,nextHourActive(),favoritesOnly,[...pinnedIds],
+    (favoritesOnly||F.lowerLeagues)&&leagueLists.snapshot(),document.getElementById('sudden-only').checked,
+    document.getElementById('drop-order').value]);
+  let hash=2166136261;
+  for(let i=0;i<settings.length;i++)hash=Math.imul(hash^settings.charCodeAt(i),16777619);
+  return String(hash);
+}
+// Only race reads, never state updates. Some clients can stay pending even after abort().
+async function boardRead(read,timeout=12000){
+  const controller=new AbortController();
+  let timer;
+  const deadline=new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error('Board read timed out')),timeout);
+  });
+  try{return await Promise.race([read(controller.signal),deadline]);}
+  catch(error){controller.abort();throw error;}
+  finally{clearTimeout(timer);}
+}
+function boardPages(signal,build){
+  return paged(()=>{
+    if(signal.aborted)throw new Error('Board read cancelled');
+    return build().abortSignal(signal);
+  });
+}
+async function missingEvents(rows,known,signal){
   const ids=[...new Set(rows.map(r=>r.event_id).filter(id=>!known.has(id)))];
   const found=[];
   for(let i=0;i<ids.length;i+=100){
-    const {data,error}=await sb.from('events').select(EVENT_FIELDS).in('id',ids.slice(i,i+100));
+    if(signal.aborted)throw new Error('Board read cancelled');
+    const {data,error}=await sb.from('events').select(EVENT_FIELDS).in('id',ids.slice(i,i+100)).abortSignal(signal);
     if(error) throw error;
     found.push(...data);
   }
@@ -919,27 +956,57 @@ function rawQuery(cutoff){
   return sb.from('line_moves').select('*').gte('ts',cutoff);
 }
 async function readIncidents(cutoff,{after=null,until=null}={}){
-  const status=document.getElementById('incident-health');
   try{
-    const rows=await paged(()=>{
+    return await boardRead(signal=>boardPages(signal,()=>{
       let q=sb.from('market_incidents').select('id,event_id,book,period,mtype,line,stage,kind,ts,suspended_at,prices,score_home,score_away,score_as_of,clock').gte('ts',cutoff);
       if(after!=null)q=q.gt('id',after);
       if(until)q=q.lte('ts',until);
       return q.order('id');
-    });
-    incidentsReadable=true;status.hidden=true;return rows;
-  }catch{
-    incidentsReadable=false;status.hidden=false;return null;
-  }
+    }),4000);
+  }catch{return null;}
 }
-let pairBusy=false, nextPairRead=0, snapshotFailures=0, retryAt=0;
+let pairBusy=false, nextPairRead=0, snapshotFailures=0, retryAt=0,lastBoardRead=0,boardRevision=0;
+function retryBoard(){
+  if(!sb)return location.reload();
+  if(!loading&&!checking)return load();
+}
+document.getElementById('board-retry').onclick=retryBoard;
+function boardFailure(){
+  snapshotFailures++;
+  retryAt=Date.now()+Math.min(30000,4000*2**(snapshotFailures-1));
+  const src=document.getElementById('src');
+  src.textContent=archiveSnapshotReady?slText('καθυστέρηση ενημέρωσης'):slText('αναμονή σύνδεσης');
+  src.classList.remove('live');
+  document.documentElement.classList.add('board-delayed');
+  if(!archiveSnapshotReady){renderRows();return;}
+  document.getElementById('board-warning-label').textContent=[
+    slText('Οι τιμές μπορεί να έχουν αλλάξει.'),slText('Τελευταία ενημέρωση'),clockTime(lastBoardRead)
+  ].join(' ');
+  document.getElementById('board-warning').hidden=false;
+}
+function boardSuccess(incidentPage,full=false){
+  lastBoardRead=Date.now();
+  const lostIncidents=incidentsReadable&&incidentPage===null;
+  incidentsReadable=incidentPage!==null;
+  if(lostIncidents&&!full)desk.updateBest?.();
+  document.getElementById('incident-health').hidden=incidentsReadable;
+  if(full){
+    lastSnapshot=lastBoardRead;snapshotFailures=0;retryAt=0;
+    document.documentElement.classList.remove('board-delayed');
+    document.getElementById('board-warning').hidden=true;
+    boardFallback.clear(document.getElementById('board-fallback'));
+    const src=document.getElementById('src');
+    src.textContent=slText('συνδεδεμένο');src.classList.add('live');
+  }
+  document.getElementById('snapshot-time').textContent=slText('ανάγνωση')+' '+clockTime(lastBoardRead);
+}
 // Cross-book grouping is optional. Only replace a complete, sorted set of pairs.
 async function refreshPairs(){
   if(pairBusy || !archiveSnapshotReady || Date.now()<nextPairRead)return;
   pairBusy=true;
   const status=document.getElementById('pair-health');
   try{
-    const pairs=await paged(()=>sb.from('v_match').select('is_id,xbet_id').order('is_id').order('xbet_id'));
+    const pairs=await boardRead(signal=>boardPages(signal,()=>sb.from('v_match').select('is_id,xbet_id').order('is_id').order('xbet_id')));
     nextPairRead=Date.now()+90000;
     status.hidden=true;
     if(pairs.length===hotPairs.length && pairs.every((p,i)=>p.is_id===hotPairs[i].is_id && p.xbet_id===hotPairs[i].xbet_id))return;
@@ -950,28 +1017,33 @@ async function refreshPairs(){
     status.hidden=false;
   }finally{pairBusy=false;}
 }
+async function readWholeBoard(signal,now,cutoff,target){
+  const [ev,sg,mv,linkEvent,upcoming,incidentRows]=await Promise.all([
+    boardPages(signal,()=>sb.from('events').select(EVENT_FIELDS).in('status',['pre','live','ended'])
+      .gte('updated_at',new Date(now-15*60000).toISOString()).order('id')),
+    boardPages(signal,()=>sb.from('v_board_signals').select('*').order('ts_now',{ascending:false}).order('id')),
+    boardPages(signal,()=>rawQuery(cutoff).lte('ts',new Date(now).toISOString()).order('id')),
+    target?boardRead(s=>sb.from('events').select(EVENT_FIELDS).eq('id',target).abortSignal(s).maybeSingle(),4000).catch(()=>null):null,
+    boardPages(signal,()=>sb.from('events').select(EVENT_FIELDS).eq('status','pre')
+      .gte('start_ts',new Date(now).toISOString()).lte('start_ts',new Date(now+Math.max(1,F.hoursMax)*3600000).toISOString()).order('id')),
+    readIncidents(cutoff,{until:new Date(now).toISOString()})
+  ]);
+  const nextEvents=new Map([...upcoming,...ev].map(e=>[e.id,e]));
+  if(linkEvent?.data)nextEvents.set(linkEvent.data.id,linkEvent.data);
+  const statuses=incidentRows??Object.values(incidentsBy).flat().filter(r=>Date.parse(r.ts)>=Date.parse(cutoff));
+  for(const e of await missingEvents(mv.concat(statuses,sg),nextEvents,signal))nextEvents.set(e.id,e);
+  return {nextEvents,sg,mv,incidentRows,statuses};
+}
 async function load(){
-  if(loading) return;
+  if(loading)return;
   loading=true;
-  const src=document.getElementById('src');
+  boardRevision++;
+  document.getElementById('board-retry').disabled=true;
   if(archiveSnapshotReady && Date.now()-lastSnapshot>RAW_WINDOW)activeArchiveKey='';
   const target=linkedMatch || hashMatch();
   try{
     const now=Date.now(), cutoff=new Date(now-RAW_WINDOW).toISOString();
-    const [ev,sg,mv,linkEvent,upcoming,incidentRows]=await Promise.all([
-      paged(()=>sb.from('events').select(EVENT_FIELDS).in('status',['pre','live','ended'])
-        .gte('updated_at',new Date(now-15*60000).toISOString()).order('id')),
-      paged(()=>sb.from('v_board_signals').select('*').order('ts_now',{ascending:false}).order('id')),
-      paged(()=>rawQuery(cutoff).lte('ts',new Date(now).toISOString()).order('id')),
-      target ? sb.from('events').select(EVENT_FIELDS).eq('id',target).maybeSingle() : null,
-      paged(()=>sb.from('events').select(EVENT_FIELDS).eq('status','pre')
-        .gte('start_ts',new Date(now).toISOString()).lte('start_ts',new Date(now+Math.max(1,F.hoursMax)*3600000).toISOString()).order('id')),
-      readIncidents(cutoff,{until:new Date(now).toISOString()})
-    ]);
-    const nextEvents=new Map([...upcoming,...ev].map(e=>[e.id,e]));
-    if(linkEvent?.data) nextEvents.set(linkEvent.data.id,linkEvent.data);
-    const statuses=incidentRows??Object.values(incidentsBy).flat().filter(r=>Date.parse(r.ts)>=Date.parse(cutoff));
-    for(const e of await missingEvents(mv.concat(statuses,sg),nextEvents)) nextEvents.set(e.id,e);
+    const {nextEvents,sg,mv,incidentRows,statuses}=await boardRead(signal=>readWholeBoard(signal,now,cutoff,target));
     const nextSignals={}, nextMoves={}, nextIncidents={};
     for(const r of statuses)(nextIncidents[r.event_id]??=[]).push(r);
     for(const r of sg){
@@ -999,19 +1071,14 @@ async function load(){
     sportList.replaceChildren(...['',...types].map(sport=>new Option(sportOptionLabel(sport),sport)));
     sportList.value=sportFilter;
     if(linkedMatch!=null && linkedMatch===target)await resolveMatchLink();
+    boardSuccess(incidentRows,true);
     updateBoard(true);
-    lastSnapshot=Date.now();snapshotFailures=0;retryAt=0;
-    src.textContent=slText('συνδεδεμένο');src.classList.add('live');
-    document.getElementById('snapshot-time').textContent=`${slText('ανάγνωση')} `+clockTime(lastSnapshot);
     void refreshPairs();
-  }catch(err){
-    snapshotFailures++;
-    retryAt=Date.now()+Math.min(30000,4000*2**(snapshotFailures-1));
-    src.textContent=archiveSnapshotReady?slText('καθυστέρηση ενημέρωσης'):slText('αναμονή σύνδεσης');
-    src.classList.remove('live');
-    if(!archiveSnapshotReady)renderRows();
+  }catch{
+    boardFailure();
   }finally{
     loading=false;
+    document.getElementById('board-retry').disabled=false;
     if(linkedMatch!=null && linkedMatch!==target)load();
   }
 }
@@ -1027,9 +1094,9 @@ async function resolveMatchLink(){
     if(marked && history.state?.slBoardStamp)times.push(history.state.slBoardStamp);
     for(const before of times){
       try{
-        const {data,error}=await sb.rpc('board_signal_archive',{...state.params,
+        const {data,error}=await boardRead(signal=>sb.rpc('board_signal_archive',{...state.params,
           p_event_ids:eventIds(id),p_stage:marked?state.params.p_stage:null,p_mode:marked?state.params.p_mode:'any',
-          p_include_quiet:marked?includeQuiet:true,p_before_ts:before,p_before_id:null,p_limit:180});
+          p_include_quiet:marked?includeQuiet:true,p_before_ts:before,p_before_id:null,p_limit:180}).abortSignal(signal),4000);
         if(!error && Array.isArray(data?.rows)){
           unpackArchive(data);refreshEventIndex();alertCache.clear();id=canonicalIds.get(requested)??requested;
           if(!marked || visible().some(e=>e.id===id))break;
@@ -1074,27 +1141,34 @@ setInterval(()=>{
 document.getElementById('clk').textContent=athens.clock(Date.now());
 syncBoardControls();
 load();
+async function readBoardChanges(signal,cutoff){
+  const [fresh,incidentPage]=await Promise.all([boardPages(signal,()=>{
+    let q=rawQuery(cutoff);
+    if(cursor!=null)q=q.gt('id',cursor);
+    return q.order('id');
+  }),incidentsReadable?readIncidents(cutoff,{after:incidentCursor}):null]);
+  const newStatuses=incidentPage??[];
+  if(!fresh.length && !newStatuses.length)return {fresh,incidentPage,newStatuses};
+  const known=new Map(events.map(e=>[e.id,e]));
+  // A first live observation can precede the next schedule refresh.
+  for(const row of fresh)if(row.stage==='live' && known.get(row.event_id)?.status==='pre')known.delete(row.event_id);
+  const more=await missingEvents(fresh.concat(newStatuses),known,signal);
+  return {fresh,incidentPage,newStatuses,more};
+}
 async function checkUpdates(){
-  if(document.hidden||checking||loading) return;
+  if(document.hidden||checking||loading)return;
   checking=true;
+  const revision=boardRevision;
   try{
     if(retryAt && Date.now()<retryAt)return;
     if(retryAt || !archiveSnapshotReady || Date.now()-lastSnapshot>=30000){await load(); return;}
     void refreshPairs();
     const cutoff=new Date(Date.now()-RAW_WINDOW).toISOString();
-    const [fresh,incidentPage]=await Promise.all([paged(()=>{
-      let q=rawQuery(cutoff);
-      if(cursor!=null) q=q.gt('id',cursor);
-      return q.order('id');
-    }),incidentsReadable?readIncidents(cutoff,{after:incidentCursor}):null]);
-    const newStatuses=incidentPage??[];
-    const src=document.getElementById('src');
-    if(!src.classList.contains('live')){src.textContent=slText('συνδεδεμένο');src.classList.add('live');}
+    const {fresh,incidentPage,newStatuses,more}=await boardRead(signal=>readBoardChanges(signal,cutoff),8000);
+    // Opening a linked fixture can start a full reload while this request is in flight.
+    if(revision!==boardRevision)return;
+    boardSuccess(incidentPage);
     if(!fresh.length && !newStatuses.length){if(Date.now()>=nextStatExpiry)refreshStats();return;}
-    const known=new Map(events.map(e=>[e.id,e]));
-    // A first live observation can precede the next schedule refresh.
-    for(const row of fresh)if(row.stage==='live' && known.get(row.event_id)?.status==='pre')known.delete(row.event_id);
-    const more=await missingEvents(fresh.concat(newStatuses),known);
     if(more.length){for(const e of more)hotEvents.set(e.id,e);refreshEventIndex();alertCache.clear();}
     for(const r of fresh){
       (movesBy[r.event_id]??=[]).push(r);
@@ -1111,22 +1185,23 @@ async function checkUpdates(){
     if(fresh.length)cursor=fresh.at(-1).id;
     if(newStatuses.length)incidentCursor=newStatuses.at(-1).id;
     const refreshDesk=fresh.concat(newStatuses).some(r=>cur!=null && eventIds(cur).includes(r.event_id)) && Date.now()-lastDeskRefresh>10000;
-    document.getElementById('snapshot-time').textContent=`${slText('ανάγνωση')} `+clockTime(Date.now());
     updateBoard(refreshDesk);
   }catch{
-    document.getElementById('src').textContent=slText('αναμονή σύνδεσης');document.getElementById('src').classList.remove('live');
+    if(revision===boardRevision)boardFailure();
   }finally{checking=false;}
 }
 setInterval(checkUpdates,2000);
+window.addEventListener('online',()=>{if(snapshotFailures&&!document.hidden)retryBoard();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){retryAt=Date.now();checkUpdates();}});
 
 // Preserve the saved theme on this device.
 (function(){
-  if(localStorage.getItem('sl-theme')==='light') document.documentElement.removeAttribute('data-theme');
+  try{if(localStorage.getItem('sl-theme')==='light')document.documentElement.removeAttribute('data-theme');}catch{}
   const btn=document.getElementById('theme');
   if(btn) btn.onclick=()=>{ const dark=document.documentElement.getAttribute('data-theme')==='dark';
-    if(dark){ document.documentElement.removeAttribute('data-theme'); localStorage.setItem('sl-theme','light'); }
-    else { document.documentElement.setAttribute('data-theme','dark'); localStorage.setItem('sl-theme','dark'); }
+    if(dark)document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme','dark');
+    try{localStorage.setItem('sl-theme',dark?'light':'dark');}catch{}
     desk.repaint?.(); };
 })();
 

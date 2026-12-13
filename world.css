@@ -94,8 +94,7 @@
 #drop-timing #worldTotal{margin-left:auto}
 #pace-status{padding:10px 14px;font:550 12px/1.5 var(--sans);color:var(--muted)}
 #pace-status button{margin-left:7px}
-#pace-status:not([hidden])+#rows>.empty:first-child{display:none}
-.board-tools.global-on:has(#imminent-label) .feed-cadence{grid-row:5}
+#pace-status:not([hidden])~#rows>.empty:first-child{display:none}
 .board-tools:not(.global-on):has(#imminent-label) .quick-filters{grid-row:5}
 .board-tools:not(.global-on):has(#imminent-label) .quick-filters[open]{grid-row:6}
 @media(max-width:480px){#drop-timing{column-gap:5px}#drop-timing :is(#imminent-label,#lower-label,#sudden-label){font-size:11px;padding-inline:5px;gap:3px}#worldTotal{font-size:10px}}
