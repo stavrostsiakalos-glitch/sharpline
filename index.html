@@ -24,6 +24,8 @@
 <link rel="stylesheet" href="./board-fallback.css">
 <link rel="stylesheet" href="./quote-comparison.css">
 <link rel="stylesheet" href="./match-insights.css">
+<link rel="stylesheet" href="./book-filter.css">
+<link rel="stylesheet" href="./soft-watch.css">
 </head>
 <body>
 <div class="app">
@@ -72,8 +74,9 @@
           <label id="imminent-label"><input type="checkbox" id="imminent" checked> Επόμενη ώρα</label>
           <label id="lower-label" title="Αυτόματη κατάταξη και προσωπικές επιλογές. Αλλαγές από Διοργανώσεις → Διαχείριση."><input type="checkbox" id="lower-only"> Μικρές λίγκες</label>
           <label id="sudden-label" title="Μόνο κάρτες με επιβεβαιωμένη απότομη πτώση μέσα σε 3 λεπτά"><input id="sudden-only" type="checkbox"><span aria-hidden="true">⚡</span> Μόνο απότομες</label>
-          <select id="drop-books" aria-label="Ελάχιστος αριθμός εταιρειών με πτώση" title="Ίδια αγορά, σημείο και γραμμή σε 10′ πριν την έναρξη ή 3′ στο live">
+          <select id="drop-books" aria-label="Εταιρείες με πτώση" title="Ίδια αγορά, σημείο και γραμμή σε 10′ πριν την έναρξη ή 3′ στο live">
             <option value="1">1+ εταιρεία</option>
+            <option value="0">Μόνο 1 εταιρεία</option>
             <option value="2">2+ εταιρείες</option>
             <option value="3">3+ εταιρείες</option>
           </select>
@@ -293,6 +296,7 @@
 <script src="./price-path.js"></script>
 <script src="./board-fallback.js"></script>
 <script src="./match-insights.js"></script>
+<script src="./soft-watch.js"></script>
 <script src="./app.js"></script>
 <script src="./price-cards.js"></script>
 <script src="./sudden-filter.js"></script>

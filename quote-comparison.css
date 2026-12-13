@@ -12,3 +12,39 @@
 .board-delayed #market-desk .best-quote {
   display: none;
 }
+
+/* Preserve access to every source on large markets, including narrow phones. */
+#market-desk .desk-quotes,
+#all-quotes .cmpwrap {
+  max-height: min(52vh, 32rem);
+  overflow: auto;
+}
+.desk-quotes thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+.desk-quotes tbody th,
+#desk-history .chart-key {
+  overflow-wrap: anywhere;
+}
+.desk-quotes small {
+  display: block;
+  color: var(--muted);
+  font: 500 10px/1.35 var(--sans);
+}
+#desk-history .chart-key {
+  max-height: 6rem;
+  overflow: auto;
+}
+#desk-history .history-book select {
+  max-width: 100%;
+}
+#all-quotes table.cmp .mkcol {
+  max-width: min(42vw, 16rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#all-quotes table.cmp th { z-index: 1; }
+#all-quotes table.cmp th.mkcol { z-index: 2; }

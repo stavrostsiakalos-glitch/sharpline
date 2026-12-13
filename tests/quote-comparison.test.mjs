@@ -43,6 +43,10 @@ test('aliases use one latest price per book and cannot form a comparison on thei
   assert.deepEqual(picks([older,first,newer]),[first]);
   assert.deepEqual(picks([first,older,{...newer,source_at:older.source_at,seen_at:older.seen_at}]),[]);
   assert.deepEqual(picks([row('PINNACLE',2),row('PINNACLE_PL',3)]),[]);
+  assert.deepEqual(picks([first,row('PL_CROWN',3)]),[]);
+  assert.deepEqual(picks([first,row('OL_UNKNOWN',3)]),[]);
+  const local=row('PL_LOCAL',2.4);
+  assert.deepEqual(picks([first,local]),[local]);
 });
 
 test('trial, disabled, stale, future, malformed and phase-ambiguous prices are never compared',()=>{

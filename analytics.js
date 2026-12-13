@@ -5,9 +5,11 @@ const propLineBooks=new Set(['STOIXIMAN','NOVIBET','PAMESTOIXIMA','PINNACLE_PL',
 function flowState(r,asOf){
  if(!r.book)return 'schedule';
  if(r.missing)return 'gap';
- const allowance=propLineBooks.has(r.book)?60:r.book==='BET365_MOVI'?22:r.stage==='pre'?15:6;
+ const propLine=typeof isPropLineBook==='function' ? isPropLineBook(r.book) : propLineBooks.has(r.book)||r.book.startsWith('PL_');
+ const hourly=typeof isOddsLinkBook==='function' ? isOddsLinkBook(r.book) : r.book==='PINNACLE_OL'||r.book.startsWith('OL_');
+ const allowance=hourly?75:propLine?60:r.book==='BET365_MOVI'?22:r.stage==='pre'?15:6;
  const age=(asOf-Date.parse(r.received))/60000;
- return Number.isFinite(age)&&age<=allowance?'ok':'late';
+ return Number.isFinite(age)&&(hourly?age<allowance:age<=allowance)?'ok':'late';
 }
 const sameLine=(a,b)=>a==null||b==null?a==null&&b==null:Number(a)===Number(b);
 function traceData(ticks,events,choice){
@@ -126,7 +128,7 @@ function renderCoverage(reset=true){
    (issues?' · '+slText('Αποτυχίες λήψης')+' '+issues:''));
   set('aInfo','');
  }else{
-  numbers('aNumbers',[[slText('Διοργανώσεις'),n(leagues)],[slText('Στοιχηματικές'),unique(list.map(r=>r.book).filter(Boolean)).length],
+  numbers('aNumbers',[[slText('Διοργανώσεις'),n(leagues)],[slText('Στοιχηματικές'),bookmakerCount(list.map(r=>r.book).filter(Boolean))],
     [slText('Πρόσφατες ροές'),n(count('ok'))],[slText('Κενά και καθυστερήσεις'),n(count('late')+count('gap'))]]);
   heading([slText('Διοργάνωση'),slText('Στοιχηματική'),slText('Κατάσταση ροής'),slText('Αγώνες'),slText('Λήψη'),slText('Ώρα τιμής')]);
   set('aCaption',(now-asOf>12*60000?slText('Παλιό στιγμιότυπο')+' · ':'')+slText('Έλεγχος ανά 5′')+' · '+moment(scanned)+' · '+slText('Ώρα Ελλάδας')+

@@ -29,7 +29,9 @@ const matchInsights=(()=>{
     const observed=validStamp(logged?move?.observed_at:row.observedAt);
     const source=validStamp(logged?move?.quote_at:row.quoteAt);
     const baseline=logged?move?.baseline_stage:row.baselineStage;
-    const fallback=row.book==='BET365_5D'||(BOOKS[row.book]?.via?.startsWith('PropLine')&&source===observed);
+    const propLine=typeof isPropLineBook==='function' ? isPropLineBook(row.book) :
+      row.book?.startsWith('PL_')||BOOKS[row.book]?.via?.startsWith('PropLine');
+    const fallback=row.book==='BET365_5D'||(propLine&&source===observed);
     if(fallback||recorded===null||source===null||observed===null||source>observed||observed>recorded||
        !['pre','live'].includes(row.stage)||baseline!==row.stage||row.lineChanged||
        (!logged&&(row.lf!==row.lt||row.lt!==row.line)))return {recorded,source:null,delay:null};
@@ -50,17 +52,18 @@ const matchInsights=(()=>{
       if(move?.quote_at&&move.observed_at)matches.set(row,move);
       else missing.push(row);
     }
-    if(missing.length){
-      const first=missing[0];
-      const values=key=>[...new Set(missing.map(r=>r[key]))];
-      // A single, bounded lookup for this exact fixture group and market.
+    // Keep requests within URL and result bounds even when many books drop
+    // at once. The entire disclosure shares the same cancellation signal.
+    for(let start=0;start<missing.length;start+=32){
+      const batch=missing.slice(start,start+32),first=batch[0];
+      const values=key=>[...new Set(batch.map(r=>r[key]))];
       const request=sb.from('line_moves').select('event_id,book,mtype,selection,period,stage,baseline_stage,line_from,line_to,odds_to,ts,quote_at,observed_at')
         .in('event_id',values('sourceId')).in('ts',values('ts')).in('book',values('book'))
         .eq('period',first.period).eq('mtype',first.mtype).eq('selection',first.selection).eq('stage',first.stage)
         .limit(80).abortSignal(signal);
       const {data,error}=await request;
       if(error||!Array.isArray(data)||data.length>=80)throw Error('Timing unavailable');
-      for(const row of missing)matches.set(row,findMove(row,data));
+      for(const row of batch)matches.set(row,findMove(row,data));
     }
     return rows.map(row=>timing(row,matches.get(row)));
   }

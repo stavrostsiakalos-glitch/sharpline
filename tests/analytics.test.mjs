@@ -16,6 +16,9 @@ test('Stable prices use read time, schedule only is separate and gaps survive re
  assert.equal(analytics.flowState({...stable,received:ts(10)},now),'late');
  assert.equal(analytics.flowState({...stable,book:'BET365_MOVI',received:ts(10)},now),'ok');
  assert.equal(analytics.flowState({...stable,book:'STOIXIMAN',received:ts(-29)},now),'ok');
+ assert.equal(analytics.flowState({...stable,book:'PL_REGIONAL',received:ts(-29)},now),'ok');
+ assert.equal(analytics.flowState({...stable,book:'OL_REGIONAL',received:ts(-44)},now),'ok');
+ assert.equal(analytics.flowState({...stable,book:'OL_REGIONAL',received:ts(-45)},now),'late');
  assert.equal(analytics.flowState({...stable,stage:'live',received:ts(23)},now),'late');
 });
 test('A 17 minute suspension cuts the chart, uses actual reopen prices and keeps one identical tick',()=>{

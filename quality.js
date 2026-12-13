@@ -1,10 +1,11 @@
+const hourlyOddsBook=b=>b==='PINNACLE_OL'||/^OL_[A-Z0-9][A-Z0-9_-]{0,63}$/.test(b);
 // Optional read-only projections. The regular board and feed drawer never await these.
 async function optionalOddsLink(name,args={}){
   try{
     const request=sb.rpc(name,args);
     const signal=AbortSignal.timeout(5000);
     const {data,error}=await (request.abortSignal?.(signal) ?? request);
-    if(!signal.aborted && !error && Array.isArray(data))return data.filter(r=>r?.book==='PINNACLE_OL');
+    if(!signal.aborted && !error && Array.isArray(data))return data.filter(r=>hourlyOddsBook(r?.book));
   }catch{} // The trial RPC may not yet be installed.
   return [];
 }
@@ -34,12 +35,17 @@ async function optionalOddsLink(name,args={}){
         const query=sb.rpc('book_updates');
         const {data,error}=await (query.abortSignal?.(AbortSignal.timeout(8000))??query);
         if(error||!data?.length)throw Error();
-        const base=data.filter(r=>r.book!=='PINNACLE_OL');
+        const base=data.filter(r=>!hourlyOddsBook(r.book));
         saved=base;at=Date.now();
         optionalOddsLink('oddslink_stamp').then(rows=>{
-          const item=rows.find(r=>r.kind==='quote' && Number.isFinite(Date.parse(r.stamp)));
-          if(!item || saved!==base)return;
-          saved=base.concat(item);
+          const newest=new Map();
+          for(const row of rows){
+            const stamp=Date.parse(row.stamp);
+            if(row.kind!=='quote'||!Number.isFinite(stamp))continue;
+            if(!newest.has(row.book)||stamp>Date.parse(newest.get(row.book).stamp))newest.set(row.book,row);
+          }
+          if(!newest.size || saved!==base)return;
+          saved=base.concat([...newest.values()]);
           if(drawer.open && !document.hidden)render();
         });
       }catch{panel.textContent=slText('Δεν φορτώθηκαν οι χρόνοι ενημέρωσης.');return}
@@ -53,10 +59,10 @@ async function optionalOddsLink(name,args={}){
     for(const r of items){
       const row=document.createElement('div'),age=Date.now()-Date.parse(r.stamp);
       const old=r.kind==='quote'&&(!Number.isFinite(age)||age< -5000||
-        (r.book==='PINNACLE_OL'?age>=quoteFreshMs(r.book):age>quoteFreshMs(r.book)));
+        (hourlyOddsBook(r.book)?age>=quoteFreshMs(r.book):age>quoteFreshMs(r.book)));
       row.className=old?'feedOld':'';
       const name=document.createElement('span'),when=document.createElement('span');
-      name.textContent=bookName(r.book)+(r.kind==='drop'?' · '+slText('Τελευταία πτώση'):r.book==='PINNACLE_OL'?' · '+slText('ανά ώρα'):'');
+      name.textContent=bookName(r.book)+(r.kind==='drop'?' · '+slText('Τελευταία πτώση'):hourlyOddsBook(r.book)?' · '+slText('ανά ώρα'):'');
       when.textContent=(old?slText('Παλιά ένδειξη')+' · ':'')+(r.stamp?shownTime(r.stamp):'—');
       row.append(name,when);panel.append(row);
     }
