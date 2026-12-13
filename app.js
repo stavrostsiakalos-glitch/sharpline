@@ -71,6 +71,8 @@ function marketText(row,fixture={}) {
   const line=numericLine==null?'':handicap?sline(numericLine):String(numericLine);
   const choice=cat&&['YES','NO'].includes(side)?cat.pickLabel(side,sport):selectionLabel(side,fixture);
   const pick=[choice,line].filter(Boolean).join(' ');
+  if(cat?.family?.(row.mtype,row.period,sport)==='HALF_WINNER')
+    return [cat.label('HALF_WINNER',sport),pick,detail].filter(Boolean).join(' · ');
   const name=market==='1X2'&&['1H','H1','2H','H2'].includes(row.period)?'1X2':
     cat?.unknown(row.mtype,sport)?slText('Μη ταυτοποιημένη αγορά'):
     cat?.label(market,sport)??marketLabel(market,sport);
@@ -302,12 +304,12 @@ function totalDropMode(){return moveMode==='drops'&&F.dropBasis==='total'}
 // A small last step can belong to a qualifying cumulative drop. The path
 // threshold is applied later, independently for each bookmaker and line.
 function candidateFloor(){return totalDropMode()?0:F.minDrop}
-function filterBoardAlerts(e,withLines,minimum,log=false){
+function filterBoardAlerts(e,withLines,minimum,log=false,allMarkets=false){
   const near=nextHourActive();
   if(near&&!startsWithinHour(e))return [];
   if(!inCurrentTab(e))return [];
   const existing=buildAlerts(e);
-  const extra=moveMode==='drops'?globalThis.wideDropRows?.forEvent?.(e,existing):null;
+  const extra=moveMode==='drops'?globalThis.wideDropRows?.forEvent?.(e,existing,allMarkets):null;
   // Supplemental quotes have their own refresh cycle and must stay out of alertCache.
   const candidates=extra?.length?[...existing,...extra].sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts)):existing;
   const result=candidates.filter(a=>{
@@ -318,7 +320,7 @@ function filterBoardAlerts(e,withLines,minimum,log=false){
     if(moveMode==='patterns') return unusual(a);
     if(a.type==='synchronized') return false;
     if(moveMode==='drops') {
-      if(globalThis.dropMarketFilter?.matches(a)===false)return false;
+      if(!allMarkets&&globalThis.dropMarketFilter?.matches(a)===false)return false;
       if(worldOn()&&Date.parse(a.ts)<Date.now()-86400000&&!expandedDropHistory())return false;
       if(a.lineChanged)return withLines&&lineEntry(a);
       return a.type!=='reversal' && a.ot<a.of;
@@ -408,13 +410,21 @@ function inCurrentTab(e){
 function historicalPre(e) {
   return fixturePhase.phase(e)!=='pre';
 }
-function visible() {
+function visible(tally){
   const near=nextHourActive();
-  const fixtures=moveMode==='drops'?(globalThis.wideDropRows?.withExtras?.(boardMatches)??boardMatches):boardMatches;
+  const fixtures=moveMode==='drops'?(globalThis.wideDropRows?.withExtras?.(boardMatches,!!tally)??boardMatches):boardMatches;
+  const narrowed=tally&&globalThis.dropMarketFilter.active();
   return fixtures.filter(e=>{
     if(!inCurrentTab(e))return false;
     if(near&&!startsWithinHour(e))return false;
     const alerts=boardAlerts(e);
+    // A different menu option resets the local period, pick and exact line.
+    // Reuse the board's filters and bookmaker windows before counting a match.
+    if(tally&&e.sport===sportFilter){
+      const minimum=minimumDropBooks();
+      const available=narrowed?filterBoardAlerts(e,includeLineOnly,minimum,false,true):alerts;
+      tally.add(e.id,available,alerts,minimum);
+    }
     const showQuiet=!worldOn() && includeQuiet && !requireBooks() && filter!=='signals' && !globalThis.dropMarketFilter?.active();
     if(alerts.length)return true;
     if(!showQuiet)return false;

@@ -78,7 +78,7 @@ test('A baseline, rebound and below-threshold total never become cumulative drop
   assert.equal(step.calls[0].args.p_metric,'step');
 });
 
-test('Request carries the drop basis, exact threshold, stage, sport and first-half preset',async()=>{
+test('The board fetches one sport snapshot for all options, preserving the basis, threshold and stage',async()=>{
   const {calls}=await setup([quote(50)],{sport:'futbol',minimum:18.75,
     criteria:{quick:'OVER15',market:'TOT',period:'1H',selection:'OVER',line:1.5}});
   const [call]=calls;
@@ -87,7 +87,7 @@ test('Request carries the drop basis, exact threshold, stage, sport and first-ha
   assert.equal(call.args.p_filters.board,true);
   assert.equal(call.args.p_filters.sport,event.sport);
   assert.equal(call.args.p_filters.stage,'pre');
-  assert.equal(call.args.p_filters.quick,'OVER15');
+  assert.deepEqual(call.args.p_filters,{board:true,sport:'futbol',stage:'pre'});
   assert.deepEqual(call.orders[0],['id',{ascending:false}]);
   assert.ok(call.signal instanceof AbortSignal);
 });
@@ -220,10 +220,28 @@ test('Switching to All sports hides the previous partial board and ignores a lat
   assert.deepEqual(alerts().map(a=>a.line),[2.5]);
 });
 
-test('An ordinary market filter preserves numeric zero and does not reuse a preset',async()=>{
+test('Changing the active contract reuses one snapshot, including provider-only fixtures',async()=>{
   const criteria={market:'HDP',selection:'AWAY',period:'2H',line:0};
-  const {calls}=await setup([],{criteria,sport:'futbol'});
-  assert.deepEqual(calls[0].args.p_filters,{board:true,stage:'pre',sport:'futbol',...criteria});
+  const {api,env,requests,alerts}=await setup([
+   quote(98,{market:'HDP',selection:'AWAY',period:'2H',line:0}),
+   quote(99,{market:'BTTS',selection:'YES',line:null,event_id:null,provider_id:'no-binding'})
+  ],{criteria,sport:'futbol'});
+  env.dropMarketFilter.matches=row=>row.mtype===criteria.market;
+  assert.equal(api.ready(),true);
+  assert.equal(alerts()[0].line,0);
+  assert.equal(api.withExtras([event]).length,1);
+  assert.equal(api.withExtras([event],true).length,2);
+  criteria.market='BTTS';
+  api.refresh();
+  assert.equal(requests.length,1);
+  assert.equal(alerts().length,0);
+  assert.equal(api.forEvent(event,[],true)[0].mtype,'HDP');
+  assert.equal(api.withExtras([event]).length,2);
+  env.F.minDrop=10;
+  assert.equal(api.ready(),false);
+  await api.refresh(true);
+  assert.equal(api.ready(),true);
+  assert.equal(requests.at(-1).args.p_min,10);
 });
 
 test('Real catalogue folds alias menus within sport and market while the board preserves raw price identities',async()=>{
@@ -237,7 +255,7 @@ test('Real catalogue folds alias menus within sport and market while the board p
   const rows=[quote(4,{feed:'1xBet',book:'1XBET',market:'G15',selection:'T11',period:'FT'}),
     quote(5,{feed:'1xBet',book:'1XBET',market:'G62',selection:'T13'})];
   const criteria={};
-  const {api,requests,alerts}=await setup(rows,{options,sport:'futbol',criteria,realCatalogue:true});
+  const {api,env,requests,alerts}=await setup(rows,{options,sport:'futbol',criteria,realCatalogue:true});
   api.facets();await new Promise(resolve=>setImmediate(resolve));
   const menu=()=>structuredClone(api.facets());
   assert.deepEqual(menu().market.sort(),['ASIAN_GOALS','AWAY_GOALS','BTTS','HOME_GOALS']);
@@ -245,8 +263,9 @@ test('Real catalogue folds alias menus within sport and market while the board p
   criteria.market='BTTS';criteria.selection='YES';
   assert.deepEqual(menu().selection.sort(),['NO','YES']);
   assert.deepEqual(menu().period.sort(),['1H','2H','FT']);
-  await api.refresh(true);
-  const f=requests.at(-1).args.p_filters;
+  api.refresh();
+  assert.equal(requests.filter(c=>c.name==='market_prices').length,1);
+  const f=env.marketCatalogue.filters(criteria,'futbol');
   assert.ok(['BTTS','both_teams_to_score','G19','group 10150'].every(key=>f.markets.includes(key)));
   assert.ok(['YES','Yes','yes','T180'].every(key=>f.selections.includes(key)));
   assert.ok(!f.selections.includes('T181'));
@@ -256,21 +275,24 @@ test('Real catalogue folds alias menus within sport and market while the board p
     Object.assign(criteria,{market,selection:'OVER'});
     assert.deepEqual(menu().period,[p]);
     assert.deepEqual(menu().selection.sort(),['OVER','UNDER']);
-    await api.refresh(true);
-    const filter=requests.at(-1).args.p_filters;
+    api.refresh();
+    assert.equal(requests.filter(c=>c.name==='market_prices').length,1);
+    const filter=env.marketCatalogue.filters(criteria,'futbol');
     assert.ok(filter.markets.includes(group)&&!filter.markets.includes(otherGroup));
     assert.ok(filter.selections.includes(side)&&!filter.selections.includes(otherSide));
     assert.equal(filter.score_group,undefined);
   }
 });
 
-test('Real catalogue requests score-aware goal and handicap groups without losing stage, line or threshold',async()=>{
+test('Score-aware aliases stay local to the board, preserving the stage and threshold',async()=>{
   for(const [market,selection,line,scoreGroup,group,type] of [
     ['HDP','AWAY',0,'12','G2854','T3830'],['ASIAN_GOALS','OVER',1.5,'15','G99','T3827']
   ]){
     const criteria={market,selection,line,period:'2-1'};
-    const {calls}=await setup([],{realCatalogue:true,sport:'futbol',criteria,minimum:18.75,basis:'signal'});
-    const {p_filters:f,p_min,p_metric}=calls[0].args;
+    const {env,calls}=await setup([],{realCatalogue:true,sport:'futbol',criteria,minimum:18.75,basis:'signal'});
+    const {p_filters,p_min,p_metric}=calls[0].args;
+    assert.deepEqual(p_filters,{stage:'pre',sport:'futbol',board:true});
+    const f=env.marketCatalogue.filters({...p_filters,...criteria},'futbol');
     assert.equal(p_min,18.75);assert.equal(p_metric,'step');
     assert.equal(f.board,true);assert.equal(f.sport,'futbol');assert.equal(f.stage,'pre');
     assert.equal(f.line,line);assert.equal(f.period,'2-1');

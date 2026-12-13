@@ -11,6 +11,7 @@
  const own=(obj,k)=>Object.hasOwn(obj,k);
  const names={
   '1X2':['Αποτέλεσμα (1Χ2)','Match result (1X2)'],
+  HALF_WINNER:['Νικητής ημιχρόνου','Half Time Winner'],
   HDP:['Ασιατικό χάντικαπ','Asian handicap'],TOT:['Σύνολο γκολ','Total goals'],
   COR:['Σύνολο κόρνερ','Total corners'],CRD:['Σύνολο καρτών','Total cards'],
   COR_HDP:['Ασιατικό χάντικαπ κόρνερ','Asian corner handicap'],
@@ -128,6 +129,10 @@
   if(scoreMatch&&scoreKeys[scoreMatch[1]])return scoreKeys[scoreMatch[1]];
   return raw;
  }
+ function family(raw,p,sport){
+  const code=key(raw,sport);
+  return soccer(sport)&&code==='1X2'&&(p==='1H'||p==='H1')?'HALF_WINNER':code;
+ }
  const handballSpread=(k,sport)=>sport==='handball'&&/^([+-]\d+) \(3-Way\)$/.exec(k);
  function unknown(raw,sport){
   const k=key(raw,sport);
@@ -196,7 +201,7 @@
   return f;
  }
  const categories=[
-  [['Αποτέλεσμα','Result'],['1X2','double_chance','draw_no_bet','HTFT','correct_score','BTTS','To Win','Result','To Win (3-Way)','Result (Incl. Tie)']],
+  [['Αποτέλεσμα','Result'],['1X2','HALF_WINNER','double_chance','draw_no_bet','HTFT','correct_score','BTTS','To Win','Result','To Win (3-Way)','Result (Incl. Tie)']],
   [['Σύνολα και χάντικαπ','Totals & handicaps'],['TOT','HDP','ASIAN_GOALS','HOME_GOALS','AWAY_GOALS','HOME_POINTS','AWAY_POINTS','prop_home_total','prop_away_total','prop_team_total','european_handicap','Handicap','Line','Run Line','Line (Incl. Tie)','HANDICAP_TWO_WAY','GAME_HANDICAP','TOTAL_GAMES','TOTAL_LEGS','MATCH_LINES','BOTH_SCORE_POINTS','Total Maps']],
   [['Γκολ','Goals'],['first_team_to_score']],
   [['Κόρνερ','Corners'],['COR','team_corners','COR_HDP','corners_spread','corners_1x2','corners_european_handicap']],
@@ -247,7 +252,7 @@
   }
   return [tags(subject,false),tags(variant,row.feed==='MoviOdds')].filter(Boolean).join(' · ');
  }
- const catalogue={key,pick,label,pickLabel,periodLabel,unknown,filters,groups,detail};
+ const catalogue={key,family,pick,label,pickLabel,periodLabel,unknown,filters,groups,detail};
  globalThis.marketCatalogue=catalogue;
  if(typeof module!=='undefined'&&module.exports)module.exports=catalogue;
 })();

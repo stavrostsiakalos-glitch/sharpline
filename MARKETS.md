@@ -42,6 +42,23 @@ The card grouping and confirmation rules are unchanged.
   to select the home or away category. An unmatched team remains a team
   total. A period, selection or signed line narrows the resulting contracts.
 
+## Board counts and highlights
+
+The board fetches one paginated price snapshot for the current stage, sport,
+drop percentage and basis. The main menu counts distinct board fixtures
+before pagination. Each option shows the count after applying that market.
+Switching market resets period, selection and line. The selected market number
+includes any such refinements. A pending check shows an ellipsis or a lower
+bound while more prices arrive. First-half football 1X2 has a direct Half
+Time Winner shortcut. Full match and half-time/full-time results never qualify
+for this shortcut.
+
+The card keeps its existing primary movement and order. The compact summary
+ranks at most three distinct market families by the chosen drop basis within
+the qualifying groups. Each period and stage is separate. Multiple lines,
+selections and brands in one family compete for one slot. All qualifying
+contracts stay available through the existing expansion.
+
 ## Inputs and boundaries
 
 | Input | Existing request scope | Additional capability |

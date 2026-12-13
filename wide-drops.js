@@ -4,21 +4,19 @@
  'use strict';
  const empty=()=>({market:[],period:[],selection:[],sport:[]});
  let rows=[],loadedSport='',extras=new Map(),bySource=new Map(),last='',pending='',generation=0,controller,timer,until=0;
- let options=[],optionsUntil=0,loading=false;
+ let options=[],optionsUntil=0,loading=false,incomplete=false;
+ function ready(){
+  return !active()||!incomplete&&last===JSON.stringify(request());
+ }
  const active=()=>moveMode==='drops'&&filter!=='history';
  const finite=n=>Number.isFinite(n)&&n>1;
  function request(){
-  const criteria=sportFilter?globalThis.dropMarketFilter?.criteria?.()||{}:{};
+  // Counts and cards share a single paged snapshot of this sport. Applying
+  // a menu option locally must not discard the other markets or re-fetch it.
   const p_filters={board:true};
   if(filter==='pre'||filter==='live')p_filters.stage=filter;
   if(sportFilter)p_filters.sport=sportFilter;
-  if(criteria.quick)p_filters.quick=criteria.quick;
-  else for(const key of ['market','period','selection','line']){
-   const value=criteria[key];
-   if(value!==''&&value!=null)p_filters[key]=value;
-  }
-  const mapped=globalThis.marketCatalogue?.filters(p_filters,sportFilter)??p_filters;
-  return {p_filters:mapped,p_events:null,p_min:Math.max(0,+F.minDrop||0),p_metric:F.dropBasis==='signal'?'step':'total'};
+  return {p_filters,p_events:null,p_min:Math.max(0,+F.minDrop||0),p_metric:F.dropBasis==='signal'?'step':'total'};
  }
  // Stable safe integer for local-only fixtures. No fuzzy joins or database writes.
  function localId(key){
@@ -74,7 +72,7 @@
  }
  const observation=a=>JSON.stringify([a.sourceId,a.book,a.stage,a.period,a.mtype,a.selection,
   a.line==null?null:Number(a.line),Number(a.of),Number(a.ot),Date.parse(a.collectedAt||a.ts)]);
- function forEvent(e,existing=[]){
+ function forEvent(e,existing=[],allMarkets=false){
   // A sport-specific result cannot stand in for All sports while a wider
   // request is pending, even when this particular fixture matches both views.
   if(!active()||!bySource.size||loadedSport!==sportFilter||sportFilter&&e.sport!==sportFilter)return [];
@@ -92,7 +90,7 @@
      subject:r.subject||'',variant:r.variant||'',line,lf:line,lt:line,of,ot,pct:100*(ot/of-1),
      opening:+r.opening,ts:r.changed_at,collectedAt:r.changed_at,observedAt:r.seen_at,kickoffAt:r.starts_at,
      type:'price',lineChanged:false,patterns:[],evidence:[],stepOnly:F.dropBasis==='signal'};
-    if((sportFilter&&globalThis.dropMarketFilter?.matches?.(a)===false)||
+    if((!allMarkets&&sportFilter&&globalThis.dropMarketFilter?.matches?.(a)===false)||
         !passMarket({...a,odds_from:of,odds_to:ot},e.sport))continue;
     if(r.primary_quote&&existing.length){
      legacy??=new Set(existing.flatMap(x=>[x,...(x.evidence||[])]).map(observation));
@@ -103,9 +101,9 @@
   }
   return out.sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts));
  }
- function withExtras(fixtures){
+ function withExtras(fixtures,allMarkets=false){
   if(!active()||!extras.size)return fixtures;
-  return fixtures.concat([...extras.values()].filter(e=>forEvent(e).length));
+  return fixtures.concat([...extras.values()].filter(e=>forEvent(e,[],allMarkets).length));
  }
  function description(a){
   return globalThis.marketCatalogue?.detail(a)??[a.subject,a.variant].filter(Boolean).join(' · ');
@@ -134,6 +132,8 @@
    const cat=globalThis.marketCatalogue;
    const code=cat?.key(item.market,sportFilter)??item.market;
    sets.market.add(code);
+   if(code==='1X2'&&(item.periods||[item.period]).some(p=>cat?.family(item.market,p,sportFilter)==='HALF_WINNER'))
+    sets.market.add('HALF_WINNER');
    if(!details||market&&market!==code)continue;
    for(const s of item.selections||[item.selection])sets.selection.add(cat?.pick(s,item.market,sportFilter)??s);
    for(const p of item.periods||[item.period])sets.period.add(p);
@@ -146,6 +146,7 @@
   if(typeof cur!=='undefined'&&cur!=null&&eventById.has(cur)&&typeof renderDetail==='function')renderDetail(true);
  }
  function report(failed){
+  incomplete=failed;
   const node=document.getElementById?.('market-retry');
   if(!node||typeof slEnglish==='undefined')return;
   node.hidden=!failed;
@@ -191,5 +192,5 @@
   if(force)return collect(args,key,token);
   timer=setTimeout(()=>void collect(args,key,token),220);
  }
- globalThis.wideDropRows={refresh,index,withExtras,forEvent,facets,description};
+ globalThis.wideDropRows={refresh,index,withExtras,forEvent,facets,description,ready};
 })();

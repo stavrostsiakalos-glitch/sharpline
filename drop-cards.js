@@ -41,13 +41,46 @@ function dropMarket(e,group){
   return '<div class="drop-market"><div class="bd-head"><span>'+escapeText(marketText(lead,e))+
     ' · '+phase+'</span>'+label+'</div>'+rows.map(companyDrop).join('')+'</div>';
 }
+// Rank the already eligible books from each contract window. This is only
+// a summary: the original lead, chronological groups and full rows stay intact.
+function dropHighlights(e,groups){
+  if(groups.length<2)return '';
+  const total=typeof F!=='undefined'&&F.dropBasis==='total';
+  const minimum=typeof F!=='undefined'?Number(F.minDrop)||0:0;
+  const catalogue=globalThis.marketCatalogue,best=new Map();
+  for(const group of groups)for(const row of group.rows){
+    const pct=total?pricePaths.get(row)?.total:row.pct??100*(row.ot/row.of-1);
+    if(!Number.isFinite(pct)||pct>=0||-pct<minimum-1e-9)continue;
+    const period=row.period==='H1'?'1H':row.period==='H2'?'2H':row.period;
+    const family=catalogue?.family?.(row.mtype,period,e.sport)??catalogue?.key?.(row.mtype,e.sport)??row.mtype;
+    const key=JSON.stringify([row.stage,period,family]);
+    if(!best.has(key)||pct<best.get(key).pct)best.set(key,{row,pct,group});
+  }
+  const top=[...best.values()].sort((a,b)=>a.pct-b.pct).slice(0,3);
+  if(!top.length||(top.length===1&&top[0].group===groups[0]))return '';
+  const english=typeof slEnglish!=='undefined'&&slEnglish;
+  const title=top.length===1?(english?'Largest drop':'Μεγαλύτερη πτώση'):
+    (english?'Top '+top.length+' drops':'Οι '+top.length+' μεγαλύτερες πτώσεις');
+  const basis=total?(english?'From opening':'Από την πρώτη τιμή'):(english?'At signal':'Στο σήμα');
+  const mixed=top.some(item=>item.row.stage!==top[0].row.stage);
+  const items=top.map(({row,pct})=>{
+    const name=bookName(row.book),short=name.split(' · ')[0]||name;
+    const stage=!mixed?'':row.stage==='live'?'Live · ':row.stage==='pre'?'Pre-match · ':
+      (english?'Unknown stage · ':'Άγνωστη φάση · ');
+    return '<li><span>'+stage+escapeText(marketText(row,e))+
+      ' <span class="dh-book" title="'+escapeText(name)+'">· '+escapeText(short)+'</span></span>'+
+      '<b>'+escapeText(pricePaths.signed(pct))+'</b></li>';
+  }).join('');
+  return '<div class="drop-highlights"><div class="dh-title">'+title+' <span>'+basis+'</span></div>'+
+    '<ol>'+items+'</ol></div>';
+}
 function dropPreview(e,alerts){
   if(moveMode!=='drops'||!alerts.length||alerts[0].lineChanged)return null;
   if(alerts.length===1&&alerts[0].type!=='confirmed'&&!groupedLeads.has(alerts))return null;
   const groups=marketDrops(e,alerts);
   if(!groups.length)return null;
   const [first,...rest]=groups;
-  const summary=first.rows.length>1?dropMarket(e,first):alertLine(first.lead,true,e);
+  const summary=(first.rows.length>1?dropMarket(e,first):alertLine(first.lead,true,e))+dropHighlights(e,groups);
   const extra=rest.length?'<details class="drop-extra"><summary><span>+'+rest.length+' '+
     (rest.length===1?slText('ακόμη αγορά με πτώση'):slText('ακόμη αγορές με πτώση'))+'</span>'+
     '<span>'+slText('Λιγότερα')+'</span></summary>'+rest.map(group=>dropMarket(e,group)).join('')+'</details>':'';

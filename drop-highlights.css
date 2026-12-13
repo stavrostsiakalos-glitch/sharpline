@@ -1,0 +1,21 @@
+/* Keep the selected price path above a compact, noninteractive comparison. */
+#rows .drop-highlights{
+  margin:2px 13px 10px;padding-top:7px;border-top:1px solid var(--line2);
+  color:var(--text);font:530 11.5px/1.4 var(--sans);font-variant-numeric:tabular-nums
+}
+#rows .drop-highlights .dh-title{
+  display:flex;align-items:baseline;justify-content:space-between;gap:2px 8px;flex-wrap:wrap;
+  font-weight:640;font-size:11px;color:var(--muted);margin-bottom:3px
+}
+#rows .drop-highlights .dh-title span{font-weight:500}
+#rows .drop-highlights ol{display:grid;gap:4px;padding:0;margin:0;list-style:none}
+#rows .drop-highlights li{
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;
+  align-items:baseline;overflow-wrap:anywhere
+}
+#rows .drop-highlights .dh-book{color:var(--muted);font-weight:480}
+#rows .drop-highlights b{color:var(--accent);white-space:nowrap;font:600 12px/1.4 var(--mono);letter-spacing:-.03em}
+@media(max-width:420px){
+  #rows .drop-highlights{margin-inline:11px}
+  #rows .drop-highlights li{gap:5px}
+}
