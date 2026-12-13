@@ -39,6 +39,8 @@
 .studio .st-left{margin-left:-10px}
 .studio .app>header :is(.st-btn,#theme),.studio .st-heading button,.studio #st-hide{width:43px;height:44px}
 .studio .app>header #theme{font-size:0;min-width:0}
+.studio .app>header #theme::before,.studio #st-drawer #dm-toggle::before{content:none}
+.studio .app>header #st-section{display:none}
 .studio #st-logo b{font:625 25px/1 var(--sans);text-transform:uppercase;letter-spacing:.155em;margin-right:-.155em;white-space:nowrap}
 .studio #st-logo b span{font-weight:375;color:inherit}
 .studio[data-theme=dark] #theme .st-dark,.studio:not([data-theme=dark]) #theme .st-light{display:none}
@@ -56,7 +58,7 @@
 .studio .split{display:block;min-height:0;overflow:hidden;position:relative}
 .studio .board{display:block;height:100%;width:100%;overflow:auto;overscroll-behavior:contain;border:0;min-width:0;background:var(--bg);transition:background .3s}
 .studio .board>:is(.board-tools,#rows,.history-tools,#pace-status,#board-fallback,#market-retry){
-  width:var(--st-width);margin-inline:auto;max-width:none
+  width:var(--st-width);margin-left:auto;margin-right:auto;max-width:none
 }
 .studio .board .board-tools {
   display:block;position:sticky;top:0;z-index:2;background:var(--bg);border:0;
@@ -84,6 +86,8 @@
   padding:0;margin:0;position:absolute;top:0;left:0;z-index:1;opacity:0;width:100%;min-width:0;max-width:100%;
   height:100%;cursor:pointer;color:var(--text);background:var(--bg);font:440 15px var(--sans)
 }
+.studio #st-markets small{flex:none;font:inherit;font-variant-numeric:tabular-nums}
+.studio #st-markets small:empty{display:none}
 .studio .st-choice:focus-within{outline:2px solid var(--accent);outline-offset:3px}
 .studio .st-choice svg,.studio #st-min svg{width:14px;height:14px}
 .studio #st-min{white-space:nowrap;flex-shrink:0}
@@ -233,6 +237,13 @@
   .studio .app>header :is(.st-btn,#theme){width:35px}
   .studio .st-right{margin-right:-8px}.studio .st-left{margin-left:-8px}
   .studio .app>header svg{width:19px;height:19px}
+  .studio .app>header #st-section{display:block;color:var(--muted);max-width:18vw;
+    font:490 clamp(10px,2.85vw,12.5px)/1.2 var(--sans);min-height:44px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .studio .st-name{max-width:calc(100% - 65px);min-width:0}
+  .studio #st-mode{min-width:0}
+  .studio #st-mode button{max-width:100%;text-align:left}
+  .studio #st-mode span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
   .studio .board .board-tools{padding:15px 0 0;margin:0 auto 14px}
   .studio .st-title{justify-content:flex-start;min-height:38px;margin-bottom:9px}
   .studio #st-mode button{font-size:29px;gap:4px}

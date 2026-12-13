@@ -15,6 +15,7 @@
   const other = el('.quick-filters'), favorites = $('favorites-filter').parentElement;
   const panel = $('fpanel'), status = $('src'), clock = $('clk').parentElement;
   const filterButton = $('filt'), lang = $('slLanguage'), audio = $('snd'), theme = $('theme');
+  const searchLabel=el('label[for="match-search"]');
   const title = $('board-title'), count = $('board-count'), stats = el('.stats');
   const menuTools = [$('viewWorld'), $('viewPauses'), $('viewStats')];
   const go = $('dm-market'), sport = $('sport-filter'), order = $('drop-order');
@@ -71,6 +72,12 @@
     '<div class="st-right">'+button('st-search',t('Search','Αναζήτηση'),'search')+
     button('st-pins',t('Pinned matches only','Μόνο καρφιτσωμένοι αγώνες'),'save')+'</div>';
   put('st-logo',word);
+  const section=document.createElement('button');
+  section.type='button';section.id='st-section';
+  section.setAttribute('aria-haspopup','dialog');
+  section.setAttribute('aria-controls',menu.id);
+  section.onclick=()=>menu.showModal();
+  $('st-nav').after(section);
   el('.st-right').append(theme);
   theme.innerHTML='<span class="st-light">'+icon('sun')+'</span><span class="st-dark">'+icon('moon')+'</span>';
   theme.setAttribute('aria-label',clockLabel);
@@ -92,9 +99,12 @@
     '<div class="st-bar">'+slot('st-sports')+slot('st-markets')+
     '<button type="button" id="st-min"><span></span>'+icon('down')+'</button>'+slot('st-orders')+'<div id="st-filter"></div></div>'+
     '<div class="st-applied" id="st-applied" hidden></div>';
+  const marketCount=document.createElement('small');
+  marketCount.setAttribute('aria-hidden','true');
+  $('st-markets').firstElementChild.after(marketCount);
   put('st-phase',title);
   put('st-total',count);
-  $('st-hide').before(search);
+  $('st-hide').before(searchLabel,search);
   put('st-filter',filterButton);
   filterButton.innerHTML=icon('filters')+'<span>'+t('Filters','Φίλτρα')+'</span><small></small>';
   filterButton.setAttribute('aria-label',t('Filters','Φίλτρα'));
@@ -141,7 +151,7 @@
   }
   $('st-grid').onclick=()=>layout('catalogue');
   $('st-list').onclick=()=>layout('list');
-  phone.addEventListener('change',()=>layout());
+  phone.addEventListener('change',()=>{layout();sync()});
   function ensurePanel(){
     if(!worldOn()&&$('st-advanced').open&&panel.hidden){
       buildFilterPanel();panel.hidden=false;
@@ -155,7 +165,8 @@
     dock(true);sync();drawer.showModal();drawer.querySelector('.st-body').scrollTop=0;
     if(where==='threshold'){
       $('st-drop').scrollIntoView({block:'center'});
-      $('quick-drop').focus({preventScroll:true});$('quick-drop').select();
+      // A software keyboard would hide the presets and the live result count.
+      if(!phone.matches){$('quick-drop').focus({preventScroll:true});$('quick-drop').select()}
     }
   }
   filterButton.onclick=()=>openFilters();
@@ -190,7 +201,14 @@
   function showChoice(id,node){
     const value=node.selectedOptions[0]?.textContent||'';
     const short=node===sport?value.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u,''):value;
-    text($(id).firstElementChild,short);
+    if(node!==go){text($(id).firstElementChild,short);return}
+    // Clip only the name. Keep the fixture count (including a partial count)
+    // readable even if the native option has a long translated label.
+    const suffix=value.match(/ (\((?:≥?\d+|…)\))$/u)?.[1]||'';
+    const name=suffix?value.slice(0,-suffix.length-1):value;
+    text(marketCount,suffix);
+    text($(id).firstElementChild,phone.matches&&!go.value&&suffix?t('All','Όλες'):name);
+    $(id).title=value;
   }
   function tags(){
     const items=[];
@@ -216,6 +234,9 @@
   }
   function sync(){
     const drops=moveMode==='drops',global=worldOn();
+    const activeTab=tabs.querySelector('[aria-pressed=true]');
+    text(section,(activeTab?.querySelector('.tab-small')||activeTab||title).textContent);
+    section.title=title.textContent;
     text(el('#st-mode span'),modeNamesUI[moveMode]);
     text($('st-done'),t('Show','Προβολή')+' · '+count.textContent);
     $('st-pins').setAttribute('aria-pressed',String(pinsOnly));
