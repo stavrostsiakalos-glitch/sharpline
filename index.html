@@ -62,7 +62,13 @@
         <input title="Για πολλαπλή αναζήτηση βάλε | ανάμεσα στα ονόματα" id="match-search" type="search" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
         <div class="board-options"><select id="sport-filter" aria-label="Άθλημα" title="Τα φίλτρα αποθηκεύονται χωριστά για κάθε άθλημα"><option value="">Όλα τα αθλήματα</option><option value="table_tennis">🏓 Πινγκ πονγκ</option></select>
         <div id="drop-timing">
-          <label id="quick-drop-label">Πτώση ≥ <input id="quick-drop" aria-label="Ελάχιστη πτώση απόδοσης σε ποσοστό" type="number" step="any" min="0" max="100" value="3"> %</label>
+          <div id="quick-drop-label" role="group" aria-label="Ελάχιστη πτώση">
+            <select id="drop-basis" aria-label="Υπολογισμός πτώσης" title="Η «Συνολική πτώση» συγκρίνει την πρώτη καταγραφή με την τελευταία τιμή της κάρτας. Η «Πτώση» μετρά την κίνηση που έδωσε το σήμα.">
+              <option value="total" selected>Συνολική πτώση</option>
+              <option value="signal">Πτώση</option>
+            </select>
+            <label>≥ <input id="quick-drop" aria-label="Ελάχιστη πτώση απόδοσης σε ποσοστό" type="number" step="any" min="0" max="100" value="3"> %</label>
+          </div>
           <label id="imminent-label"><input type="checkbox" id="imminent" checked> Επόμενη ώρα</label>
           <label id="lower-label" title="Αυτόματη κατάταξη και προσωπικές επιλογές. Αλλαγές από Διοργανώσεις → Διαχείριση."><input type="checkbox" id="lower-only"> Μικρές λίγκες</label>
           <label id="sudden-label" title="Μόνο κάρτες με επιβεβαιωμένη απότομη πτώση μέσα σε 3 λεπτά"><input id="sudden-only" type="checkbox"><span aria-hidden="true">⚡</span> Μόνο απότομες</label>

@@ -74,20 +74,20 @@ test('A drop on one event ID and a rise from a second feed cannot form a reversa
   assert.ok(!run.groupPriceMoves([r,{...up,sourceId:2}]).some(a=>a.type==='reversal'));
 });
 
-function scanner(input,store=new Map()){
+function scanner(input,store=new Map(),basis='signal'){
   const logged=input.signals,now=Date.parse(input.ts);
   const scope=vm.createContext({
     Date:class extends Date{static now(){return now}},slText:s=>s,slEnglish:false,slLocale:'el-GR',slAgo:'',
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},location:{hash:''},leagueScope,
     document:{getElementById:()=>({}),addEventListener(){}},window:{addEventListener(){}},setInterval(){},
     archiveScope:()=>({primary:{desired:1}}),shelfAlerts:()=>[],recordsFor:(kind,id,hot)=>hot[id]||[],
-    archiveStamp:String,input,logged
+    archiveStamp:String,input,logged,basis
   });
   const boot=['athens.js','alerts.js','fixture-phase.js','fixture-groups.js','drop-groups.js','drop-cards.js','global-drops.js','price-path.js'].map(read);
   boot.push(read('match-desk.js').split('function groupsForDesk')[0],slice('const BOOKS =','function beep'),
     slice('const BOOKCOLOR=','function movementName'),slice('function scoreAtMove','function alertLine'),
     slice('function detailAlerts','function renderLeadQuote'),
-    'events=input.ev;for(const row of logged)(signalsBy[row.event_id]??=[]).push(row);indexMatches();F.minDrop=15;');
+    'events=input.ev;for(const row of logged)(signalsBy[row.event_id]??=[]).push(row);indexMatches();F.minDrop=15;F.dropBasis=basis;');
   vm.runInContext(boot.join('\n'),scope);
   return src=>vm.runInContext(src,scope);
 }

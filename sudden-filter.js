@@ -52,6 +52,19 @@
   baseControls();restore();
  };
  visible=function(){
+  if(moveMode==='drops'&&F.dropBasis==='total'){
+   pricePaths.beginTotals(toggle.checked);
+   const fixtures=baseVisible();
+   const {waiting,failed}=pricePaths.finishTotals();
+   const matches=toggle.checked?fixtures.filter(e=>{
+    const lead=boardAlerts(e)[0],path=pricePaths.get(lead);
+    return path?.pace?.kind==='sudden'&&!path.paceAtSignal&&!path.recovery;
+   }):fixtures;
+   if(waiting)display(slText('Έλεγχος συνολικής πτώσης')+'… '+waiting);
+   else if(failed)display(slText('Μερική ενημέρωση τιμών')+' · '+failed,failed);
+   else display(!matches.length&&toggle.checked?slText('Δεν βρέθηκαν απότομες πτώσεις με αυτά τα φίλτρα.'):'');
+   return matches;
+  }
   const fixtures=baseVisible();
   if(!toggle.checked){
    if(order&&largestDropsFirst()){

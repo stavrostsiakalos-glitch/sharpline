@@ -11,12 +11,13 @@ const record=(id,pace)=>({event:id,stage:'pre',book:'EXAMPLE',market:'1X2',perio
 function harness(list,store=new Map()){
  const toggle={checked:false},status={dataset:{},append(e){this.button=e}},tasks=[],calls=[];
  const env={document:{addEventListener(){},createElement(){return {}},getElementById:id=>id==='sudden-only'?toggle:id==='pace-status'?status:null},
-  setInterval(){},setTimeout(f){tasks.push(f);return 1},slText:t=>t,sportFilter:'futbol',cur:null,transientMatch:null,
+  setInterval(){},setTimeout(f){tasks.push(f);return 1},slText:t=>t,sportFilter:'futbol',moveMode:'drops',F:{dropBasis:'signal'},cur:null,transientMatch:null,
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},syncBoardControls(){},renderDetail(){},
   eventById:new Map(),movesBy:{},incidentsBy:{},selectionLine:(_b,_m,_s,l)=>l,quoteFreshMs:()=>60000,
   visible:()=>list.filter(x=>!env.nextHour||x.near),boardAlerts:x=>x.alerts,
   renderRows:()=>{env.shown=Array.from(env.visible(),e=>e.id)},
-  sb:{rpc:async(name,{p_ids})=>{
+  boardRead:fn=>fn(),boardPages:async()=>env.quotes||[],
+    sb:{rpc:(...args)=>({abortSignal:()=>env.sb.lookup(...args)}),lookup:async(name,{p_ids})=>{
    assert.equal(name,'price_paths');calls.push([...p_ids]);
    if(env.failure)return {error:Error('test')};
    return {data:Object.fromEntries(p_ids.map(i=>[i,record(i,list.find(x=>x.id===i)?.pace)]))};
@@ -44,8 +45,8 @@ test('A later gradual drop, unclear data, line-only and quiet games never leak t
  t.env.eventById.set(6,{id:6,status:'pre',start_ts:new Date(Date.now()+3600000).toISOString()});
  t.env.quotes=[1,6].map(id=>({event_id:id,book:'EXAMPLE',period:'FT',mtype:'1X2',selection:'HOME',line:null,stage:'pre',
    odds:id===1?1.5:1.98,ts:when(540),seen_at:new Date().toISOString()}));
- const get=t.env.sb.rpc;
- t.env.sb.rpc=async(...args)=>{const r=await get(...args);r.data[1].followUp={at:when(540),end:1.5,down:true,pace:gradual};return r};
+ const get=t.env.sb.lookup;
+ t.env.sb.lookup=async(...args)=>{const r=await get(...args);r.data[1].followUp={at:when(540),end:1.5,down:true,pace:gradual};return r};
  t.enable();await t.drain();assert.deepEqual(t.env.shown,[]);
  assert.equal(t.status.hidden,false);assert.deepEqual(t.calls[0],[1,2,3,6]);
  t.enable(false);assert.equal(t.env.shown.length,6);
@@ -67,8 +68,8 @@ test('A failed check has a real retry action and never treats unchecked cards as
 
 test('A transient timeout is retried once in smaller batches, without re-reading successful games',async()=>{
  const t=harness(Array.from({length:35},(_,i)=>game(i+1)));
- const read=t.env.sb.rpc;
- t.env.sb.rpc=async(...args)=>{
+ const read=t.env.sb.lookup;
+ t.env.sb.lookup=async(...args)=>{
   t.env.failure=t.calls.length===0;
   return read(...args);
  };
@@ -80,7 +81,7 @@ test('Repeated timeouts stop automatically and disabling the filter cancels sche
  const t=harness([game(1)]);t.env.failure=true;t.enable();await t.drain();
  assert.equal(t.calls.length,2);
  const u=harness([game(2)]);u.env.failure=true;
- const read=u.env.sb.rpc;
- u.env.sb.rpc=async(...args)=>{const r=await read(...args);u.enable(false);return r};
+ const read=u.env.sb.lookup;
+ u.env.sb.lookup=async(...args)=>{const r=await read(...args);u.enable(false);return r};
  u.enable();await u.drain();assert.equal(u.calls.length,1);assert.deepEqual(u.env.shown,[2]);
 });

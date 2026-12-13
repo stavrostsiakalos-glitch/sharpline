@@ -48,7 +48,7 @@ function largestDropsFirst(){
 function listPage(list){
   if(largestDropsFirst())list=byCardDrop(list);
   if(!worldOn())return list;
-  const signature=JSON.stringify([filter,searchText,sportFilter,F.minDrop,includeLineOnly,nextHourActive()]);
+  const signature=JSON.stringify([filter,searchText,sportFilter,F.minDrop,F.dropBasis,includeLineOnly,nextHourActive()]);
   if(signature!==lastDropQuery){lastDropQuery=signature;dropLimit=90;}
   return list.slice(0,dropLimit);
 }
@@ -58,7 +58,7 @@ function connectDropPages(el){
 }
 function fetchDropHeads(){
   if(!worldOn()||!archiveSnapshotReady)return;
-  const key=String(F.minDrop);
+  const key=String(candidateFloor());
   if(headState.key===key&&(headState.waiting||Date.now()<headState.until))return;
   clearTimeout(headState.timer);
   const version=++headState.revision;

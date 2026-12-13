@@ -103,7 +103,7 @@ const pricePaths=(()=>{
  }
  function update(){
   if(document.hidden)return;
-  if(backlog.size&&!timer&&!busy)timer=setTimeout(fetchBatch,80);
+  if((preferred.size||backlog.size)&&!timer&&!busy)timer=setTimeout(fetchBatch,80);
   for(const node of visible)if(node.isConnected)request(Number(node.dataset.pathId));
   const selected=eventById.get(cur);
   if(selected)request(key(primary(detailAlerts(selected,{summary:true})[0])));
@@ -111,20 +111,80 @@ const pricePaths=(()=>{
  setInterval(update,10000);
  document.addEventListener('visibilitychange',update);
  // A new tick can be below the alert threshold. Check it without creating a new signal.
- function version(event){
-  return [movesBy[event]?.at(-1)?.id,incidentsBy[event]?.at(-1)?.id].join('|');
+ // A change elsewhere in the fixture (e.g. live totals vs a pre-match winner)
+ // must not refetch all of its old prices. Index each hot array once per revision.
+ const versions=new WeakMap();
+ function lastFor(rows,record,incident=false){
+  if(!rows?.length)return '';
+  let index=versions.get(rows);
+  const last=rows.at(-1).id;
+  if(!index||index.last!==last){
+   index={last,keys:new Map()};
+   for(const r of rows){
+    const base=[r.book,r.stage,r.period,r.mtype,incident?'':r.selection];
+    const lines=incident?[r.line]:[r.line_from,r.line_to];
+    for(const line of lines)index.keys.set([...base,line==null?'':Number(line)].join('|'),r.id);
+   }
+   versions.set(rows,index);
+  }
+  return index.keys.get([record.book,record.stage,record.period,record.market,incident?'':record.side,
+    record.line==null?'':Number(record.line)].join('|'))??'';
+ }
+ function version(r){
+  return lastFor(movesBy[r.event],r)+'|'+lastFor(incidentsBy[r.event],r,true);
  }
  function checkTick(id){
-  const entry=prices.get(id),event=cache.get(id)?.event;
-  if(event&&entry&&entry.version!==version(event)){
+  const entry=prices.get(id),record=cache.get(id);
+  if(record&&entry&&entry.version!==version(record)){
    entry.checked=0;
    request(id);
   }
  }
+ // Collect all candidate prices before grouping, including off-screen books.
+ // Nothing unverified, including an isolated step, can pass a total threshold.
+ let collecting=false,requirePace=false;
+ const waitingFixtures=new Set(),preferred=new Set(),unavailable=new Set();
+ function beginTotals(sudden){
+  collecting=true;requirePace=sudden;
+  scanIds.clear();backlog.clear();preferred.clear();unavailable.clear();waitingFixtures.clear();
+ }
+ function meetsTotal(row,minimum,fixture){
+  const id=key(row);
+  if(!id)return false;
+  const entry=prices.get(id),record=cache.get(id);
+  if(collecting){
+   scanIds.add(id);
+   if(entry?.failed||(requirePace&&entry?.retryPace))unavailable.add(id);
+   else if(!cache.has(id)||(record&&entry?.version!==version(record))){
+    waitingFixtures.add(fixture);
+    if(!pending.has(id)){
+     // Resolve likely matches and the selected fixture first. This only
+     // changes the queue order, never the numerical eligibility check.
+     if(fixture===cur||100*(1-row.ot/row.of)>=minimum-1e-9)preferred.add(id);
+     else backlog.add(id);
+    }
+   }
+  }
+  if(!record||!entry||entry.failed||(requirePace&&entry.retryPace)||entry.version!==version(record))return false;
+  const pct=get(row)?.total;
+  return Number.isFinite(pct)&&pct<0&&-pct>=minimum-1e-9;
+ }
+ function checkingTotal(id){
+  return id==null?waitingFixtures.size>0:waitingFixtures.has(id);
+ }
+ function scheduleScan(){
+  for(const id of retrying)if(!scanIds.has(id))retrying.delete(id);
+  if((preferred.size||backlog.size)&&!busy&&!timer&&!document.hidden)timer=setTimeout(fetchBatch,80);
+ }
+ function finishTotals(){
+  collecting=false;
+  scheduleScan();
+  return {waiting:waitingFixtures.size,failed:unavailable.size};
+ }
  // Scan the full filtered list before pagination, including cards that have
  // never intersected the viewport. Keep visible cards first in the queue.
  function suddenCards(fixtures,lead){
-  scanIds.clear();backlog.clear();
+  scanIds.clear();backlog.clear();preferred.clear();waitingFixtures.clear();
   const matches=[];
   let waiting=0,failed=0;
   for(const fixture of fixtures){
@@ -134,7 +194,7 @@ const pricePaths=(()=>{
    const entry=prices.get(id);
    if(entry?.failed||entry?.retryPace){failed++;continue}
    const record=cache.get(id);
-   if(!cache.has(id)||(record&&entry?.version!==version(record.event))){
+   if(!cache.has(id)||(record&&entry?.version!==version(record))){
     waiting++;
     if(!pending.has(id))backlog.add(id);
     continue;
@@ -142,8 +202,7 @@ const pricePaths=(()=>{
    const path=get(move,false,alert.type==='synchronized');
    if(path?.pace?.kind==='sudden'&&!path.paceAtSignal&&!path.recovery)matches.push(fixture);
   }
-  for(const id of retrying)if(!scanIds.has(id))retrying.delete(id);
-  if(backlog.size&&!busy&&!timer)timer=setTimeout(fetchBatch,80);
+  scheduleScan();
   return {matches,waiting,failed};
  }
  function retryScan(){
@@ -152,16 +211,19 @@ const pricePaths=(()=>{
    if(entry?.failed||entry?.retryPace){cache.delete(id);prices.delete(id)}
   }
  }
+ async function readPaths(ids){
+  return boardRead(signal=>sb.rpc('price_paths',{p_ids:ids}).abortSignal(signal),9000);
+ }
  async function fetchBatch(){
   timer=null;
-  if(busy||(!queue.size&&!backlog.size))return;
+  if(busy||(!queue.size&&!preferred.size&&!backlog.size))return;
   busy=true;
-  const ids=retrying.size?[...retrying].slice(0,12):[...new Set([...queue,...backlog])].slice(0,32);
+  const ids=retrying.size?[...retrying].slice(0,12):[...new Set([...queue,...preferred,...backlog])].slice(0,waitingFixtures.size?48:32);
   const unknown=ids.filter(id=>!cache.has(id));
-  for(const id of ids){queue.delete(id);backlog.delete(id);pending.add(id)}
+  for(const id of ids){queue.delete(id);preferred.delete(id);backlog.delete(id);pending.add(id)}
   try{
    if(unknown.length){
-    const {data,error}=await sb.rpc('price_paths',{p_ids:unknown});
+    const {data,error}=await readPaths(unknown);
     if(error||!data)throw error||Error();
     for(const id of unknown)cache.set(id,data[String(id)]??null);
    }
@@ -170,23 +232,26 @@ const pricePaths=(()=>{
     return e&&e.status===r.stage&&(r.stage==='pre'?Date.parse(e.start_ts)>Date.now():activeLive(e));
    });
    const distinct=k=>[...new Set(active.map(r=>r[k]))];
-   const rows=active.length?await paged(()=>sb.from('latest')
+   // Record the revision before reading. A tick received while the read
+   // is in flight must still cause a recheck, even for an off-screen price.
+   const before=new Map(active.map(r=>[r,version(r)]));
+   const rows=active.length?await boardRead(signal=>boardPages(signal,()=>sb.from('latest')
     .select('event_id,stage,book,period,mtype,selection,line,odds,ts,seen_at,source_at')
     .in('event_id',distinct('event')).in('book',distinct('book')).in('mtype',distinct('market'))
     .in('period',distinct('period')).in('selection',distinct('side'))
-    .order('event_id').order('book').order('period').order('mtype').order('selection')):[];
+    .order('event_id').order('book').order('period').order('mtype').order('selection')),9000):[];
    const changed=[];
    for(const id of ids){
     const r=cache.get(id),quote=r&&rows.find(q=>matches(r,q)),prior=prices.get(id)?.quote;
     if(quote&&!unknown.includes(id)&&!sameTick(r.followUp,quote)&&
       (!prior||quote.ts!==prior.ts||Number(quote.odds)!==Number(prior.odds)||prices.get(id)?.retryPace))changed.push(id);
-    prices.set(id,{checked:Date.now(),version:r&&version(r.event),quote});
+    prices.set(id,{checked:Date.now(),version:before.get(r)??(r&&version(r)),quote});
    }
    if(changed.length){
     // At most one extra batch when the price actually moves. A failed pace
     // lookup must leave the fresh quote and any recovery indicator visible.
     try{
-     const {data,error}=await sb.rpc('price_paths',{p_ids:changed});
+     const {data,error}=await readPaths(changed);
      if(error||!data)throw error||Error();
      for(const id of changed){
       const r=cache.get(id),fresh=data[String(id)];
@@ -202,7 +267,7 @@ const pricePaths=(()=>{
    }
   }catch{
    // If the live lookup fails, label the immutable price as a historical signal.
-   for(const id of ids)prices.set(id,{checked:Date.now(),version:version(cache.get(id)?.event),failed:true});
+   for(const id of ids)prices.set(id,{checked:Date.now(),failed:true});
   }finally{
    // A slow group should not leave an incomplete board. Retry its members
    // once in smaller batches, then let the user decide on further retries.
@@ -215,7 +280,7 @@ const pricePaths=(()=>{
     }else retrying.delete(id);
    }
    busy=false;
-   if((queue.size||backlog.size&&!document.hidden)&&!timer)timer=setTimeout(fetchBatch,split?550:100);
+   if((queue.size||(preferred.size||backlog.size)&&!document.hidden)&&!timer)timer=setTimeout(fetchBatch,split?550:100);
   }
   if(document.hidden)return;
   const previousSelection=cur;
@@ -224,6 +289,10 @@ const pricePaths=(()=>{
   const fixture=eventById.get(cur),lead=document.getElementById('lead-move');
   if(fixture&&lead){
    const alert=detailAlerts(fixture,{summary:true})[0];
+   if(totalDropMode()){
+    const sources=new Set(sourcesFor(fixture).map(e=>e.id));
+    if(ids.some(id=>sources.has(cache.get(id)?.event))){renderDetail();return}
+   }
    if(ids.includes(key(primary(alert)))){lead.innerHTML=leadMove(alert,fixture);renderLeadQuote(fixture,alert)}
    const log=document.getElementById('match-alerts');
    if(log?.closest('details')?.open&&unknown.length){
@@ -293,7 +362,7 @@ const pricePaths=(()=>{
   return '<div class="path-caption"><span>'+escapeText(label)+'</span><span>'+escapeText(ref)+'</span>'+
    (step?'<span>'+escapeText(step)+'</span>':'')+'</div>';
  }
- return {key,primary,get,watch,compact,detail,signed,badge,paceTag,suddenCards,retryScan};
+ return {key,primary,get,scanKeys:()=>scanIds,watch,compact,detail,signed,badge,paceTag,suddenCards,retryScan,beginTotals,finishTotals,meetsTotal,checkingTotal};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=pricePaths;
 
