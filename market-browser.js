@@ -157,7 +157,7 @@
     const quickPanel=make('div',dialog,null,'mb-bar mb-quick');
     const football=['futbol','football','soccer'].includes(fixture.sport||fixture.wideFixture?.scope);
     quickPanel.hidden=!football;
-    const quickButtons=(football?[['',t('Όλες οι αγορές','All markets')],['1X2','1H 1X2'],['OVER15','1H Over 1.5']]:[])
+    const quickButtons=(football?[['',t('Όλες οι αγορές','All markets')],['1X2',t('Νικητής ημιχρόνου','Half Time Winner')],['OVER15','1H Over 1.5']]:[])
       .map(([key,label])=>[key,button(quickPanel,label,()=>{
         quick=key;
         for(const f of ['market','period','selection','line'])controls[f].value='';

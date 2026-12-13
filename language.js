@@ -369,6 +369,7 @@
   "Περίοδος & σημείο": "Period & pick",
   "Άγνωστη περίοδος": "Unspecified period",
   "Αγορά πτώσης": "Drop market",
+  "Νικητής ημιχρόνου": "Half Time Winner",
   "Μη ταυτοποιημένη αγορά": "Unverified market",
   "Αγορές χωρίς επιβεβαιωμένο όνομα": "Unverified markets",
   "Ακριβής γραμμή": "Exact line",

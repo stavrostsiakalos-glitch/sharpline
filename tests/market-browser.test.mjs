@@ -132,7 +132,7 @@ test('Nonfootball markets keep the full native identity without football shortcu
   };
   env.options=[{sport:'tennis',market:'winner',periods:['set1'],selections:['A']}];
   const win=await open();
-  assert.equal(win.find('1H 1X2'),undefined);
+  assert.equal(win.find('Half Time Winner'),undefined);
   assert.equal(win.find('1H Over 1.5'),undefined);
   assert.match(win.find('mb-pick').content(),/Player A.*Tie-break/);
   assert.doesNotMatch(win.find('mb-pick').content(),/50404|winner/);
@@ -216,7 +216,7 @@ test('Single-book drops pass threshold, basis and quick presets directly to SQL 
   win.find('Minimum drop %').value='15.5';
   await click('1H Over 1.5');
   assert.deepEqual(calls.at(-1).args,{p_filters:{quick:'OVER15'},p_events:[44,45],p_metric:'step',p_min:15.5,p_before:null});
-  await click('1H 1X2');
+  await click('Half Time Winner');
   assert.deepEqual(calls.at(-1).args.p_filters,{quick:'1X2'});
   await click('All markets');await click('All prices');
   assert.deepEqual(calls.at(-1).args,{...calls[0].args,p_min:15.5});
@@ -318,7 +318,7 @@ test('Next/previous use a lookahead and an exclusive cursor, stale responses can
   env.response=new Promise(r=>resolve=r);
   await click('Refresh');
   const pending=calls.at(-1);
-  env.response={data:[{...quote,home:'New quote'}]};await click('1H 1X2');
+  env.response={data:[{...quote,home:'New quote'}]};await click('Half Time Winner');
   resolve({data:[{...quote,home:'Old quote'}]});await settle();
   assert.equal(pending.signal.aborted,true);
   assert.match(win.content(),/New quote/);

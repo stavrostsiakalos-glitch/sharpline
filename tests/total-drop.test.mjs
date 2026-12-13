@@ -22,7 +22,7 @@ const input=()=>{
   return {ev,moves,signals:[sig],paths:{11:path(moves[0],2.38),12:path(moves[1],1.88),
     13:path(moves[2],3),'-99':path(moves[2],3)},quotes:[]};
 };
-function harness(data=input(),store=new Map()){
+function harness(data=input(),store=new Map(),withCounts=false){
   const tasks=[],calls=[],els={},el=id=>els[id]??={dataset:{},append(btn){this.button=btn}};
   const ctx=vm.createContext({data,leagueScope,Date:class extends Date{static now(){return now;}},
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},location:{hash:''},
@@ -37,8 +37,19 @@ function harness(data=input(),store=new Map()){
       if(data.failure)return {error:new Error('timeout')};
       return {data:Object.fromEntries(p_ids.map(id=>[id,data.paths[id]]))};
     }},paged:async()=>data.quotes});
+  if(withCounts){
+   ctx.Option=class{constructor(text,value){Object.assign(this,{text,value})}};
+   el('drop-market-filter').querySelectorAll=()=>[];
+   for(const name of ['dm-market','dm-raw','dm-toggle','dm-period','dm-selection','sport-filter']){
+    Object.assign(el(name),{options:[],value:'',classList:{toggle(){}},setAttribute(){},
+     replaceChildren(...opts){this.options=opts},add(option){this.options.push(option)}});
+   }
+   ctx.document.createElement=undefined;
+   ctx.document.querySelector=()=>({scrollTop:0});
+  }
   const run=s=>vm.runInContext(s,ctx);
   const scripts=['athens.js','alerts.js','fixture-phase.js','fixture-groups.js','drop-groups.js','drop-cards.js','global-drops.js','price-path.js'].map(read);
+  if(withCounts)scripts.push(read('market-catalogue.js'),read('drop-market-filter.js'));
   scripts.push(read('match-desk.js').split('function groupsForDesk')[0],slice('const BOOKS =','function beep'),
     slice('const BOOKCOLOR=','function movementName'),slice('function detailAlerts','function renderLeadQuote'),
     'function syncBoardControls(){alertCache.clear()}',read('sudden-filter.js'),
@@ -117,4 +128,26 @@ test('A drop with only one source is visible at 18% and a new book never supplie
     const first=harness({...data,moves:[],paths:{},quotes:[quote(m,2),quote({...m,book:'PL_OTHER'},1.60)]});
     await first.drain();assert.deepEqual(first.show(),[],book+' must not compare parallel first prices');
   }
+});
+
+test('Live menu counters use verified totals, re-evaluate 15% vs 10%, and intersect search and minimum books',async()=>{
+ const ev=[fixture(1,'Team A','Team B'),fixture(2,'Team C','Team D')];
+ const moves=[move(1,1,'CROWN',2,1.66,{period:'1H'}),move(2,2,'NOVA88',2,1.76,{period:'1H'}),
+   move(3,1,'NOVA88',2,1.64,{period:'1H'}),move(4,2,'CROWN',2,1.55,{mtype:'TOT',selection:'OVER',line_from:1.5,line_to:1.5})];
+ const paths=Object.fromEntries(moves.map(m=>[m.id,path(m,2)]));
+ const t=harness({moves,ev,paths,signals:[],quotes:[]},new Map(),true);
+ const count=key=>t.el('dm-market').options.find(o=>o.value===key).text.match(/\(([^()]*)\)$/)?.[1];
+ t.run('sportFilter="futbol"; F.minDrop=15;dropMarketFilter.sync();renderRows()');
+ assert.equal(count('HALF_WINNER'),'…');
+ await t.drain();
+ assert.equal(count('HALF_WINNER'),'1');assert.equal(count('TOT'),'1');assert.equal(count(''),'2');
+ t.run('F.minDrop=10;alertCache.clear();renderRows()');
+ assert.equal(count('HALF_WINNER'),'2');assert.equal(count('TOT'),'1');assert.equal(count(''),'2');
+ t.run('F.dropMarket={quick:"1X2"};dropMarketFilter.sync();renderRows()');
+ assert.equal(count('HALF_WINNER'),'2');assert.equal(count('TOT'),'1');
+ t.run('searchText="Team A";renderRows()');
+ assert.equal(count('HALF_WINNER'),'1');assert.equal(count('TOT'),'0');
+ t.run('searchText="";setDropBooks(2);renderRows()');
+ assert.equal(count('HALF_WINNER'),'1');assert.equal(count('TOT'),'0');
+ assert.equal(t.calls.length,1);
 });

@@ -52,21 +52,25 @@
   baseControls();restore();
  };
  visible=function(){
+  const tally=globalThis.dropMarketFilter?.counter?.(toggle.checked);
   if(moveMode==='drops'&&F.dropBasis==='total'){
    pricePaths.beginTotals(toggle.checked);
-   const fixtures=baseVisible();
+   const fixtures=baseVisible(tally);
    const {waiting,failed}=pricePaths.finishTotals();
-   const matches=toggle.checked?fixtures.filter(e=>{
-    const lead=boardAlerts(e)[0],path=pricePaths.get(lead);
+   const sudden=lead=>{
+    const path=pricePaths.get(lead);
     return path?.pace?.kind==='sudden'&&!path.paceAtSignal&&!path.recovery;
-   }):fixtures;
+   };
+   const matches=toggle.checked?fixtures.filter(e=>sudden(boardAlerts(e)[0])):fixtures;
+   tally?.publish(waiting||failed,probe=>sudden(probe.marketLead));
    if(waiting)display(slText('Έλεγχος συνολικής πτώσης')+'… '+waiting);
    else if(failed)display(slText('Μερική ενημέρωση τιμών')+' · '+failed,failed);
    else display(!matches.length&&toggle.checked?slText('Δεν βρέθηκαν απότομες πτώσεις με αυτά τα φίλτρα.'):'');
    return matches;
   }
-  const fixtures=baseVisible();
+  const fixtures=baseVisible(tally);
   if(!toggle.checked){
+   tally?.publish();
    if(order&&largestDropsFirst()){
     // Use the existing batched queue to resolve off-screen opening prices.
     // Every card stays visible while data arrives, even if a request fails.
@@ -80,7 +84,13 @@
    }
    return fixtures;
   }
-  const {matches,waiting,failed}=pricePaths.suddenCards(fixtures,e=>boardAlerts(e)[0]);
+  // Use one batched scan for both the current cards and per-market leads.
+  // The price queue is a Set keyed by raw observation ID.
+  const scan=tally?fixtures.concat(tally.probes):fixtures;
+  const {matches:checked,waiting,failed}=pricePaths.suddenCards(scan,e=>e.marketLead??boardAlerts(e)[0]);
+  const hits=new Set(checked);
+  tally?.publish(waiting||failed,probe=>hits.has(probe));
+  const matches=tally?fixtures.filter(e=>hits.has(e)):checked;
   if(waiting)display(slText('Έλεγχος ρυθμού')+'… '+(fixtures.length-waiting)+' / '+fixtures.length);
   else if(failed)display(slText('Μερικός έλεγχος ρυθμού')+' · '+failed,failed);
   else display(matches.length?'':slText('Δεν βρέθηκαν απότομες πτώσεις με αυτά τα φίλτρα.'));

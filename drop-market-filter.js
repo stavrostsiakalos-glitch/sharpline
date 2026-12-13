@@ -10,6 +10,8 @@
     OVER15:{market:'TOT',period:'1H',selection:'OVER',line:1.5,quick:'OVER15'}
   };
   function normalize(value){
+    if(value?.quick==='1X2'||value?.market==='HALF_WINNER')
+      return {...presets['1X2'],selection:text(value.selection)};
     if(value&&Object.hasOwn(presets,value.quick))return presets[value.quick];
     const raw=text(value?.market),market=cat.key(raw,sportFilter);
     // Previous versions saved the native live score inside the market.
@@ -69,6 +71,68 @@
         c.market||selectionCodes.length<30||Object.hasOwn(selectNames,code)));
     draw('selection',options,c.selection);
   }
+  // Count each board fixture once per option, after the exact-price and
+  // bookmaker filters. The current option reflects any finer pick/line.
+  // Other options match what selecting them would show (those fields reset).
+  let totals=null,partial=false;
+  function selectedMarket(c){
+    return c.quick==='1X2'?'HALF_WINNER':c.market;
+  }
+  function countLabel(title,key){
+    if(!totals)return title;
+    const value=totals.get(key)||0;
+    return title+' ('+(partial?(value?'≥'+value:'…'):value)+')';
+  }
+  function refreshNumbers(){
+    // Updating option text in place keeps focus and the open menu intact.
+    for(const field of [controls.market,rawMarket]){
+      for(const option of field.options){
+        const code=option.value;
+        const title=field===rawMarket?code||rawTitle:
+          !code?labels.market:cat.unknown(code,sportFilter)?rawTitle:label('market',code);
+        const value=field===rawMarket&&!code?title:countLabel(title,code);
+        if(option.text!==value)option.text=value;
+      }
+    }
+  }
+  function counter(sudden=false){
+    if(!enabled())return null;
+    const currentKey=selectedMarket(criteria());
+    const counts=new Map(),seen=new Set(),probes=[];
+    function increment(code){counts.set(code,(counts.get(code)||0)+1)}
+    function add(id,available,selected,minimum){
+      if(seen.has(id))return;
+      seen.add(id);
+      const leads=new Map();
+      function keep(code,row){
+        if(!leads.has(code)||leads.get(code).lineChanged&&!row.lineChanged)leads.set(code,row);
+      }
+      for(const row of available){
+        // A line-only entry cannot satisfy a multi-book or one-only filter.
+        if(row.lineChanged&&minimum!==1)continue;
+        keep('',row);
+        const raw=row.mtype??row.market;
+        const code=cat.key(raw,sportFilter);
+        if(code)keep(code,row);
+        if(cat.family(raw,row.period,sportFilter)==='HALF_WINNER'&&!row.subject&&!row.variant)
+          keep('HALF_WINNER',row);
+      }
+      if(selected.length)leads.set(currentKey,selected[0]);
+      else leads.delete(currentKey);
+      for(const [code,row] of leads){
+        if(sudden)probes.push({code,marketLead:row});
+        else increment(code);
+      }
+    }
+    function publish(busy=false,accept=()=>true){
+      for(const probe of probes)if(accept(probe))increment(probe.code);
+      totals=counts;
+      partial=!!busy||globalThis.wideDropRows?.ready?.()===false||
+        (typeof snapshotFailures!=='undefined'&&!!snapshotFailures);
+      refreshNumbers();
+    }
+    return {add,probes,publish};
+  }
   function draw(key,options,choice){
     const selector=controls[key],isMarket=key==='market';
     const unverified=isMarket&&cat.unknown(choice,sportFilter);
@@ -90,13 +154,14 @@
     selector.value=choice;
   }
   function findMarket(){
-    const query=folded(search.value),choice=criteria().market;
+    const query=folded(search.value),choice=selectedMarket(criteria());
     const options=query?marketCodes.filter(code=>{
       if(code===choice)return true;
       const aliases=cat.filters({market:code},sportFilter).markets||[];
       return folded([code,label('market',code),...aliases].join(' ')).includes(query);
     }):marketCodes;
     draw('market',options,choice);
+    refreshNumbers();
   }
   function populate(supplement,c){
     const values={market:new Set(),period:new Set(),selection:new Set()};
@@ -109,6 +174,7 @@
         for(const r of rows){
           const code=cat.key(r.mtype,sportFilter);
           add('market',code);
+          if(cat.family(r.mtype,r.period,sportFilter)==='HALF_WINNER')add('market','HALF_WINNER');
           if(extras.hidden||c.market&&code!==c.market)continue;
           add('period',r.period);add('selection',cat.pick(r.selection,r.mtype,sportFilter));
         }
@@ -119,6 +185,7 @@
       for(const value of supplement?.[key]||[])add(key,key==='market'?cat.key(value,sportFilter):value);
       add(key,c[key]); // Allow a saved choice to be seen and cleared between polls.
     }
+    if(c.quick==='1X2')add('market','HALF_WINNER');
     const unknown=[...values.market].filter(k=>cat.unknown(k,sportFilter)).sort();
     for(const k of unknown)values.market.delete(k);
     rawMarket.hidden=!unknown.length;
@@ -142,7 +209,8 @@
     if(pickSearch.hidden||lastMarket!==c.market)pickSearch.value='';
     lastMarket=c.market;
     findPick();
-    if(document.activeElement!==line)line.value=c.line??'';
+    line.disabled=c.quick==='1X2';
+    if(document.activeElement!==line||line.disabled)line.value=c.line??'';
   }
   function expand(show){
     extras.hidden=!show;
@@ -152,6 +220,7 @@
   function sync(){
     if(lastSport!==sportFilter||!enabled()){
       expand(false);
+      totals=null;
       lastSport=sportFilter;
       lastMarket=null;
     }
@@ -167,9 +236,9 @@
     }
     if(panel.hidden)return;
     const c=criteria();
-    const description=[cat.periodLabel(c.period),c.selection?label('selection',c.selection):'',c.line==null?'':slText('Γραμμή')+' '+c.line]
+    const description=[c.quick==='1X2'?'':cat.periodLabel(c.period),c.selection?label('selection',c.selection):'',c.line==null?'':slText('Γραμμή')+' '+c.line]
       .filter(Boolean).join(' · ');
-    toggle.textContent=c.quick==='1X2'?'1H 1X2':c.quick==='OVER15'?'1H Over 1.5':description||slText('Περίοδος & σημείο');
+    toggle.textContent=c.quick==='OVER15'?'1H Over 1.5':description||slText('Περίοδος & σημείο');
     toggle.title=toggle.textContent;
     toggle.classList.toggle('dm-active',!!description);
     controls.market.classList.toggle('dm-active',!!c.market);
@@ -205,11 +274,12 @@
     // Never read stale controls from the previous sport's collapsed panel.
     if(event?.target===controls.market||event?.target===rawMarket){
       const market=event.target.value;
-      apply(market?{...empty,market}:null);
+      apply(market==='HALF_WINNER'?presets['1X2']:market?{...empty,market}:null);
       return;
     }
     if(extras.hidden||!line.reportValidity())return;
     const next=Object.fromEntries(fields.map(key=>[key,controls[key].value]));
+    if(next.market==='HALF_WINNER'&&next.period!=='1H')next.market='1X2';
     next.line=line.value===''?null:Number(line.value);
     apply(next);
   }
@@ -218,5 +288,5 @@
   line.onchange=change;
   search.oninput=findMarket;
   pickSearch.oninput=findPick;
-  globalThis.dropMarketFilter={criteria,active,matches,sync};
+  globalThis.dropMarketFilter={criteria,active,matches,sync,counter};
 })();
