@@ -324,13 +324,13 @@ table.cmp td.best{color:var(--rise);font-weight:800;background:rgba(31,157,100,.
 #drop-market-filter #dm-market.dm-active,#drop-market-filter button[aria-pressed=true]{
   background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)
 }
-#dm-extras,#dm-pick-search,#dm-selection{grid-column:1/-1}
+#dm-extras,#dm-pick-search,#dm-selection,#dm-raw{grid-column:1/-1}
 #drop-market-filter .dm-quick{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px}
 #drop-market-filter #dm-search{margin:0 0 5px}
 #drop-market-filter button{flex:auto}
 #drop-market-filter .dm-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #drop-market-filter :is(input,select){width:100%;color:var(--text);text-overflow:ellipsis}
-#drop-market-filter option{color:var(--text);background:var(--panel)}
+#drop-market-filter :is(option,optgroup){color:var(--text);background:var(--panel)}
 #drop-market-filter input{cursor:text}
 #drop-market-filter input::placeholder{color:var(--muted)}
 @media(max-width:480px){

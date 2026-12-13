@@ -20,6 +20,28 @@ MoviOdds visibility still expires after 5 minutes live and 10 minutes pre-match.
 Two consecutive updates up to 630 seconds apart can share a MoviOdds baseline
 if the fixture and stage are unchanged and the price was never withdrawn.
 
+## Market names and search
+
+The sport-specific catalogue in `market-catalogue.js` normalizes menu entries
+and display text on every refresh. Unknown provider identifiers stay available
+under Period & pick in Drops and in match details. Choosing a market sends its
+exact aliases to the read RPC before pagination. Each observation keeps its
+own bookmaker, raw contract, stage, period, opening price and previous price.
+The card grouping and confirmation rules are unchanged.
+
+- MoviOdds `group_name` values were checked against scheduled responses on
+  2026-12-13. The [provider documentation](https://moviodds.com/doc) describes
+  score context. Football groups 12 and 15 retain the opening score separately
+  from their handicap and goal line labels. Combined result/BTTS, regular BTTS,
+  standard totals, Asian lines and correct scores stay separate.
+- Football G/T pairs were cross-checked against the published
+  [SportAPI sample](https://sportapi.net/docs/sport-line/examples/json-responses/event.game-730321837.group.line.en.json).
+  A type is interpreted only within its verified group. Missing periods stay
+  unspecified. The original codes remain in quote details.
+- A PropLine team total uses an exact team name match on the stored fixture
+  to select the home or away category. An unmatched team remains a team
+  total. A period, selection or signed line narrows the resulting contracts.
+
 ## Inputs and boundaries
 
 | Input | Existing request scope | Additional capability |

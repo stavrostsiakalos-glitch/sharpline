@@ -42,7 +42,7 @@ function scanner(store=new Map()){
     }
   });
   const run=s=>vm.runInContext(s,ctx);
-  run([read('fixture-phase.js'),read('fixture-groups.js'),read('drop-market-filter.js'),
+  run([read('fixture-phase.js'),read('fixture-groups.js'),read('market-catalogue.js'),read('drop-market-filter.js'),
     part('const BOOKS =','function beep'),part('function boardScope()','// Only race reads'),
     app.slice(app.indexOf("document.getElementById('sport-filter').onchange=")),
     'events=[fixture];indexMatches();F.dropBasis="signal";saveBoardPrefs();movesBy={5:[{period:"set3",mtype:"aces",selection:"any"}]};'
@@ -231,4 +231,33 @@ test('Tennis and football use different native lists, with only observed periods
   t.run('moveMode="patterns"');t.api.sync();
   assert.equal(t.el('drop-market-filter').hidden,true);
   assert.equal(t.api.active(),false);
+});
+
+test('The main market menu folds native keys, keeps unverified codes accessible and restores old profiles',()=>{
+ const t=scanner();
+ t.ctx.wideDropRows.facets=()=>({market:['G19','BTTS','both_teams_to_score','12|0-0','12|1-1','G888','G15','prop_home_total']});
+ t.sport('futbol');t.open();
+ const choices=id=>t.el('dm-'+id).options.map(o=>o.value);
+ assert.deepEqual(choices('market'),['','BTTS','HDP','HOME_GOALS','aces']);
+ assert.deepEqual(choices('raw'),['','G888']);
+ t.change('raw','G888');
+ assert.equal(t.api.matches({mtype:'G888'}),true);
+ assert.equal(t.api.matches({mtype:'G19'}),false);
+ assert.ok(!t.el('dm-market').options.some(o=>o.text.includes('G888')));
+ t.change('market','');
+ assert.equal(t.api.active(),false);
+ t.run('F.dropMarket={market:"G15",selection:"T11",line:1.5}');
+ t.api.sync();
+ assert.equal(t.api.matches({...drop,mtype:'prop_home_total'}),true);
+ assert.equal(t.api.matches({...drop,mtype:'G15',selection:'T12'}),false);
+ assert.equal(t.api.matches({...drop,mtype:'G62',selection:'T13'}),false);
+ assert.equal(t.api.matches({...drop,mtype:'TOT'}),false);
+ t.run('F.dropMarket={market:"12|2-1",selection:"HOME"}');
+ t.api.sync();
+ assert.equal(t.api.criteria().market,'HDP');
+ assert.equal(t.api.criteria().period,'2-1');
+ assert.equal(t.api.matches({...drop,mtype:'12|1-1',period:'1-1',selection:'HOME'}),false);
+ assert.equal(t.api.matches({...drop,mtype:'12|2-1',period:'2-1',selection:'HOME'}),true);
+ assert.equal(t.run("marketText({mtype:'G2854',period:'UNSPECIFIED',selection:'T3830',line:0.75},fixture)"),
+   'Άγνωστη περίοδος · Ασιατικό χάντικαπ · Φιλοξενούμενη +0.75');
 });

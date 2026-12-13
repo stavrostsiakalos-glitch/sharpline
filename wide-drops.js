@@ -17,7 +17,8 @@
    const value=criteria[key];
    if(value!==''&&value!=null)p_filters[key]=value;
   }
-  return {p_filters,p_events:null,p_min:Math.max(0,+F.minDrop||0),p_metric:F.dropBasis==='signal'?'step':'total'};
+  const mapped=globalThis.marketCatalogue?.filters(p_filters,sportFilter)??p_filters;
+  return {p_filters:mapped,p_events:null,p_min:Math.max(0,+F.minDrop||0),p_metric:F.dropBasis==='signal'?'step':'total'};
  }
  // Stable safe integer for local-only fixtures. No fuzzy joins or database writes.
  function localId(key){
@@ -106,21 +107,8 @@
   if(!active()||!extras.size)return fixtures;
   return fixtures.concat([...extras.values()].filter(e=>forEvent(e).length));
  }
- function describe(raw){
-  if(!raw?.startsWith('['))return raw;
-  try{
-   const tags=JSON.parse(raw);
-   if(Array.isArray(tags))return tags.map(part=>Array.isArray(part)?part.join(' '):part).join(' · ');
-  }catch{}
-  return raw;
- }
  function description(a){
-  // The provider group identifier is available in match details.
-  let variant=a.variant;
-  if(a.feed==='MoviOdds'&&variant?.startsWith('[')){
-   try{variant=JSON.stringify(JSON.parse(variant).slice(2))}catch{}
-  }
-  return [describe(a.subject),describe(variant)].filter(Boolean).join(' · ');
+  return globalThis.marketCatalogue?.detail(a)??[a.subject,a.variant].filter(Boolean).join(' · ');
  }
  async function loadOptions(){
   if(loading||Date.now()<optionsUntil||!sb)return;
@@ -143,9 +131,11 @@
   for(const item of [...options,...rows]){
    sets.sport.add(item.sport);
    if(!sportFilter||sportFilter!==item.sport)continue;
-   sets.market.add(item.market);
-   if(!details||market&&market!==item.market)continue;
-   for(const s of item.selections||[item.selection])sets.selection.add(s);
+   const cat=globalThis.marketCatalogue;
+   const code=cat?.key(item.market,sportFilter)??item.market;
+   sets.market.add(code);
+   if(!details||market&&market!==code)continue;
+   for(const s of item.selections||[item.selection])sets.selection.add(cat?.pick(s,item.market,sportFilter)??s);
    for(const p of item.periods||[item.period])sets.period.add(p);
   }
   return Object.fromEntries(Object.entries(sets).map(([k,v])=>[k,[...v].filter(Boolean).sort()]));

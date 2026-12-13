@@ -63,11 +63,19 @@ function selectionLabel(sel,fixture={}) {
 function marketText(row,fixture={}) {
   const detail=row.wide===true?(globalThis.wideDropRows?.description?.(row)??[row.subject,row.variant].filter(Boolean).join(' · ')):'';
   if(row.mtype==='HTFT') return [MKT.HTFT,row.selection,detail].filter(Boolean).join(' · ');
-  const numericLine=row.line!=null && !row.lineChanged ? Number(row.line) : null;
-  const line=numericLine==null?'':row.mtype==='HDP'?sline(numericLine):String(numericLine);
-  const pick=[selectionLabel(row.selection,fixture),line].filter(Boolean).join(' ');
-  const name=row.mtype==='1X2'&&['1H','H1','2H','H2'].includes(row.period)?'1X2':marketLabel(row.mtype,fixture.sport);
-  return [PERIOD[row.period]||row.period, name,pick,detail].filter(Boolean).join(' · ');
+  const cat=globalThis.marketCatalogue,sport=fixture.sport??row.sport;
+  const market=cat?.key(row.mtype,sport)??row.mtype;
+  const side=cat?.pick(row.selection,row.mtype,sport)??row.selection;
+  const numericLine=row.line!=null&&!row.lineChanged?Number(row.line):null;
+  const handicap=['HDP','GAME_HANDICAP','COR_HDP','CRD_HDP','HANDICAP_TWO_WAY','Handicap','european_handicap'].includes(market);
+  const line=numericLine==null?'':handicap?sline(numericLine):String(numericLine);
+  const choice=cat&&['YES','NO'].includes(side)?cat.pickLabel(side,sport):selectionLabel(side,fixture);
+  const pick=[choice,line].filter(Boolean).join(' ');
+  const name=market==='1X2'&&['1H','H1','2H','H2'].includes(row.period)?'1X2':
+    cat?.unknown(row.mtype,sport)?slText('Μη ταυτοποιημένη αγορά'):
+    cat?.label(market,sport)??marketLabel(market,sport);
+  const period=cat?.periodLabel(row.period)??PERIOD[row.period]??row.period;
+  return [period,name,pick,detail].filter(Boolean).join(' · ');
 }
 
 const phases=['pre','live','history','signals','all'], movementModes=['drops','patterns','any'];

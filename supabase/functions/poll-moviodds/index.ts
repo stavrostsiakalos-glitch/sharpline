@@ -12,6 +12,9 @@ async function rpc(name:string, args:Record<string,unknown> = {},signal?:AbortSi
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 
 async function saveMarkets(matches:Record<string,unknown>[],fixtures:ReturnType<typeof normalizeBoard>){
+  // Catalogue evidence from the existing authenticated poll. Never make a
+  // second request, change a price key or export individual fixtures/quotes.
+  const groups=new Map<string,Set<string>>();
   const stats={fixtures:0,prices:0,written:0,failed:0};
   const known=new Map(fixtures.map(f=>[f.id,f]));
   const deadline=Date.now()+15000;
@@ -35,6 +38,16 @@ async function saveMarkets(matches:Record<string,unknown>[],fixtures:ReturnType<
        !Array.isArray(match.quotes) || typeof match.in_play!=='boolean'||(match.in_play?'live':'pre')!==f.status)continue;
     try{
       const row=marketFixture(match,f);
+      for(const q of match.quotes){
+        if(!q||typeof q.group_name!=='string'||!/^\d{1,12}$/.test(String(q.group_id)))continue;
+        const name=q.group_name.trim().replace(/\s*\(\d{1,2}\s*[-:]\s*\d{1,2}\)\s*$/,'');
+        if(!name||name.length>100||/[\r\n]/.test(name))continue;
+        const k=[f.sport,f.status,q.group_id].join('/');
+        const names=groups.get(k)??new Set<string>();
+        // Multiple names signal an ambiguous ID. Keep the indication bounded.
+        if(names.size<3)names.add(name);
+        groups.set(k,names);
+      }
       if(batch.length>=150||size+row.quotes.length>1800)await flush();
       batch.push(row);
       size+=row.quotes.length;
@@ -42,7 +55,7 @@ async function saveMarkets(matches:Record<string,unknown>[],fixtures:ReturnType<
     }catch{stats.failed++;}
   }
   await flush();
-  return stats;
+  return {...stats,groups:[...groups].map(([key,names])=>[key,...names])};
 }
 
 // Feed-specific overrides take priority. A short, read-only service call

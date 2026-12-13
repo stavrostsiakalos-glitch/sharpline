@@ -26,9 +26,11 @@
     if(state.line!=='')filters.line=Number(state.line);
     if(state.quick)filters.quick=state.quick;
     if(cursor!=null&&!positiveId(cursor))throw Error('Invalid cursor');
+    const mapped=globalThis.marketCatalogue?.filters?.(filters,state.sport||state.fixture.sport)??filters;
     // Apply filters and cursor before the SQL limit, including one lookahead row.
+    // Fixture identity is authoritative, even if a filter expands into several aliases.
     return client.rpc('market_prices',{
-      p_filters:{...filters,...p_filters},p_before:cursor??null,p_events,
+      p_filters:{...mapped,...p_filters},p_before:cursor??null,p_events,
       p_metric:state.drops?(state.basis==='signal'?'step':'total'):null,
       p_min:Math.max(0,Number(state.minimum)||0)
     }).order('id',{ascending:false});
@@ -57,10 +59,14 @@
     market:t('Αγορά','Market'),feed:t('Πηγή','Feed'),selection:t('Σημείο','Selection'),stage:t('Φάση','Stage')
   };
   const shortBook=b=>Object.hasOwn(BOOKS,b)?BOOKS[b].name?.split(' · ')[0]||b:b;
-  function optionLabel(key,code){
-    const label=key==='sport'?sportOptionLabel(code):key==='book'?shortBook(code):
-      key==='period'?PERIOD[code]:key==='market'?MKT[code]:null;
-    return label && label!==code ? label+' · '+code : code;
+  function optionLabel(key,code,sport){
+    const catalogue=globalThis.marketCatalogue;
+    if(key==='market')return catalogue?.label?.(code,sport)??MKT[code]??code;
+    if(key==='period')return catalogue?.periodLabel?.(code)??PERIOD[code]??code;
+    if(key==='selection')return catalogue?.pickLabel?.(code,sport)??code;
+    if(key==='sport')return sportOptionLabel(code);
+    if(key==='book'&&Object.hasOwn(BOOKS,code))return BOOKS[code].name||code;
+    return code;
   }
   const stamp=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Athens',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
   const when=ts=>Number.isFinite(Date.parse(ts))?stamp.format(Date.parse(ts)):'—';
@@ -68,16 +74,17 @@
   const price=n=>n==null?'—':oddsFormat.format(n);
   const delta=n=>n==null?'—':(+n>0?'+':'')+(+n).toFixed(2)+'%';
   function describe(value,feed){
+    if(feed==='5Dollar'&&value==='fixed')return '';
     if(!value?.startsWith('['))return value;
     try{
       const tags=JSON.parse(value);
-      // MoviOdds supplies a group ID and raw market key before its descriptors.
-      // Keep that ID distinguishable from the actual line and odds.
-      const group=feed==='MoviOdds'?tags.splice(0,2)[0]:null;
-      const parts=tags.map(tag=>Array.isArray(tag)?tag.join(' ').replaceAll('_',' '):tag);
-      if(group)parts.push(t('Ομάδα αγοράς ','Group ')+group);
+      // The first MoviOdds fields identify the raw group, not a quoted line.
+      // Full native identities remain available under Quote details.
+      if(feed==='MoviOdds')tags.splice(0,2);
+      const parts=tags.filter(tag=>!Array.isArray(tag)||!['group_id','market_key'].includes(tag[0]))
+        .map(tag=>Array.isArray(tag)?tag.join(' ').replaceAll('_',' '):tag);
       return parts.filter(Boolean).join(' · ');
-    }catch{return value}
+    }catch{return feed==='MoviOdds'?'':value}
   }
   function quote(parent,row){
     const item=make('article',parent);
@@ -87,7 +94,9 @@
     make('small',info,[sportOptionLabel(row.sport),row.league,stage,start].filter(Boolean).join(' · '));
     make('b',info,[row.home,row.away].filter(Boolean).join(' — '));
     const pick=marketText({...row,mtype:row.market},row);
-    make('div',info,[pick,describe(row.subject),describe(row.variant,row.feed)].filter(Boolean).join(' · '),'mb-pick');
+    const detailText=globalThis.marketCatalogue?.detail?.(row)??
+      [describe(row.subject),describe(row.variant,row.feed)].filter(Boolean).join(' · ');
+    make('div',info,[pick,detailText].filter(Boolean).join(' · '),'mb-pick');
     make('small',info,[shortBook(row.book),row.feed,t('Καταγραφή ','Seen ')+when(row.seen_at)].join(' · '));
     const numbers=make('div',item,null,'mb-numbers');
     const path=make('div',numbers);
@@ -146,10 +155,13 @@
     threshold.append(' %');
     basis.onchange=minimum.onchange=()=>{if(!minimum.reportValidity())minimum.value=F.minDrop;load()};
     const quickPanel=make('div',dialog,null,'mb-bar mb-quick');
-    const quickButtons=[['',t('Όλες οι αγορές','All markets')],['1X2','1H 1X2'],['OVER15','1H Over 1.5']]
+    const football=['futbol','football','soccer'].includes(fixture.sport||fixture.wideFixture?.scope);
+    quickPanel.hidden=!football;
+    const quickButtons=(football?[['',t('Όλες οι αγορές','All markets')],['1X2','1H 1X2'],['OVER15','1H Over 1.5']]:[])
       .map(([key,label])=>[key,button(quickPanel,label,()=>{
         quick=key;
         for(const f of ['market','period','selection','line'])controls[f].value='';
+        updateContracts();
         load();
       })]);
     const panel=make('div',dialog,null,'mb-fields');
@@ -161,7 +173,11 @@
       const s=controls[key]=select(panel,fields[key],entries);
       if(key==='feed'&&fixture.wideFixture)s.hidden=true;
       s.onchange=()=>{
-        if(['market','period','selection'].includes(key))quick='';
+        if(['sport','market','period','selection'].includes(key))quick='';
+        if(key==='sport'||key==='market'){
+          controls.line.value='';
+          updateContracts(key==='sport');
+        }
         load();
       };
     }
@@ -171,7 +187,7 @@
     line.onchange=()=>{if(!line.reportValidity())line.value='';quick='';load()};
     button(panel,t('Καθαρισμός','Clear'),()=>{
       for(const s of Object.values(controls))s.value='';
-      quick='';load();
+      quick='';updateContracts(true);load();
     });
     const notice=make('small',panel);
     notice.setAttribute('role','status');
@@ -183,7 +199,7 @@
     const status=make('small',footer);
     status.setAttribute('role','status');
     const next=button(footer,t('Επόμενη ›','Next ›'),()=>load([...cursors,after]));
-    let dropping=false,quick='',cursors=[],after=null,pending,optionsRequest;
+    let dropping=false,quick='',cursors=[],after=null,pending,optionsRequest,contracts=[];
     function changeMode(value){
       dropping=value;
       dropPanel.hidden=!dropping;
@@ -191,27 +207,63 @@
       all.setAttribute('aria-pressed',String(!dropping));
       load();
     }
+    function choices(key,values,sport,unverified){
+      const options=Array.from(values,code=>new Option(optionLabel(key,code,sport),code));
+      options.sort((a,b)=>Number(!!unverified?.has(a.value))-Number(!!unverified?.has(b.value))||
+        a.text.localeCompare(b.text,slLocale,{numeric:true}));
+      const field=controls[key];
+      field.replaceChildren(new Option(fields[key],''));
+      for(const option of options)field.add(option);
+      field.value='';
+    }
+    // Facets are already fixture-scoped. Retain the raw market for pick
+    // interpretation, then union the choices of its canonical aliases only.
+    function updateContracts(resetMarket=false){
+      const catalogue=globalThis.marketCatalogue;
+      const sport=controls.sport.value||fixture.sport||contracts[0]?.sport;
+      const groups=contracts.filter(row=>!controls.sport.value||row.sport===controls.sport.value);
+      if(resetMarket){
+        const markets=new Set(),unverified=new Set();
+        for(const row of groups){
+          markets.add(row.key);
+          if(catalogue?.unknown?.(row.market,row.sport))unverified.add(row.key);
+        }
+        choices('market',markets,sport,unverified);
+      }
+      const periods=new Set(),picks=new Set();
+      for(const row of groups){
+        if(controls.market.value&&controls.market.value!==row.key)continue;
+        for(const p of row.periods||[])if(p)periods.add(p);
+        for(const raw of row.selections||[]){
+          if(!raw)continue;
+          picks.add(catalogue?.pick?.(raw,row.market,row.sport)??raw);
+        }
+      }
+      choices('period',periods,sport);
+      choices('selection',picks,sport);
+    }
     async function loadOptions(){
       if(optionsRequest)return;
       const request=optionsRequest=new AbortController();
       const timer=setTimeout(()=>request.abort(),20000);
       notice.textContent=t('Φόρτωση φίλτρων…','Loading filters…');
-      const options=new Map(facets.map(key=>[key,new Set()]));
       try{
         const {data,error}=await sb.rpc('market_drop_options',fixtureScope(fixture)).abortSignal(request.signal);
         if(error||!Array.isArray(data))throw Error();
-        for(const row of data){
-          for(const key of ['sport','market'])if(row[key])options.get(key).add(row[key]);
-          for(const key of ['selection','period','book','feed']){
-            const values=row[key+'s'];
-            if(Array.isArray(values))for(const value of values)if(value)options.get(key).add(value);
-          }
+        if(request.signal.aborted||!dialog.open)return;
+        contracts=data.filter(row=>row?.market).map(row=>{
+          const sport=row.sport||fixture.sport;
+          return {...row,sport,key:globalThis.marketCatalogue?.key?.(row.market,sport)??row.market};
+        });
+        const sports=new Set(contracts.map(row=>row.sport).filter(Boolean));
+        choices('sport',sports);
+        controls.sport.hidden=sports.size<=1;
+        for(const key of ['book','feed']){
+          const values=new Set();
+          for(const row of contracts)for(const value of row[key+'s']||[])if(value)values.add(value);
+          choices(key,values);
         }
-        for(const [key,values] of options){
-          const choices=Array.from(values,v=>new Option(optionLabel(key,v),v));
-          choices.sort((a,b)=>a.text.localeCompare(b.text,slLocale,{numeric:true}));
-          for(const choice of choices)controls[key].add(choice);
-        }
+        updateContracts(true);
         notice.textContent='';
       }catch{
         notice.textContent=t('Δεν φορτώθηκαν όλα τα φίλτρα. Άνοιξέ τα ξανά.','Could not load filters. Reopen to retry.');
