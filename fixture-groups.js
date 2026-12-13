@@ -17,7 +17,7 @@ const fixtureGroups=(()=>{
   const aliases=new Map([
     ['a league','ausla'],['czechia first league','czefl'],['japan j league','jap1'],['japan u21 league','japu21'],
     ['hong kong 1st division','hk1st'],['hong kong 2nd division','hk2nd'],
-    ['hong kong premier league','hkpl'],['italy serie a','ita'],['germany bundesliga i','ger'],
+    ['hong kong premier league','hkpl'],['spain la liga','spa'],['italy serie a','ita'],['germany bundesliga i','ger'],
     ['turkiye 1 lig','tur 1'],['turkiye 2 lig kirmizi','tur2d'],['turkiye super lig','tsl']
   ]);
   function shortCode(name){

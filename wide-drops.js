@@ -82,6 +82,7 @@
    if(!records)continue;
    for(const r of records){
     if(fixturePhase.phase(source)!==r.stage||!valid(r))continue;
+    if((filter==='pre'||filter==='live')&&filter!==r.stage)continue;
     const line=r.line==null?null:Number(r.line),of=+r.previous,ot=+r.odds;
     const a={wide:true,feed:r.feed,id:'market:'+r.id+':'+r.changed_at,eventId:e.id,sourceId:source.id,
      book:r.book,books:[r.book],stage:r.stage,period:r.period,mtype:r.market,selection:r.selection,
@@ -151,6 +152,12 @@
   renderRows(false,true);
   if(typeof cur!=='undefined'&&cur!=null&&eventById.has(cur)&&typeof renderDetail==='function')renderDetail(true);
  }
+ function report(failed){
+  const node=document.getElementById?.('market-retry');
+  if(!node||typeof slEnglish==='undefined')return;
+  node.hidden=!failed;
+  node.textContent=failed?(slEnglish?'Some markets are unavailable. Retrying…':'Κάποιες αγορές δεν φόρτωσαν. Νέα προσπάθεια…'):'';
+ }
  async function collect(args,key,token){
   const signal=controller.signal,next=[];
   try{
@@ -168,17 +175,18 @@
     if(data.length<500)break;
    }
    if(token!==generation||key!==JSON.stringify(request())||!active())return;
-   rows=next;index(eventById);last=key;until=Date.now()+45000;
+   rows=next;index(eventById);report(false);last=key;until=Date.now()+45000;
   }catch{
    if(token!==generation)return;
    // Fail independently. A failed or partial page must never imply complete coverage.
-   rows=[];index(eventById);last=key;until=Date.now()+15000;
+   rows=[];index(eventById);report(true);last=key;until=Date.now()+15000;
    console.warn('Additional market drops unavailable. Retrying shortly.');
   }finally{if(token===generation)pending=''}
   repaint();
  }
  function refresh(force=false){
   if(!active()||document.hidden||!sb){
+   if(!active())report(false);
    if(pending){generation++;clearTimeout(timer);controller.abort();pending=''}
    return;
   }

@@ -64,6 +64,7 @@ test('Both drop views apply first-half shortcuts before rendering, without quiet
   assert.deepEqual(t.ids(),[5]);
   assert.equal(t.run('boardAlerts(fixture).length'),1);
   assert.equal(t.api.matches({...drop,period:'H1'}),true);
+  assert.equal(t.api.matches({...drop,feed:'5Dollar',variant:'fixed'}),true);
   for(const override of [{subject:'Team home'},{variant:'fixed'},{selection:'UNDER'},{line:2.5},{period:'FT'},{mtype:'COR'}])
     assert.equal(t.api.matches({...drop,...override}),false);
   t.ctx.world=false;t.run('includeQuiet=true');
