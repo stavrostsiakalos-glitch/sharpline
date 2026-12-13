@@ -61,12 +61,13 @@ function selectionLabel(sel,fixture={}) {
   return home?slText('Γηπεδούχος'):slText('Φιλοξενούμενη');
 }
 function marketText(row,fixture={}) {
-  if(row.mtype==='HTFT') return MKT.HTFT+' · '+row.selection;
+  const detail=row.wide===true?(globalThis.wideDropRows?.description?.(row)??[row.subject,row.variant].filter(Boolean).join(' · ')):'';
+  if(row.mtype==='HTFT') return [MKT.HTFT,row.selection,detail].filter(Boolean).join(' · ');
   const numericLine=row.line!=null && !row.lineChanged ? Number(row.line) : null;
   const line=numericLine==null?'':row.mtype==='HDP'?sline(numericLine):String(numericLine);
   const pick=[selectionLabel(row.selection,fixture),line].filter(Boolean).join(' ');
   const name=row.mtype==='1X2'&&['1H','H1','2H','H2'].includes(row.period)?'1X2':marketLabel(row.mtype,fixture.sport);
-  return [PERIOD[row.period]||row.period, name,pick].filter(Boolean).join(' · ');
+  return [PERIOD[row.period]||row.period, name,pick,detail].filter(Boolean).join(' · ');
 }
 
 const phases=['pre','live','history','signals','all'], movementModes=['drops','patterns','any'];
@@ -101,6 +102,8 @@ function restoreSportProfile(){
   const profile=saved||boardPrefs.sportProfiles[allSportsKey];
   F={...FDEF,...profile.filters,lowerLeagues:saved?.filters?.lowerLeagues===true};
   F.dropBasis=F.dropBasis==='signal'?'signal':'total';
+  // Don't inherit a sport-specific contract (e.g. tennis set handicap) on a first visit.
+  F.dropMarket=saved?.filters?.dropMarket??null;
   // Expand old all-market profiles once. Respect intentionally narrower selections.
   if(!profile.filters?.marketVersion && Array.isArray(F.markets) && F.markets.length===5 &&
     ['HDP','TOT','1X2','COR','CRD'].every(k=>F.markets.includes(k))) F.markets=[...F.markets,'HTFT'];
@@ -157,10 +160,16 @@ const bookOn=b=>Array.isArray(F.books)?F.books.includes(b):!F.excludedBooks?.inc
 function lineKind(x){ const f=Math.abs(+x)%1; if(f<0.12||f>0.88) return 'W'; if(f>0.38&&f<0.62) return 'H'; return 'Q'; }
 function normSig(r){ return {book:r.book,mtype:r.mtype,selection:r.selection,stage:r.stage,period:r.period,odds_to:r.odds_to,
   line:(r.line!=null?r.line:(r.line_to!=null?r.line_to:r.line_from)),odds_from:r.odds_from,pct:r.pct, lineChanged:r.line_from!=null && r.line_to!=null && +r.line_from!==+r.line_to}; }
+// Previous profiles with every standard market selected are open to new codes.
+// Explicitly narrower profiles retain their scope until the user opts in.
+function otherMarketsOn(){
+  return F.otherMarkets??FDEF.markets.every(key=>F.markets.includes(key));
+}
 function passMarket(o,sport){
   if(worldOn())return true;
   if(!bookOn(o.book)) return false;
-  if(!F.markets.includes(o.mtype)) return false;
+  if(!F.markets.includes(o.mtype) &&
+    !(o.wide===true && !FDEF.markets.includes(o.mtype) && otherMarketsOn()))return false;
   const of=+o.odds_from; if(!o.lineChanged && of && (of<F.oddsMin-1e-9 || (F.oddsMax>0 && of>F.oddsMax+1e-9))) return false;
   if(o.mtype==='HDP' && o.line!=null){ const al=Math.abs(+o.line);
     if(!F.lineTypes.includes(lineKind(o.line))) return false;
@@ -198,6 +207,7 @@ function refreshEventIndex(){
 let matchMembers=new Map();
 function indexMatches() {
   eventById=new Map(events.map(e=>[e.id,e]));
+  globalThis.wideDropRows?.index?.(eventById);
   const grouped=fixtureGroups.index(events,pairedEvents,activeLive);
   canonicalIds=grouped.canonicalIds;
   matchMembers=grouped.members;
@@ -286,7 +296,11 @@ function filterBoardAlerts(e,withLines,minimum,log=false){
   const near=nextHourActive();
   if(near&&!startsWithinHour(e))return [];
   if(!inCurrentTab(e))return [];
-  const result=buildAlerts(e).filter(a=>{
+  const existing=buildAlerts(e);
+  const extra=moveMode==='drops'?globalThis.wideDropRows?.forEvent?.(e,existing):null;
+  // Supplemental quotes have their own refresh cycle and must stay out of alertCache.
+  const candidates=extra?.length?[...existing,...extra].sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts)):existing;
+  const result=candidates.filter(a=>{
     if(near&&a.stage!=='pre')return false;
     if(filter==='pre' && a.stage!=='pre')return false;
     if(!withinSelection(a.fixtureSnapshot||e))return false;
@@ -294,6 +308,7 @@ function filterBoardAlerts(e,withLines,minimum,log=false){
     if(moveMode==='patterns') return unusual(a);
     if(a.type==='synchronized') return false;
     if(moveMode==='drops') {
+      if(globalThis.dropMarketFilter?.matches(a)===false)return false;
       if(worldOn()&&Date.parse(a.ts)<Date.now()-86400000&&!expandedDropHistory())return false;
       if(a.lineChanged)return withLines&&lineEntry(a);
       return a.type!=='reversal' && a.ot<a.of;
@@ -385,11 +400,12 @@ function historicalPre(e) {
 }
 function visible() {
   const near=nextHourActive();
-  return boardMatches.filter(e=>{
+  const fixtures=moveMode==='drops'?(globalThis.wideDropRows?.withExtras?.(boardMatches)??boardMatches):boardMatches;
+  return fixtures.filter(e=>{
     if(!inCurrentTab(e))return false;
     if(near&&!startsWithinHour(e))return false;
     const alerts=boardAlerts(e);
-    const showQuiet=!worldOn() && includeQuiet && !requireBooks() && filter!=='signals';
+    const showQuiet=!worldOn() && includeQuiet && !requireBooks() && filter!=='signals' && !globalThis.dropMarketFilter?.active();
     if(alerts.length)return true;
     if(!showQuiet)return false;
     if(near)return withinSelection(e);
@@ -508,6 +524,7 @@ function movementName(a) {
   return slText('Πτώση απόδοσης');
 }
 function miniTrend(a){
+  if(a.wide===true)return '';
   const source=eventById.get(a.sourceId);
   if(!source || a.incident || a.type==='logged' || a.lineChanged || !['pre','live'].includes(a.stage)) return '';
   const stream=(movesBy[source.id]||[]).filter(r=>r.book===a.book && r.period===a.period && r.mtype===a.mtype && r.selection===a.selection &&
@@ -580,6 +597,7 @@ function alertLine(a,compact=false,fixture){
 
 const modeNames={drops:slText('πτώσεις αποδόσεων'),patterns:slText('ασυνήθιστες κινήσεις'),lines:slText('αλλαγές γραμμής'),any:slText('κινήσεις')};
 function monitorNotice(count,historicOnly=false) {
+  if(globalThis.dropMarketFilter?.active())count=0;
   const subject=filter==='live'?'live':slText('επερχόμενοι');
   const info=count===1?`1 ${filter==='live'?'live':slText('επερχόμενος')} ${slText('αγώνας στα φίλτρα σου')}`:`${count} ${subject} ${slText('αγώνες στα φίλτρα σου')}`;
   return `<div class="empty"><strong>${slText('Δεν βρέθηκαν')} ${modeNames[moveMode]}${historicOnly?` ${slText('σε επερχόμενους αγώνες')}`:''} ${slText('με αυτά τα φίλτρα.')}</strong><p>${info}.</p>
@@ -617,6 +635,8 @@ function syncRowNodes(el,entries){
   while(previous?previous.nextElementSibling:el.firstElementChild)(previous?previous.nextElementSibling:el.firstElementChild).remove();
 }
 function renderRows(notify=false,keepPosition=notify){
+  globalThis.wideDropRows?.refresh?.();
+  globalThis.dropMarketFilter?.sync();
   if(minimumDropBooks()===1&&!totalDropMode())return paintRows(notify,keepPosition);
   boardAlerts.cache=new Map();
   try{return paintRows(notify,keepPosition)}finally{boardAlerts.cache=null}
@@ -784,7 +804,7 @@ function leadMove(a,fixture){
       <span class="lead-age">${slText('Παρατήρηση')} ${clockTime(a.ts)}${previous}</span></div>`;
   }
   const reversal=a.type==='reversal';
-  const path=pricePaths.get(a,true),overall=path&&a.stage==='pre'&&path.total<0;
+  const path=pricePaths.get(a,true),overall=path&&(a.stage==='pre'||a.wide)&&path.total<0;
   const from=overall?num(path.first):a.lineChanged?lineNumber(a.mtype,a.lf):num(reversal?a.reversal.from:a.of), to=a.lineChanged?lineNumber(a.mtype,a.lt):num(a.ot);
   const bookRows=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i) : [];
   const trail=bookRows.length ? `<div class="lead-books">${bookRows.map(r=>
@@ -800,13 +820,15 @@ function leadMove(a,fixture){
     ${bookRows.length?trail:trail?'<div class="lead-trend">'+trail+'</div>':''}<div id="lead-latest" hidden></div>`;
 }
 function movementSequence(e,lead){
-  if(!lead || !['pre','live'].includes(lead.stage))return '';
+  // The legacy sequence has no subject or provider-variant identity.
+  if(!lead || lead.wide===true || !['pre','live'].includes(lead.stage))return '';
   const byObservation=new Map();
   function add(row){
     const key=JSON.stringify([row.sourceId,row.book,row.period,row.mtype,row.selection,row.line,row.lf,row.lt,row.ts,row.of,row.ot,row.incident?row.type:null]);
     byObservation.set(key,row);
   }
   for(const r of observationRows(e)){
+    if(globalThis.dropMarketFilter?.matches(r)===false)continue;
     if(r.archiveContext || r.stage!==lead.stage || r.lf!==r.lt || !r.period || !r.book || !r.selection ||
       (['1X2','HTFT'].includes(r.mtype)?r.lt!==null:!Number.isFinite(r.lt)))continue;
     const of=Number(r.of), ot=Number(r.ot), pct=100*(ot-of)/of;
@@ -817,6 +839,7 @@ function movementSequence(e,lead){
     add({...r,of,ot});
   }
   for(const alert of buildAlerts(e)){
+    if(globalThis.dropMarketFilter?.matches(alert)===false)continue;
     if(alert.stage!==lead.stage || (alert.type==='synchronized' && moveMode!=='patterns'))continue;
     const observations=alert.evidence.length?alert.evidence:[alert];
     for(const row of observations)add(row);
@@ -851,6 +874,7 @@ function detailAlerts(e,{summary=false}={}){
 function renderLeadQuote(e,alert=detailAlerts(e,{summary:true})[0]){
   const target=document.getElementById('lead-latest');
   if(!target)return;
+  if(alert?.wide===true){target.hidden=true;target.textContent='';return;}
   if((alert?.book&&!worldOn()&&!bookOn(alert.book)) || archivedSignal(alert) || (alert?.stage==='pre' && historicalPre(e)) || (alert?.stage==='live' && !activeLive(e))){target.hidden=true;target.textContent='';return;}
   const phase={pre:'Pre-match',live:'Live'}[alert?.stage];
   const firstObservation=Date.parse(alert?.observedAt || alert?.collectedAt || alert?.ts);
@@ -908,16 +932,25 @@ function renderDetail(refresh=false){
   editLeague.textContent=leagueLists.lower(e)?slText('Μικρές λίγκες')+' ⚙':slText('Λίστες')+' ⚙';
   editLeague.title=slText('Διαχείριση λίστας για τη διοργάνωση');
   editLeague.onclick=()=>window.openLeagueManager('all',e);
-  showScores(e); refreshScore(e);
+  showScores(e); if(!e.wideOnly)refreshScore(e);
   const selectedAlerts=detailAlerts(e);
   const primary=detailAlerts(e,{summary:true})[0];
-  linePaths.detail(e,primary?[primary,...selectedAlerts]:selectedAlerts);
+  const legacy=primary?[primary,...selectedAlerts]:selectedAlerts;
+  linePaths.detail(e,primary?.wide?[]:legacy.filter(row=>row.wide!==true));
   const lead=document.getElementById('lead-move');lead.hidden=!primary;lead.innerHTML=leadMove(primary,e);renderLeadQuote(e,primary);
-  matchInsights.attach(e,primary);
-  if(typeof softWatch!=='undefined')softWatch.attach(e,primary);
+  matchInsights.attach(e,legacy.some(row=>row.wide===true)?null:primary);
+  if(typeof softWatch!=='undefined')softWatch.attach(e,primary?.wide?null:primary);
   document.getElementById('move-sequence').innerHTML=movementSequence(e,primary);
   document.getElementById('log-title').textContent=slText('Κινήσεις αγώνα (')+selectedAlerts.length+')';
   document.getElementById('match-alerts').innerHTML=selectedAlerts.map(a=>alertLine(a,false,e)).join('') || `<div class="amore">${slText('Δεν υπάρχουν κινήσεις με τα επιλεγμένα φίλτρα.')}</div>`;
+  if(e.wideOnly){
+    // The local fixture ID has no counterpart in the legacy event tables.
+    // Keep the provider-scoped Markets launcher, never request unrelated history.
+    for(const id of ['market-desk','match-history-more','pinnacle-drops','all-quotes','match-exchanges','match-turnover']){
+      document.getElementById(id).hidden=true;
+    }
+    return;
+  }
   updateMatchArchiveControl();
   globalThis.renderPinnacleDrops?.(e);
   globalThis.renderExchangeQuotes?.(e);
@@ -946,6 +979,7 @@ function refreshStats(){
 }
 function syncBoardControls(){
   syncDropMode();alertCache.clear();
+  globalThis.dropMarketFilter?.sync();
   document.getElementById('match-search').value=searchText;
   document.getElementById('imminent').checked=nextHourActive();
   document.getElementById('lower-only').checked=F.lowerLeagues;
@@ -1419,6 +1453,7 @@ const feedLabels={PL_ONEXBET:'1xBet',PL_SPORT888:'888sport',PL_BETONLINEAG:'BetO
   OL_888SPORT:'888sport',OL_1XBET:'1xBet'};
 loadFeedBooks();
 function buildFilterPanel(){
+  const additional=moveMode==='drops'?fchip('fmk-other','other',slText('Άλλες αγορές'),otherMarketsOn()):'';
   const mk=[['HDP',slText('Χάντικαπ')],['TOT',slText('Σύνολα (Over/Under)')],['1X2',slText('Τελικό αποτέλεσμα (1Χ2)')],['HTFT',slText('Ημίχρονο / Τελικό')+' (1/2 · 2/1)'],['COR',slText('Κόρνερ')],['CRD',slText('Κάρτες')]].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');
   const lt=[['Q',slText('Τέταρτα (0.25, 0.75)')],['H',slText('Μισές (0.5, 1.5)')],['W',slText('Ακέραιες (0, 1, 2)')]].map(a=>fchip('flt',a[0],a[1],F.lineTypes.includes(a[0]))).join('');
   const el=document.getElementById('fpanel');
@@ -1427,7 +1462,7 @@ function buildFilterPanel(){
   el.innerHTML=`
     <div class="ftitle">${slText('Φίλτρα ·')} ${escapeText(sportOptionLabel(sportFilter))} <span>${slText('Αποθήκευση ανά άθλημα σε αυτή τη συσκευή')}</span></div>
     <div class="frow"><span class="flab">${slText('Στοιχηματικές')}</span>${bookPicker()}</div>
-    <div class="frow"><span class="flab">${slText('Αγορές')}</span><div class="fset">${mk}</div></div>
+    <div class="frow"><span class="flab">${slText('Αγορές')}</span><div class="fset">${mk}${additional}</div></div>
     <div class="frow"><span class="flab">${slText('Τύπος γραμμής')}</span><div class="fset">${lt}</div></div>
     <div class="frow"><span class="flab">${slText('Απόδοση πριν από την πτώση')}</span><div class="fset">${fnum('foMin',F.oddsMin)}<span class="fdash">–</span>${fnum('foMax',F.oddsMax)} <span class="funit">${slText('0 στο μέγιστο = χωρίς όριο')}</span></div></div>
     <div class="frow"><span class="flab">${slText('Ελάχιστη πτώση')}</span><div class="fset">${fnum('fdrop',F.minDrop)}<span class="funit">%</span></div></div>
@@ -1443,6 +1478,8 @@ function buildFilterPanel(){
 }
 function readPanel(){
   const el=document.getElementById('fpanel');
+  const other=el.querySelector('.fmk-other');
+  if(other)F.otherMarkets=other.checked;
   F.markets=[...el.querySelectorAll('.fmk:checked')].map(x=>x.value);
   F.lineTypes=[...el.querySelectorAll('.flt:checked')].map(x=>x.value);
   const g=id=>parseFloat((document.getElementById(id)||{}).value);

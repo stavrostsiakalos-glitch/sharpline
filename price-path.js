@@ -149,6 +149,10 @@ const pricePaths=(()=>{
   scanIds.clear();backlog.clear();preferred.clear();unavailable.clear();waitingFixtures.clear();
  }
  function meetsTotal(row,minimum,fixture){
+  if(row?.wide){
+   const pct=get(row)?.total;
+   return Number.isFinite(pct)&&pct<0&&-pct>=minimum-1e-9;
+  }
   const id=key(row);
   if(!id)return false;
   const entry=prices.get(id),record=cache.get(id);
@@ -302,6 +306,14 @@ const pricePaths=(()=>{
   }
  }
  function get(a,now=false,frozen=false){
+  // Supplemental quotes arrive with their own exact baseline, without a legacy raw ID.
+  if(a?.wide){
+   const first=+a.opening,previous=+a.of,end=+a.ot;
+   if(a.stepOnly||![first,previous,end].every(Number.isFinite)||!(first>1&&previous>end&&end>1))return null;
+   const total=100*(end/first-1);
+   return {first,previous,end,total,step:100*(end/previous-1),middle:first!==previous,
+     latestAt:a.observedAt,signal:end,signalTotal:total,pace:null};
+  }
   const k=key(a);
   if(!k)return null;
   if(now)request(k);
@@ -314,7 +326,7 @@ const pricePaths=(()=>{
     changes:movesBy[a.sourceId]||[],states:incidentsBy[a.sourceId]||[]});
  }
  function title(p){
-  return slText('Πρώτη καταγραφή')+' '+archiveStamp(p.firstAt)+' · '+num(p.first)+
+  return slText('Πρώτη καταγραφή')+ (p.firstAt?' '+archiveStamp(p.firstAt):'')+' · '+num(p.first)+
    (p.previous==null?'':' · '+(p.recovery?slText('Χαμηλό'):slText('Ενδιάμεση τιμή'))+' '+num(p.previous))+
    ' · '+slText('Στο σήμα')+' '+num(p.signal??p.end)+
    (p.latestAt?' · '+slText('Τελευταία τιμή')+' '+num(p.end)+' · '+clockTime(p.latestAt):'')+
@@ -345,7 +357,8 @@ const pricePaths=(()=>{
  }
  function compact(a,original,p=pricePaths.get(a),frozen=false){
   const k=key(a);
-  if(!k)return original;
+  if(a?.wide&&p)frozen=true;
+  else if(!k)return original;
   if(!p)return '<span data-path-id="'+k+'">'+original+'</span>';
   const scope=p.latestAt?slText('σύνολο'):slText('στο σήμα');
   const html='<span class="path-first">'+num(p.first)+'</span> → '+
@@ -356,7 +369,7 @@ const pricePaths=(()=>{
  }
  function detail(p){
   if(!p)return '';
-  const label=slText('Πρώτη καταγραφή')+' '+num(p.first)+' · '+archiveStamp(p.firstAt)+' · '+slText('Ώρα Ελλάδας');
+  const label=slText('Πρώτη καταγραφή')+' '+num(p.first)+(p.firstAt?' · '+archiveStamp(p.firstAt)+' · '+slText('Ώρα Ελλάδας'):'');
   const ref=p.latestAt?slText('Τελευταία τιμή')+' '+clockTime(p.latestAt)+' · '+slText('Στο σήμα')+' '+num(p.signal)+' ('+signed(p.signalTotal)+')':slText('Στο σήμα')+' · '+slText('Χωρίς πρόσφατη τιμή');
   const step=p.step==null?'':slText('Βήμα στο σήμα')+' '+signed(p.step);
   return '<div class="path-caption"><span>'+escapeText(label)+'</span><span>'+escapeText(ref)+'</span>'+
@@ -365,4 +378,3 @@ const pricePaths=(()=>{
  return {key,primary,get,scanKeys:()=>scanIds,watch,compact,detail,signed,badge,paceTag,suddenCards,retryScan,beginTotals,finishTotals,meetsTotal,checkingTotal};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=pricePaths;
-

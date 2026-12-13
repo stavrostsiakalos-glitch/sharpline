@@ -91,7 +91,7 @@ const lineEntry=a=>a.lineChanged && ['HDP','TOT'].includes(a.mtype) &&
  (!a.baselineStage||a.baselineStage===a.stage);
 
 function lineForDrop(drop,candidates){
- if(!drop||drop.lineChanged||drop.incident||!drop.period)return null;
+ if(!drop||drop.wide===true||drop.lineChanged||drop.incident||!drop.period)return null;
  const at=Date.parse(drop.ts);
  let best=null,rank=-1;
  for(const r of candidates){

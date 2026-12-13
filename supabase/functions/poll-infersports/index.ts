@@ -45,6 +45,7 @@ function observationsFor(odds:any[], snapshotTime:number) {
   const unique = new Map<string, ContractObservation>();
   const ambiguous = new Set<string>();
   for (const quote of odds) {
+    if(!quote || !Object.hasOwn(PERIOD,quote.period) || !Object.hasOwn(MARKET,quote.market_type))continue;
     const period=PERIOD[quote.period], mtype=MARKET[quote.market_type];
     const book=String(quote.bookmaker || '').trim().toUpperCase();
     const availability=quote.status, sourceTime=Date.parse(quote.as_of);
@@ -87,6 +88,71 @@ function readingsFor(fixture:ReturnType<typeof fixtureFields>, quotes:ContractOb
   }
   return [...primary.values()].flatMap(({row})=>Object.entries(row.prices).map(([selection,odds])=>
     ({...fixture,book:row.book,period:row.period,mtype:row.mtype,line:row.line,quote_at:row.source_at,selection,odds})));
+}
+
+// Keep the full set of individually priced selections in an independent stream.
+// The primary collector remains responsible for existing line-change alerts.
+function inferMarkets(ev:any, snap:any, main:ReturnType<typeof readingsFor>) {
+  const fixture=fixtureFields(ev), observed=Date.parse(snap.as_of);
+  const field=(v:unknown)=>typeof v==='string'?v.trim():typeof v==='number'&&Number.isFinite(v)?String(v):'';
+  const phaseOk=(v:unknown)=>!v||(fixture.status==='live'?['live','inplay','in_play']:['pre','prematch','scheduled']).includes(field(v));
+  const prices=[], closed=new Map<string,number>(), latest=new Map<string,number>();
+  if (!field(ev.id) || !field(ev.sport) || !field(fixture.home) || !field(fixture.away) ||
+      !Number.isFinite(observed) || !Number.isFinite(Date.parse(fixture.start)) || (snap.event_id!=null && snap.event_id!==ev.id) ||
+      !phaseOk(snap.phase) || (['live','scheduled'].includes(snap.status)&&snap.status!==ev.status) || (snap.sport && snap.sport!==ev.sport) ||
+      (snap.format && snap.format!=='decimal'))return;
+  for (const q of snap.odds){
+    if(!q||!['open','suspended','closed'].includes(q.status)||(q.format && q.format!=='decimal')||
+       (q.event_id!=null&&q.event_id!==ev.id)||!phaseOk(q.phase))continue;
+    const ts=Date.parse(q.as_of), book=field(q.bookmaker).toUpperCase();
+    const rawPeriod=field(q.period)||'UNSPECIFIED', rawMarket=field(q.market_type);
+    if(!book||!rawMarket||!Number.isFinite(ts)||ts>observed)continue;
+    const period=Object.hasOwn(PERIOD,rawPeriod)?PERIOD[rawPeriod]:rawPeriod==='second_half'?'2H':rawPeriod;
+    const market=Object.hasOwn(MARKET,rawMarket)?MARKET[rawMarket]:rawMarket;
+    const descriptor=(keys:string[])=>JSON.stringify(keys.filter(k=>q[k]!=null).map(k=>[k,q[k]]));
+    const subject=descriptor(['team','team_id','team_name','player','player_id','player_name','participant','participant_id','subject']);
+    const variant=descriptor(['market_key','variant','market_variant','unit','stat','stat_type','period_index','period_number','scope','specifier','specifiers','segment']);
+    const line=q.line==null?null:typeof q.line==='number'?q.line:
+      /^[+-]?\d+(?:\.\d+)?$/.test(field(q.line))?Number(q.line):NaN;
+    if((line!==null&&!Number.isFinite(line))||((market==='TOT'||market==='HDP')&&line===null)) continue;
+    // A later withdrawal supersedes an earlier open copy of that contract.
+    // Preserve independently quoted sides at the same timestamp.
+    const key=JSON.stringify([book,period,market,line,subject,variant]);
+    if(q.status!=='open'||q.suspended===true){
+      closed.set(key,Math.max(ts,closed.get(key)??-Infinity));continue;
+    }
+    if(!q.prices||typeof q.prices!=='object'||Array.isArray(q.prices))continue;
+    for (const [side,odds] of Object.entries(q.prices)){
+      if(!side.trim()||typeof odds!=='number'||!Number.isFinite(odds)||odds<=1)continue;
+      const selection=/^(home|away|draw|under|over)$/i.test(side)?side.toUpperCase():side.trim();
+      const contract=key+selection;
+      latest.set(contract,Math.max(ts,latest.get(contract)??-Infinity));
+      const primary_quote=subject==='[]'&&variant==='[]'&&main.some(r=>r.book===book&&r.period===period&&
+        r.mtype===market&&r.selection===selection&&r.line===line&&r.odds===odds&&Date.parse(r.quote_at)===ts);
+      // InferSports handicaps use the home team's sign for both outcomes.
+      prices.push({key,ts,quote:{book,period,market,selection,line:market==='HDP'&&selection==='AWAY'&&line!=null?-line:line,
+        subject:subject==='[]'?'':subject,variant:variant==='[]'?'':variant,odds,
+        source_at:new Date(ts).toISOString(),primary_quote}});
+    }
+  }
+  return {provider_id:field(ev.id),scope:field(ev.sport),sport:fixture.sport,home:fixture.home,away:fixture.away,
+    league:fixture.league,starts_at:fixture.start,stage:fixture.status,observed_at:new Date(observed).toISOString(),
+    quotes:prices.filter(({key,ts,quote})=>latest.get(key+quote.selection)===ts&&ts>(closed.get(key)??-Infinity)).map(p=>p.quote)};
+}
+
+type InferMarketRow=NonNullable<ReturnType<typeof inferMarkets>>;
+async function saveInferMarkets(rows:InferMarketRow[], stats:{written:number;failed:number}, deadline:number) {
+  // One short database call per complete batch. Never split a fixture.
+  for(let i=0;i<rows.length;i+=20){
+    const part=rows.slice(i,i+20);
+    if(Date.now()>=deadline){stats.failed+=rows.length-i;break;}
+    try{
+      const rpc=DB.rpc('record_market_batch',{p_feed:'InferSports',p_rows:part});
+      const {data,error}=await rpc.abortSignal(AbortSignal.timeout(Math.max(1,Math.min(4000,deadline-Date.now()))));
+      if(error||!Number.isSafeInteger(data))throw Error('market batch');
+      stats.written+=data;
+    }catch{stats.failed+=part.length;}
+  }
 }
 
 function selectFixtures(candidates:any[], limit:number, cycle:number) {
@@ -134,6 +200,17 @@ function reason(error:unknown){
   if(error instanceof Error && error.message==='configuration')return 'configuration';
   return 'connection or data';
 }
+// Feed-specific overrides take priority. A short, read-only service call
+// permits independent rollout and rollback without redeploying a collector.
+async function captureEnabled(){
+  const local=(Deno.env.get('SHARPLINE_WIDE_INFERSPORTS')??Deno.env.get('SHARPLINE_WIDE_MARKETS'));
+  if(local!=null)return local==='1';
+  try{
+    const {data,error}=await DB.rpc('market_feed_enabled',{p_feed:'InferSports'}).abortSignal(AbortSignal.timeout(1200));
+    return !error&&data===true;
+  }catch{return false;}
+}
+
 Deno.serve(async (req:Request) => {
   let owned:string|null=null, prior=0;
   async function record(ok:boolean, fault:string|null){
@@ -205,6 +282,8 @@ Deno.serve(async (req:Request) => {
     const selected=selectFixtures([...byId.values()],recoveryRefresh?40:80,cycle);
     if(!selected.length && !fault && !freshCatalog)return json({ok:true,skipped:true});
     const counts:Record<string,number>={}, asOf:number[]=[];
+    const wide=(await captureEnabled());
+    const extra:InferMarketRow[]=[], coverage={written:0,failed:0,fixtures:0,prices:0};
     let updated=0, ticks=0, moves=0, incidents=0, stale=0, partial=0;
     for(let i=0;i<selected.length;i+=20){
       const ids=selected.slice(i,i+20).map(e=>e.id);
@@ -221,6 +300,11 @@ Deno.serve(async (req:Request) => {
       rate=batch.rate;
       if(!Array.isArray(batch.body?.data)){fault='invalid batch';partial+=ids.length;continue}
       const received=Date.now(), readings:any[]=[], observations:any[]=[];
+      const receivedIds=new Set<string>(), repeated=new Set<string>();
+      if(wide)for(const e of batch.body.data){
+        if(receivedIds.has(e?.event_id))repeated.add(e?.event_id);
+        receivedIds.add(e?.event_id);
+      }
       for(const entry of batch.body.data) {
         const ev=byId.get(entry.event_id), snap=entry.odds;
         if(!ev||entry.error||!snap){partial++; continue;}
@@ -230,10 +314,17 @@ Deno.serve(async (req:Request) => {
         // Check the snapshot clock, not the age of an unchanged individual quote.
         if(t<received-600000 || t>received+10000){stale++;continue;}
         const fixture=fixtureFields(ev), quotes=observationsFor(snap.odds,t);
+        const rs=readingsFor(fixture,quotes);
+        if(wide&&ids.includes(entry.event_id)){
+          try{
+            const row=!repeated.has(entry.event_id)&&inferMarkets(ev,snap,rs);
+            if(row){extra.push(row);coverage.fixtures++;coverage.prices+=row.quotes.length}
+            else coverage.failed++;
+          }catch{coverage.failed++;}
+        }
         if(!quotes.length) continue;
         const observedAt=new Date(t).toISOString();
         observations.push({...fixture,as_of:observedAt,quotes});
-        const rs=readingsFor(fixture,quotes);
         if(rs.length){
           readings.push(...rs.map(r=>({...r,as_of:observedAt})));
           const band=ev.status+'_'+ev.sport; counts[band]=(counts[band]||0)+1;
@@ -252,9 +343,13 @@ Deno.serve(async (req:Request) => {
         incidents+=data||0;
       }
     }
+    // Supplemental work runs only after every primary batch was processed.
+    // A feed returning only new market types is still useful to this stream.
     if(!updated && (selected.length || fault)){
       await record(false,fault||'no fresh quotes');
-      return new Response(JSON.stringify({ok:false,source:'infersports',reason:fault||'no fresh quotes'}),{status:502,headers:{...cors,'content-type':'application/json'}});
+      if(wide)await saveInferMarkets(extra,coverage,now+54000);
+      return new Response(JSON.stringify({ok:false,source:'infersports',reason:fault||'no fresh quotes',
+        ...(wide?{wide_markets:coverage}:{})}),{status:502,headers:{...cors,'content-type':'application/json'}});
     }
     if(updated)await record(true,fault);
     if(updated && !fault && cycle%10===0 && Date.now()<deadline-6000){
@@ -263,11 +358,11 @@ Deno.serve(async (req:Request) => {
         .order('score_requested_at',{ascending:true,nullsFirst:true}).limit(1).maybeSingle();
       if(oldest.data) await scoreFor(oldest.data.id).catch(()=>null);
     }
+    if(wide)await saveInferMarkets(extra,coverage,now+54000);
     return json({ok:true,picked:selected.length,events_with_odds:updated,coverage:counts,ticks,moves,incidents,stale,partial,
-      provider_rate_limit:rate,latest_as_of:asOf.length?new Date(Math.max(...asOf)).toISOString():null});
+      ...(wide?{wide_markets:coverage}:{}),provider_rate_limit:rate,latest_as_of:asOf.length?new Date(Math.max(...asOf)).toISOString():null});
   } catch(err) {
     await record(false,reason(err)).catch(()=>{});
     return new Response(JSON.stringify({ok:false,source:'infersports',reason:reason(err)}),{status:502,headers:{...cors,'content-type':'application/json'}});
   }
 });
-

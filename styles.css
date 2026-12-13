@@ -308,3 +308,29 @@ table.cmp td.best{color:var(--rise);font-weight:800;background:rgba(31,157,100,.
   .alert{grid-template-columns:55px minmax(0,1fr)}
   .status .tabs{order:2}.status .themebtn{min-height:32px}
 }
+
+/* Collapse the Drops contract controls into one visible selection on narrow screens. */
+#drop-market-filter{min-width:0;max-width:100%;font:550 11.5px/1.35 var(--sans)}
+#drop-market-filter[hidden]{display:none}
+#drop-market-filter summary,#drop-market-filter button,#drop-market-filter input,#drop-market-filter select{
+  box-sizing:border-box;cursor:pointer;min-width:0;max-width:100%;min-height:30px;border:1px solid var(--line);border-radius:7px;
+  padding:5px 8px;color:var(--muted);background:var(--panel);font:inherit
+}
+#drop-market-filter summary{width:fit-content;background:transparent;overflow-wrap:anywhere}
+#drop-market-filter[open]{flex:1 0 100%;padding-block:3px}
+#drop-market-filter[open] summary,#drop-market-filter.dm-active summary,#drop-market-filter button[aria-pressed=true]{
+  background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)
+}
+#drop-market-filter .dm-quick{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+#drop-market-filter #dm-search{margin:0 0 5px}
+#drop-market-filter #dm-pick-search{grid-column:1/-1}
+#drop-market-filter :is(#dm-search,#dm-pick-search)[hidden]{display:none}
+#drop-market-filter button{flex:auto}
+#drop-market-filter .dm-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#drop-market-filter :is(input,select){width:100%;min-height:34px;color:var(--text);text-overflow:ellipsis}
+#drop-market-filter input{cursor:text}
+#drop-market-filter input::placeholder{color:var(--muted)}
+@media(max-width:480px){
+  #drop-market-filter :is(button,input,select){min-height:36px;padding-inline:5px}
+  #drop-market-filter summary{padding-inline:6px}
+}

@@ -1,0 +1,29 @@
+// PostgreSQL 17 in a disposable database. Run with ON_ERROR_STOP.
+// node tests/market-sql.mjs series | psql -v ON_ERROR_STOP=1
+import {readFileSync} from 'node:fs';
+const read = file=>readFileSync(new URL(file,import.meta.url),'utf8');
+const specs = new Map([
+  ['series',[0,'MARKET_SERIES']],
+  ['propline',[1,'PL_MARKETS']],
+  ['five',[2,'MIGRATION']],
+  ['periods',[3,'PERIODS']],
+]);
+const task=process.argv[2];
+if(!specs.has(task))throw Error('Choose series, propline, five or periods');
+const [i,key]=specs.get(task);
+const marker='/*'+key+'*/';
+const scenario=read('market-'+task+'.sql');
+// Never include the scheduler or provider dispatch in a test.
+const migration=read('../supabase/migrations/2026121321000'+i+'_market_'+task+'.sql').split('CREATE OR REPLACE FUNCTION sharp.gr_tick()')[0]
+  +(task==='series'?'\n'+read('../supabase/migrations/20261213210004_market_drop_filters.sql')+'\n'+read('../supabase/migrations/20261213210005_market_drop_options.sql')+'\n'+read('../supabase/migrations/20261213210006_market_confirmations.sql')+'\n'+read('../supabase/migrations/20261213210007_market_native_groups.sql'):'');
+if(scenario.split(marker).length!==2)throw Error('Missing or nonunique marker');
+const result=scenario.replace(marker,()=>migration)
+  .replace(/\bsharp\./gi,'pg_temp.')
+  .replace(/net\._http_response/g,'pg_temp._http_response')
+  .replace(/pg_try_advisory_xact_lock\(6263694\)/g,'true')
+  .replace(/^create table /gmi,'create temp table ')
+  .replace(/^(revoke |grant |notify ).*$/gmi,'')
+  .replace(/security definer/gi,'security invoker');
+if(!/\bbegin;/i.test(result)||!/rollback;\s*$/i.test(result)||
+   /\b(sharp|net|vault|cron|public)\.|\bnotify pgrst|\bcommit;/i.test(result))throw Error('Unexpected non-isolated SQL');
+process.stdout.write(result);

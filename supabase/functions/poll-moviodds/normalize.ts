@@ -139,3 +139,76 @@ export function normalizeBoard(payload:Json, now=Date.now()):Fixture[] {
   }
   return [...fixtures.values()];
 }
+
+// A second representation for the optional all-market stream. Never guess a
+// market from the outcome alone. Keep the provider group and raw variant as
+// discriminators even when two labels normalize to the same display name.
+function scalar(value:unknown){
+  return typeof value==='number'&&Number.isFinite(value)?String(value):text(value);
+}
+const periodNames:Record<string,string>={h1:'1H','1h':'1H',half_time:'1H',first_half:'1H',
+  h2:'2H','2h':'2H',second_half:'2H',full_time:'FT',ft:'FT'};
+const marketNames:Record<string,string>={h2h:'1X2','1x2':'1X2',moneyline:'1X2',spreads:'HDP',
+  asian_handicap:'HDP',hdp:'HDP',total:'TOT',totals:'TOT',over_under:'TOT',tot:'TOT',half_time_full_time:'HTFT'};
+
+export function marketFixture(m:Json,fixture:Fixture){
+  const server=Date.parse(fixture.observed_at),live=fixture.status==='live',sport=text(m.sport);
+  const known=Object.hasOwn(groups,sport)?groups[sport][live?1:0]:null;
+  const winner=Object.hasOwn(matchGroups,sport)?matchGroups[sport][live?1:0]:null;
+  const prices=[],closed=new Map<string,number>(),latest=new Map<string,number>();
+  for(const q of m.quotes as Json[]){
+    if(!q||scalar(q.fixture_id)!==fixture.id||
+       (live?q.phase!=='inplay':q.phase&&q.phase!=='prematch'))continue;
+    const group=scalar(q.group_id),key=scalar(q.market_key),periodKey=scalar(q.period);
+    const status=(m.group_status as Record<string,Json>|undefined)?.[group];
+    const stamp=time(q.ts),seen=time(status?.polled_at),odds=q.odds_dec;
+    if(status?.stale===true||status?.suspended===true||seen>server||!Number.isFinite(stamp)||stamp>server||
+       (live&&!fixture.estimated&&stamp<Date.parse(fixture.start)))continue;
+    const sideName=scalar(q.side),label=scalar(q.label),lineTag=scalar(q.line);
+    const nativeGame=!key&&(
+      (known===group&&(['soccer','tennis'].includes(sport)||lineTag==='To Win'||(sport==='basketball'&&['Total','Line'].includes(lineTag))))||
+      (winner&&winner[0]===group&&winner[1]===lineTag));
+    const primaryGroup=!periodKey&&nativeGame;
+    const period=primaryGroup?(winner||sport==='basketball'?'B365_GAME':'FT'):
+      (Object.hasOwn(periodNames,periodKey.toLowerCase())?periodNames[periodKey.toLowerCase()]:periodKey||'UNSPECIFIED');
+    const name=nativeGame&&['soccer','tennis'].includes(sport)?label||sideName:sideName||label;
+    const pick=side(name,fixture.home,fixture.away)||(/^(?:draw|tie)$/i.test(name)?'DRAW':name);
+    const rawMarket=key||(numberLine(lineTag)==null?lineTag:'')||(group?'group '+group:'');
+    if(!rawMarket&&!primaryGroup)continue;
+    const market=nativeGame?(lineTag==='Total'?'TOT':lineTag==='Line'?'HDP':'1X2'):
+      Object.hasOwn(marketNames,rawMarket.toLowerCase())?marketNames[rawMarket.toLowerCase()]:rawMarket;
+    let selection=pick, line=numberLine(scalar(q.point))??numberLine(lineTag);
+    const totalPattern=/^(O(?:ver)?|U(?:nder)?)\s*([0-9]+(?:\.[0-9]+)?)?$/i;
+    const total=market!=='1X2'&&(totalPattern.exec(label)||totalPattern.exec(sideName));
+    if(total){
+      selection=total[1][0].toUpperCase()==='O'?'OVER':'UNDER';
+      if(total[2]){
+        if(line!=null&&line!==Number(total[2]))continue;
+        line=Number(total[2]);
+      }else line??=numberLine(label);
+    }else if(market==='HDP'||lineTag==='Line')line??=numberLine(label);
+    if(!selection||(line!=null&&!Number.isFinite(line))||
+       (['TOT','HDP'].includes(market)&&line==null))continue;
+    const descriptors=(keys:string[])=>keys.filter(k=>q[k]!=null).map(k=>[k,q[k]]);
+    const who=descriptors(['team','team_id','team_name','player','player_id','player_name','participant','participant_id','subject']);
+    if(total&&sideName&&!totalPattern.test(sideName))who.push(['side',sideName]);
+    if(total&&label&&numberLine(label)===null&&!totalPattern.test(label))who.push(['label',label]);
+    const tags=descriptors(['variant','market_variant','unit','stat','stat_type','period_index','period_number','specifier','specifiers','segment']);
+    if(lineTag&&numberLine(lineTag)==null)tags.push(['line',lineTag]);
+    if(sideName&&label&&sideName!==label&&!total&&(line===null||numberLine(label)!==line))tags.push(['label',label]);
+    const subject=who.length?JSON.stringify(who):'',variant=JSON.stringify([group,key,...tags]);
+    const identity=JSON.stringify([period,market,selection,line,subject,variant]);
+    if(q.suspended===true){
+      closed.set(identity,Math.max(stamp,closed.get(identity)??-Infinity));continue;
+    }
+    if(typeof odds!=='number'||!Number.isFinite(odds)||odds<=1)continue;
+    latest.set(identity,Math.max(stamp,latest.get(identity)??-Infinity));
+    const source_at=new Date(stamp).toISOString();
+    const primary_quote=!!primaryGroup&&fixture.readings.some(r=>r.period===period&&r.mtype===market&&
+      r.selection===selection&&r.line===line&&r.odds===odds&&r.quote_at===source_at);
+    prices.push({identity,stamp,quote:{book:'BET365_MOVI',period,market,selection,line,odds,source_at,primary_quote,subject,variant}});
+  }
+  return {provider_id:fixture.id,scope:sport,sport:fixture.sport,home:fixture.home,away:fixture.away,
+    league:fixture.league,starts_at:fixture.start,stage:fixture.status,observed_at:fixture.observed_at,
+    quotes:prices.filter(({identity,stamp})=>latest.get(identity)===stamp&&stamp>(closed.get(identity)??-Infinity)).map(p=>p.quote)};
+}

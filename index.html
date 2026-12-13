@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="./match-insights.css">
 <link rel="stylesheet" href="./book-filter.css">
 <link rel="stylesheet" href="./soft-watch.css">
+<link rel="stylesheet" href="./market-browser.css">
 </head>
 <body>
 <div class="app">
@@ -84,6 +85,23 @@
             <option value="recent">Πιο πρόσφατα</option>
             <option value="largest">Μεγαλύτερη πτώση</option>
           </select>
+          <details id="drop-market-filter" hidden>
+            <summary>Όλες οι αγορές</summary>
+            <div class="dm-quick" role="group" aria-label="Γρήγορες επιλογές αγοράς">
+              <button type="button" data-quick="">Όλες οι αγορές</button>
+              <button type="button" data-quick="1X2">1H 1X2</button>
+              <button type="button" data-quick="OVER15">1H Over 1.5</button>
+            </div>
+            <input id="dm-search" type="search" aria-label="Αναζήτηση στη λίστα αγορών" placeholder="Αναζήτηση στη λίστα αγορών" aria-controls="dm-market" autocomplete="off" hidden>
+            <div class="dm-fields">
+              <select id="dm-market" aria-label="Αγορά πτώσης"></select>
+              <select id="dm-period" aria-label="Περίοδος αγώνα"></select>
+              <input id="dm-pick-search" type="search" aria-label="Αναζήτηση παίκτη, ομάδας ή σημείου" placeholder="Αναζήτηση παίκτη, ομάδας ή σημείου" aria-controls="dm-selection" autocomplete="off" hidden>
+              <select id="dm-selection" aria-label="Σημείο αγοράς"></select>
+              <input id="dm-line" aria-label="Ακριβής γραμμή" placeholder="Ακριβής γραμμή" step="any" type="number">
+            </div>
+          </details>
+          <small id="market-retry" role="status" hidden></small>
           <span id="worldTotal"></span>
         </div>
         <label><input id="favorites-filter" type="checkbox"> ★ Αγαπημένες διοργανώσεις</label></div>
@@ -297,6 +315,8 @@
 <script src="./board-fallback.js"></script>
 <script src="./match-insights.js"></script>
 <script src="./soft-watch.js"></script>
+<script src="./drop-market-filter.js"></script>
+<script src="./wide-drops.js"></script>
 <script src="./app.js"></script>
 <script src="./price-cards.js"></script>
 <script src="./sudden-filter.js"></script>
@@ -305,7 +325,6 @@
 <script src="./pauses.js"></script>
 <script src="./league-manager.js"></script>
 <script src="./world.js"></script>
+<script src="./market-browser.js"></script>
 </body>
 </html>
-
-

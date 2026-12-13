@@ -128,3 +128,11 @@ test('Standalone sources remain visible, then merge only for a unique exact fixt
   assert.equal(index([movi,ol,{...movi,id:108,ext_key:'movi:108'}]).members.size,3);
   assert.equal(index([{...movi,league:'N/A'},{...ol,league:'N/A'}]).members.size,2);
 });
+
+test('La Liga and SPA join only the identical team pair at the same kickoff',()=>{
+ const a={...movi,home:'Real Madrid',away:'Osasuna',league:'Spain La Liga'};
+ const b={...crown,home:a.home,away:a.away,league:'SPA'};
+ assert.equal(index([a,b]).members.size,1);
+ for(const change of [{league:'Spain La Liga 2'},{home:'Real Madrid B'},{start_ts:'2031-12-11T00:00:00Z'}])
+   assert.equal(index([a,{...b,...change}]).members.size,2);
+});

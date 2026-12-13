@@ -1,0 +1,85 @@
+# Market coverage
+
+SharpLine keeps a separate price series per feed, scope, provider event,
+bookmaker, stage, period, market, subject, variant, selection and exact line.
+The first observation sets a baseline. Each later change retains the opening,
+previous distinct and current prices. This is a current-price monitor, not
+a permanent tick archive. A withdrawn price, stage change, expired snapshot
+or rescheduled fixture needs a new baseline. A bookmaker can move on its own.
+
+Drops accepts a saved market, period, selection and signed line per sport.
+A new series needs both a prior distinct price and a downward last move.
+The current threshold applies to each book before counting confirmations.
+The two shortcuts match first-half 1X2 or Over 1.5, excluding team and player
+results. Unknown variants remain separately searchable. Only the match detail
+offers browsing of current prices, with a verified event ID or the exact
+provider identity. The modal uses 50 quotes per page plus one lookahead row.
+Drops fetches all qualifying pages in batches of 500 and keeps the original
+alert archive separate. It shows recent changes (24 hours) in active snapshots.
+MoviOdds visibility still expires after 5 minutes live and 10 minutes pre-match.
+Two consecutive updates up to 630 seconds apart can share a MoviOdds baseline
+if the fixture and stage are unchanged and the price was never withdrawn.
+
+## Inputs and boundaries
+
+| Input | Existing request scope | Additional capability |
+| --- | --- | --- |
+| PropLine | Configured competition rotation, subject to daily budget | Parse all valid returned event contracts, including ladders, team and player distinctions. An independent request switch adds periods and families from the [bulk API](https://prop-line.com/docs). |
+| 5Dollar | Scheduled football list and scheduled detail requests | Shared Bet365 result series plus current market prices in detail. A numeric line without a side price is not a quote. |
+| MoviOdds | All sports on the board | Retain identified groups, available labels and alternate lines across supported two-participant fixtures. |
+| InferSports | Existing football and basketball catalog and event rotation | Read all priced sides in the returned snapshots without the primary balanced-line choice. |
+| 1xBet | Current football list, up to 100 fixtures | Retain native G/T/P on the E array. Unknown periods remain unspecified. |
+| OddsLink | Current hourly pre-match soccer request | Parse additional identifiable markets and configurable periods from that response. |
+| PinnFeed | Separate reported moves | No change to its percentage-only report storage, event lookup or request budget. |
+
+No new provider polling slots are created. Feed coverage, request rights,
+competition selection and usable feed fields vary. This does not fetch every
+market in the providers' catalogs. No turnover collection is added.
+
+## Validate before enabling
+
+Run `node --test tests/*.test.mjs` on Node 24, then in a disposable PostgreSQL 17 database run
+
+```sh
+set -eo pipefail
+for part in series propline five periods
+do
+  node tests/market-sql.mjs "$part" | psql -v ON_ERROR_STOP=1
+done
+```
+
+All four scenarios use temporary objects and roll back. The request test
+isolates the parameter builder. The live scheduler is excluded. Test the
+Edge entrypoints under Deno separately before promoting them.
+
+## Staging procedure
+
+1. Install the market migrations in order on a representative copy of the
+   existing schema. Use the same JWT verification policy as each live entrypoint.
+   Leave feed switches unset at first. No schedules are installed by these files.
+2. Stage the SQL adapters individually via the private `market_feed_switches`
+   table, keyed by `5Dollar` or `PropLine`. The latter requires a separate worker
+   invoking `sharp.gr_market_tick()` under the database owner. The worker reads
+   only completed responses in the last five minutes, one page at a time.
+   Inspect `gr_jobs.market_cursor` against `received`, the processing delay,
+   `market_error` and `market_rows`. A partial job must not be counted complete.
+   Verify the worker keeps up with the largest competitions before enabling
+   `PropLineRequests`. Check the provider's missing-markets and quota headers
+   and test the original main-market results on each expanded response.
+3. For each Edge adapter use only its own flag first. The names are
+   `SHARPLINE_WIDE_MOVIODDS`, `SHARPLINE_WIDE_INFERSPORTS`,
+   `SHARPLINE_WIDE_1XBET` and `SHARPLINE_WIDE_ODDSLINK`. Value 1 enables capture,
+   0 disables it. Unset names fall back to `SHARPLINE_WIDE_MARKETS` and finally to the service-only database switch named for each input. A missing or unreadable switch disables capture.
+   When enabled the soccer request defaults to `SHARPLINE_ODDSLINK_PERIODS=full,1h` and
+   `SHARPLINE_ODDSLINK_MARKETS=h2h,totals`. Keep this expansion disabled until a resource-limited run has been verified.
+   Confirm the full-time response remains present. Check written counts and
+   failed batches separately from the primary collector response.
+4. Confirm changes on the second and later polls, including one-book moves,
+   1.25 vs 1.5, partial pages, suspensions, and total vs last-move thresholds.
+   Measure WAL, database growth, storage headroom, read latency and the main
+   board heartbeat under concurrent traffic. Source expiry hides stale quotes
+   without deleting them. Plan retention for the supplementary tables before
+   sustained use. Test the mobile and desktop dialog against the staged schema.
+5. For rollback disable expanded requests and the individual switches, stop
+   the optional worker and restore the preceding UI build. No price deletion
+   or alert reconfiguration is needed.

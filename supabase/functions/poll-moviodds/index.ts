@@ -1,15 +1,59 @@
-import {moviUrl, normalizeBoard} from "./normalize.ts";
+import {moviUrl, normalizeBoard, marketFixture} from "./normalize.ts";
 
 const api = Deno.env.get("SUPABASE_URL")! + "/rest/v1/rpc/";
 const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-async function rpc(name:string, args:Record<string,unknown> = {}) {
-  const res=await fetch(api+name,{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,
+async function rpc(name:string, args:Record<string,unknown> = {},signal?:AbortSignal) {
+  const res=await fetch(api+name,{method:"POST",signal,headers:{apikey:service,Authorization:"Bearer "+service,
     "Content-Type":"application/json","Content-Profile":"sharp","Accept-Profile":"sharp"},body:JSON.stringify(args)});
   if(!res.ok) throw Error("Database operation failed: "+name);
   const raw=await res.text();
   return raw ? JSON.parse(raw) : null;
 }
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
+
+async function saveMarkets(matches:Record<string,unknown>[],fixtures:ReturnType<typeof normalizeBoard>){
+  const stats={fixtures:0,prices:0,written:0,failed:0};
+  const known=new Map(fixtures.map(f=>[f.id,f]));
+  const deadline=Date.now()+15000;
+  let batch:ReturnType<typeof marketFixture>[]=[], size=0;
+  async function flush(){
+    if(!batch.length)return;
+    try{
+      const remaining=deadline-Date.now();
+      if(remaining<=0)throw Error('timed out');
+      const count=await rpc('record_market_batch',{p_feed:'MoviOdds',p_rows:batch},
+        AbortSignal.timeout(Math.min(remaining,4000)));
+      if(!Number.isSafeInteger(count))throw Error('market batch');
+      stats.written+=count;
+    }catch{stats.failed+=batch.length;}
+    batch=[];size=0;
+  }
+  // Keep each fixture atomic even if it is larger than the normal page.
+  for(const match of matches){
+    const f=known.get(String(match?.id).trim());
+    if(!f || match.virtual===true || f.home!==String(match.home).trim() || f.away!==String(match.away).trim() ||
+       !Array.isArray(match.quotes) || typeof match.in_play!=='boolean'||(match.in_play?'live':'pre')!==f.status)continue;
+    try{
+      const row=marketFixture(match,f);
+      if(batch.length>=150||size+row.quotes.length>1800)await flush();
+      batch.push(row);
+      size+=row.quotes.length;
+      stats.fixtures++;stats.prices+=row.quotes.length;
+    }catch{stats.failed++;}
+  }
+  await flush();
+  return stats;
+}
+
+// Feed-specific overrides take priority. A short, read-only service call
+// permits independent rollout and rollback without redeploying a collector.
+async function captureEnabled(){
+  const local=(Deno.env.get('SHARPLINE_WIDE_MOVIODDS')??Deno.env.get('SHARPLINE_WIDE_MARKETS'));
+  if(local!=null)return local==='1';
+  try{
+    return (await rpc('market_feed_enabled',{p_feed:'MoviOdds'},AbortSignal.timeout(1200)))===true;
+  }catch{return false;}
+}
 
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return json({error:"method"},405);
@@ -46,17 +90,24 @@ Deno.serve(async(req:Request)=>{
       parts.push(decoder.decode(item.value,{stream:true}));
     }
     parts.push(decoder.decode());
-    const fixtures=normalizeBoard(JSON.parse(parts.join("")));
+    const board=JSON.parse(parts.join(""));
+    parts.length=0;
+    const fixtures=normalizeBoard(board);
+    const wide=(await captureEnabled());
+    const matches=wide?board.matches:[];
+    board.matches=null;
+    const supplement=()=>saveMarkets(matches,fixtures).catch(()=>({failed:fixtures.length}));
     // Never clear existing snapshots when the provider drops an entire core feed.
     if(!["futbol","tennis","basket","table_tennis"].some(s=>fixtures.some(f=>f.sport===s && f.readings.length)))
-      return json({state:"incomplete_board"},502);
+      return json({state:"incomplete_board",...(wide?{wide_markets:await supplement()}:{})},502);
     let accepted=0;
     for(let i=0;i<fixtures.length;i+=55){
       accepted+=Number(await rpc("ingest_movi_fixtures",{p_slot:slot,p_fixtures:fixtures.slice(i,i+55)}));
     }
     if(!fixtures.length)return json({state:"empty_supported_board",fixtures:0,readings:0});
     await rpc("finish_movi_poll",{p_slot:slot});
-    return json({state:"ok",fixtures:fixtures.length,readings:accepted,slot});
+    const stats=wide?await supplement():null;
+    return json({state:"ok",fixtures:fixtures.length,readings:accepted,slot,...(wide?{wide_markets:stats}:{})});
   }catch{
     // Keep request headers, provider responses and private Vault values out of logs.
     return json({state:"collector_error"},502);
