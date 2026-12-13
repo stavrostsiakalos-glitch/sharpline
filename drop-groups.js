@@ -10,7 +10,7 @@ const dropGroups=(()=>{
    const observations=alert.type==='confirmed'&&alert.evidence?.length?alert.evidence:[alert];
    for(const row of observations){
     const stamp=Date.parse(row.ts),book=bookmakerIdentity(row.book);
-    if(!book||row.book==='PINNACLE_OL'||String(row.book).startsWith('OL_')||row.archiveContext||row.lineChanged||row.incident||
+    if(!book||row.archiveContext||row.lineChanged||row.incident||
        !Number.isFinite(stamp)||!(row.of>row.ot&&row.ot>1)||!accept(row))continue;
     const known=['pre','live'].includes(row.stage)&&row.period&&row.selection&&row.mtype&&
       (['1X2','HTFT'].includes(row.mtype)?row.line==null:Number.isFinite(row.line));

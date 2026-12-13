@@ -30,6 +30,7 @@ function setup(){
     document:{getElementById:element,documentElement:element('html')},element,reads,fail,data,signals,timers,
     sb:{from:table=>({table,select:chain,in:chain,eq:chain,gte:chain,lte:chain,gt:chain,order:chain,
       abortSignal(signal){signals[table]=signal;return this;},
+      maybeSingle(){return {data:data[table][0]};},
       async range(start,end){
         reads.push(table);
         if(fail.has(table))throw new Error(table+' timeout');
@@ -211,4 +212,32 @@ test('A missing client script keeps retry available and reloads only on explicit
   assert.equal(reloads,0);
   fallback.retry();
   assert.equal(reloads,1);
+});
+
+test('A group opened from the full schedule can retrieve siblings beyond the board window',async()=>{
+  const c=setup();
+  vm.runInContext('scheduleIds.set(7,[7,23,24])',c);
+  c.missing={data:[{id:23,ext_key:'ol:44'},{id:24,ext_key:'pl:55'}]};
+  const signal=new AbortController().signal;
+  const snapshot=await c.readWholeBoard(signal,c.Date.now(),new Date(c.Date.now()-600000).toISOString(),7);
+  assert.deepEqual([...snapshot.nextEvents.keys()],[7,23,24]);
+  const plain=await c.readWholeBoard(signal,c.Date.now(),new Date(c.Date.now()-600000).toISOString(),null);
+  assert.deepEqual([...plain.nextEvents.keys()],[7]);
+});
+
+test('The hourly batch and concurrent moves all survive 500-row board pages',async()=>{
+  const ctx=setup(),ts=new Date(ctx.Date.now()).toISOString();
+  ctx.data.events=Array.from({length:3000},(_,i)=>({id:i+1,sport:'futbol',status:'pre'}));
+  ctx.data.line_moves=Array.from({length:7001},(_,i)=>({
+    id:i+1,event_id:1+(i%500),book:i<3667?'OL_TEST_'+(i%47):'PL_LOCAL',ts,
+    period:'FT',stage:'pre',selection:'HOME',mtype:'1X2',odds_from:2,odds_to:1.6
+  }));
+  await ctx.load();
+  const moves=Object.values(ctx.movesBy).flat();
+  assert.equal(ctx.archiveSnapshotReady,true);
+  assert.equal(ctx.events.length,3000);
+  assert.equal(ctx.cursor,7001);
+  assert.equal(new Set(moves.map(m=>m.id)).size,7001);
+  assert.equal(moves.filter(m=>m.book.startsWith('OL_')).length,3667);
+  assert.equal(ctx.reads.filter(table=>table==='line_moves').length,15);
 });

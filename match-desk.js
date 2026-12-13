@@ -180,7 +180,7 @@ function renderDeskControls(keepHistory=false) {
     <div id="desk-history" aria-live="polite"></div>
     <div class="desk-summary"><h3>${slText('Τελευταίες αποδόσεις')}</h3><span>${operators} ${operators===1?slText('στοιχηματική'):slText('στοιχηματικές')}${rows.length>operators?' · '+rows.length+` ${slText('πηγές')}`:''}</span></div>
     <div class="desk-quotes"><table class="desk-table"><thead><tr><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th><th title="${slText('Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής')}">${slText('Ώρα αλλαγής')}</th><th>${slText('Ώρα καταγραφής')}</th></tr></thead><tbody>${quoteRows}</tbody></table></div>
-    ${hourly?`<div class="chart-key">${slText('OddsLink · 1Χ2 πριν την έναρξη · Έλεγχος ανά ώρα, μόνο για σύγκριση.')}</div>`:''}
+    ${hourly?`<div class="chart-key">${slText('OddsLink · 1Χ2 πριν την έναρξη · Οι μεταβολές μετρώνται μεταξύ ωριαίων ελέγχων.')}</div>`:''}
     ${rows.some(r=>r.book==='BET365_5D')?`<div class="chart-key">${slText('bet365 · 5DollarFootballAPI · Η ώρα δείχνει πότε καταγράψαμε την αλλαγή. Η εταιρεία δεν δίνει ακριβή ώρα αλλαγής.')}</div>`:''}
     ${rows.some(r=>BOOKS[r.book]?.via?.startsWith('PropLine'))?`<div class="chart-key">${slText('PropLine · Μόνο πριν την έναρξη · Οι αποδόσεις έχουν μετατραπεί σε δεκαδικές.')}</div>`:''}`;
   const table=el.querySelector('.desk-quotes');
@@ -209,8 +209,7 @@ async function loadHistory(expanded=false) {
   if (!area || !desk.key) return;
   const rev=++desk.history;
   const [phase,period,mtype,selection,line]=JSON.parse(desk.key);
-  const scope=desk.rows.filter(r=>deskBookOn(r.book) && !hourlyQuote(r.book) &&
-    !BOOKS[r.book]?.comparisonOnly && contract(r)===desk.key);
+  const scope=desk.rows.filter(r=>deskBookOn(r.book) && contract(r)===desk.key);
   if(!scope.length){area.textContent=slText('Καμία καταγραφή στο επιλεγμένο διάστημα.');return;}
   const sources=new Map();
   for(const row of scope){
@@ -490,12 +489,11 @@ async function openDesk(e, refresh=false) {
   if (!el) return;
   const group=typeof sourcesFor==='function' ? sourcesFor(e) : null;
   const ids=eventIds(e.id,group);
-  // OddsLink attaches only to Movi fixtures. Never truncate the full group
-  // to the RPC's two-ID limit: the Movi fixture can be the third source.
-  const trialIds=group ? [...new Set(group.filter(s=>s.ext_key?.startsWith('movi:')).map(s=>s.id))] : ids;
+  // Verify every potential attachment in pairs, respecting the RPC limit.
+  const trialIds=group ? [...new Set(group.filter(s=>/^(movi|pl|five|ol):/.test(s.ext_key)).map(s=>s.id))] : ids;
   const now=Date.now();
   const eligible=typeof optionalOddsLink==='function' && footballSports.has(e.sport)
-    && trialIds.length>0 && trialIds.length<=2 && trialIds.every(id=>Number.isSafeInteger(id) && id>0)
+    && trialIds.length>0 && trialIds.every(id=>Number.isSafeInteger(id) && id>0)
     && (group || [e]).every(s=>s.status==='pre' && Date.parse(s.start_ts)>now && !s.snapshotOnly);
   const sourceKey=ids.join(',')+'|'+(eligible ? (group || [e]).map(s=>s.start_ts).join(',') : '');
   if(desk.id===e.id && desk.sourceKey===sourceKey && el.dataset.ready){
@@ -517,8 +515,13 @@ async function openDesk(e, refresh=false) {
   const rev=++desk.revision;
   ++desk.history;
   if (desk.observer) desk.observer.disconnect();
-  let trial=null;
-  const pending=eligible ? optionalOddsLink('oddslink_compare',{p_events:trialIds}).then(rows=>{trial=rows}) : null;
+  let verified=null;
+  const checks=[];
+  if(eligible)for(let start=0;start<trialIds.length;start+=2){
+    const pair=trialIds.slice(start,start+2);
+    checks.push(optionalOddsLink('oddslink_compare',{p_events:pair},null).then(rows=>({pair,rows})));
+  }
+  const pending=checks.length?Promise.all(checks).then(results=>{verified=results}):null;
   try {
     const [quotes,metadata]=await Promise.all([paged(()=>sb.from('latest').select('event_id,book,period,mtype,selection,line,odds,ts,seen_at,source_at,stage,quote_at')
       .in('event_id',ids).order('event_id').order('book').order('period').order('mtype').order('selection')), sb.from('events').select('id,start_ts,status,ext_key').in('id',ids)]);
@@ -539,8 +542,32 @@ async function openDesk(e, refresh=false) {
     };
     if (rev!==desk.revision || !el.isConnected) return;
     const base=quotes.filter(row=>!hourlyQuote(row.book)).map(prepare);
-    const combined=()=>trial?.length && metadata.data.every(source=>source.status==='pre')
-      ? activeDeskQuotes(base.concat(trial.filter(r=>hourlyQuote(r.book)&&trialIds.includes(r.event_id)).map(prepare))) : base;
+    const combined=()=>{
+      if(!verified || metadata.data.some(source=>source.status!=='pre'))return base;
+      // A successful verification, including an empty reply, is authoritative.
+      // On an unavailable RPC, validate complete latest captures independently.
+      const bySource=new Map();
+      for(const {pair,rows} of verified)for(const row of rows??quotes){
+        if(!hourlyQuote(row.book)||!pair.includes(row.event_id))continue;
+        if(!bySource.has(row.event_id))bySource.set(row.event_id,[]);
+        bySource.get(row.event_id).push(prepare(row));
+      }
+      const books=new Map();
+      for(const source of bySource.values()){
+        const snapshots=new Map();
+        for(const row of activeDeskQuotes(source)){
+          if(!snapshots.has(row.book))snapshots.set(row.book,[]);
+          snapshots.get(row.book).push(row);
+        }
+        for(const [book,triplet] of snapshots){
+          const prior=books.get(book)?.[0], row=triplet[0];
+          if(!prior||Date.parse(row.source_at)>Date.parse(prior.source_at)||
+            (Date.parse(row.source_at)===Date.parse(prior.source_at)&&Date.parse(row.seen_at)>Date.parse(prior.seen_at)))
+            books.set(book,triplet);
+        }
+      }
+      return base.concat([...books.values()].flat());
+    };
     const rows=desk.rows=combined();
     if(!desk.key){
       const alert=detailAlerts(e,{summary:true})[0];
@@ -549,13 +576,13 @@ async function openDesk(e, refresh=false) {
       if(row) desk.key=contract(row);
     }
     el.dataset.ready='true'; renderDeskPrices(e);
-    // A slow trial read can only augment the same open match. Keep the existing chart.
-    if(pending && !trial)void pending.then(()=>{
+    // A late verification can only augment the still-open match. Reload its history too.
+    if(pending && !verified)void pending.then(()=>{
       if(rev!==desk.revision || !el.isConnected)return;
       const merged=combined();
       if(merged.length===base.length)return;
       desk.rows=merged;
-      renderDeskPrices(e,true);
+      renderDeskPrices(e);
     });
   } catch {if (rev===desk.revision && el.isConnected) el.textContent=slText('Δεν φορτώθηκαν οι αποδόσεις του αγώνα.');}
 }

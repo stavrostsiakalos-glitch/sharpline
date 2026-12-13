@@ -40,7 +40,7 @@
     if(group){
       for(const e of group){
         const books=Object.entries(e.books).sort((a,b)=>Date.parse(b[1])-Date.parse(a[1]));
-        const sub=books.length?books.map(([b,ts])=>bookName(b)+' '+timeago(ts)+(isOddsLinkBook(b)?(slEnglish?' (comparison only)':' (μόνο σύγκριση)'):'')).join('  ·  '):slText('Μόνο πρόγραμμα');
+        const sub=books.length?books.map(([b,ts])=>bookName(b)+' '+timeago(ts)).join('  ·  '):slText('Μόνο πρόγραμμα');
         add(sportEmoji[e.sport]||'🏅',e.home+' — '+e.away,sub,e.status==='live'?'● LIVE':when(e.start_ts),()=>{
           win.close();
           const hash='#match/'+e.id;
@@ -79,8 +79,13 @@
       if(error||!Array.isArray(data))throw Error();
       if(token!==version||!win.open)return;
       const merged=new Map();
-      for(const e of data){
-        const id=canonicalIds.get(e.id)??e.id, prior=merged.get(id);
+      // The schedule extends beyond the board's rolling window. Recompute
+      // source groups from this complete response on every refresh.
+      const schedule=data.map(e=>e.source_prefix?{...e,ext_key:e.source_prefix+':'+e.id}:e);
+      const groups=fixtureGroups.index(schedule,pairedEvents,e=>e.status==='live');
+      for(const e of schedule){
+        const id=e.ext_key?(groups.canonicalIds.get(e.id)??e.id):(canonicalIds.get(e.id)??e.id);
+        const prior=merged.get(id);
         const combined={...e.books};
         if(prior)for(const [b,t] of Object.entries(prior.books)){
           if(!combined[b]||Date.parse(t)>Date.parse(combined[b]))combined[b]=t;
@@ -88,6 +93,8 @@
         merged.set(id,{...(!prior||e.id===id?e:prior),id,books:combined});
       }
       rows=[...merged.values()];
+      scheduleIds.clear();
+      for(const [id,members] of groups.members)if(members.length>1)scheduleIds.set(id,members.map(s=>s.id));
       options(sport,[['',sportOptionLabel('')],...[...new Set(rows.map(e=>e.sport))].sort().map(s=>[s,sportOptionLabel(s)])]);
       options(book,[['',slText('Όλες οι εταιρείες')],['gr',slText('Ελληνικές εταιρείες')],...[...new Set(rows.flatMap(e=>Object.keys(e.books)))].sort().map(b=>[b,bookName(b)])]);
       last=Date.now();

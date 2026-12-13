@@ -26,7 +26,7 @@ function companyDrop(row){
   const badge=pricePaths.badge(path)+pricePaths.paceTag(path,name);
   const score=scoreAtMove(row);
   return '<div class="book-drop"><div class="bd-name" title="'+escapeText(name)+'">'+
-    '<i class="dot2" style="background:'+bookColor(row.book)+'"></i>'+escapeText(name.split(' · ')[0])+
+    '<i class="dot2" style="background:'+bookColor(row.book)+'"></i>'+escapeText(isOddsLinkBook(row.book)?name:name.split(' · ')[0])+
     '<time datetime="'+escapeText(row.ts)+'" title="'+escapeText(shownTime(row.ts))+'">'+
     escapeText(athens.today(row.ts)?hhmm(row.ts):archiveStamp(row.ts))+'</time></div>'+
     '<div class="bd-prices mono">'+pricePaths.compact(row,original,path)+'</div>'+

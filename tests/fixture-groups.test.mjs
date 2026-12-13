@@ -111,3 +111,20 @@ test('Do not overwrite a historical label after a team or kickoff revision, even
   assert.strictEqual(fixtureGroups.display([crown],crown),crown);
   assert.strictEqual(fixtureGroups.display(undefined,crown),crown);
 });
+
+test('Standalone sources remain visible, then merge only for a unique exact fixture',()=>{
+  const [ol,pl,five]=['ol','pl','five'].map((feed,i)=>({...movi,id:100+i,ext_key:feed+':'+i}));
+  assert.deepEqual(index([ol]).members.get(ol.id),[ol]);
+  for(const sources of [[ol,pl,five],[five,pl,ol]]){
+    assert.deepEqual(index(sources).members.get(ol.id),[ol,pl,five]);
+    assert.deepEqual(index([...sources,movi]).members.get(movi.id),[movi,ol,pl,five]);
+    assert.deepEqual(index([...sources,movi,crown,xbet],paired).members.get(crown.id),[crown,xbet,movi,ol,pl,five]);
+  }
+  for(const change of [{league:'Other League'},{home:'Tudelano U18'},{home:ol.away,away:ol.home},
+    {start_ts:'2026-12-13T11:00:01Z'},{status:'live'},{snapshotOnly:true},{sport:'tennis'}]){
+    assert.equal(index([ol,{...pl,...change}]).members.size,2,JSON.stringify(change));
+  }
+  assert.equal(index([movi,ol,{...ol,id:108,ext_key:'ol:108'}]).members.size,3);
+  assert.equal(index([movi,ol,{...movi,id:108,ext_key:'movi:108'}]).members.size,3);
+  assert.equal(index([{...movi,league:'N/A'},{...ol,league:'N/A'}]).members.size,2);
+});

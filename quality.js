@@ -1,13 +1,22 @@
 const hourlyOddsBook=b=>b==='PINNACLE_OL'||/^OL_[A-Z0-9][A-Z0-9_-]{0,63}$/.test(b);
 // Optional read-only projections. The regular board and feed drawer never await these.
-async function optionalOddsLink(name,args={}){
+async function optionalOddsLink(name,args={},failure=[]){
   try{
-    const request=sb.rpc(name,args);
-    const signal=AbortSignal.timeout(5000);
-    const {data,error}=await (request.abortSignal?.(signal) ?? request);
-    if(!signal.aborted && !error && Array.isArray(data))return data.filter(r=>hourlyOddsBook(r?.book));
-  }catch{} // The trial RPC may not yet be installed.
-  return [];
+    const signal=AbortSignal.timeout(5000),rows=[];
+    for(let start=0;;start+=300){
+      let request=sb.rpc(name,args);
+      // A book has three outcomes. Keep a stable order across pages.
+      if(request.range){
+        request=request.order('book');
+        if(name==='oddslink_compare')request=request.order('event_id').order('selection');
+        request=request.range(start,start+299);
+      }
+      const {data,error}=await (request.abortSignal?.(signal) ?? request);
+      if(signal.aborted||error||!Array.isArray(data))return failure;
+      rows.push(...data.filter(r=>hourlyOddsBook(r?.book)));
+      if(!request.range||data.length<300)return rows;
+    }
+  }catch{return failure;}
 }
 
 (() => {
@@ -35,17 +44,17 @@ async function optionalOddsLink(name,args={}){
         const query=sb.rpc('book_updates');
         const {data,error}=await (query.abortSignal?.(AbortSignal.timeout(8000))??query);
         if(error||!data?.length)throw Error();
-        const base=data.filter(r=>!hourlyOddsBook(r.book));
+        const base=data;
         saved=base;at=Date.now();
         optionalOddsLink('oddslink_stamp').then(rows=>{
-          const newest=new Map();
+          const newest=new Map(base.filter(r=>hourlyOddsBook(r.book)&&r.kind==='quote').map(r=>[r.book,r]));
           for(const row of rows){
             const stamp=Date.parse(row.stamp);
             if(row.kind!=='quote'||!Number.isFinite(stamp))continue;
             if(!newest.has(row.book)||stamp>Date.parse(newest.get(row.book).stamp))newest.set(row.book,row);
           }
           if(!newest.size || saved!==base)return;
-          saved=base.concat([...newest.values()]);
+          saved=base.filter(r=>!hourlyOddsBook(r.book)||r.kind!=='quote').concat([...newest.values()]);
           if(drawer.open && !document.hidden)render();
         });
       }catch{panel.textContent=slText('Δεν φορτώθηκαν οι χρόνοι ενημέρωσης.');return}
@@ -62,7 +71,7 @@ async function optionalOddsLink(name,args={}){
         (hourlyOddsBook(r.book)?age>=quoteFreshMs(r.book):age>quoteFreshMs(r.book)));
       row.className=old?'feedOld':'';
       const name=document.createElement('span'),when=document.createElement('span');
-      name.textContent=bookName(r.book)+(r.kind==='drop'?' · '+slText('Τελευταία πτώση'):hourlyOddsBook(r.book)?' · '+slText('ανά ώρα'):'');
+      name.textContent=bookName(r.book)+(r.kind==='drop'?' · '+slText('Τελευταία πτώση'):'');
       when.textContent=(old?slText('Παλιά ένδειξη')+' · ':'')+(r.stamp?shownTime(r.stamp):'—');
       row.append(name,when);panel.append(row);
     }

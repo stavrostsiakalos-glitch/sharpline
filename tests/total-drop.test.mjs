@@ -102,3 +102,19 @@ test('Sudden only, retries and settings changes cannot let unverified prices thr
   t.el('sudden-only').checked=true;t.el('sudden-only').onchange();assert.deepEqual(t.show(),[]);
   const u=harness();u.basis('signal');await u.drain();assert.equal(u.calls.length,0);assert.deepEqual(u.show(),[1,2,3]);
 });
+
+test('A drop with only one source is visible at 18% and a new book never supplies the baseline',async()=>{
+  for(const [book,ext_key] of [['BET365_MOVI','movi:1'],['CROWN','is:2'],['PL_LOCAL','pl:league:3'],['BET365_5D','five:4'],['OL_LOCAL','ol:5']]){
+    const m=move(41,1,book,2,1.60);
+    const data={ev:[fixture(1,'Solo','Visitor',{ext_key})],moves:[m],signals:[],paths:{41:path(m,2)},quotes:[]};
+    const t=harness(data);await t.drain();
+    assert.equal(t.run('minimumDropBooks()'),1);
+    assert.deepEqual(t.show(),[1],book);
+    t.run('setDropBooks(2);renderRows()');assert.deepEqual(t.show(),[]);
+    t.run('setDropBooks(0);renderRows()');assert.deepEqual(t.show(),[1],book);
+    const mismatched=harness({...data,paths:{41:path(m,2,{book:'PL_OTHER'})}});
+    await mismatched.drain();assert.deepEqual(mismatched.show(),[],book+' must not borrow a different opening');
+    const first=harness({...data,moves:[],paths:{},quotes:[quote(m,2),quote({...m,book:'PL_OTHER'},1.60)]});
+    await first.drain();assert.deepEqual(first.show(),[],book+' must not compare parallel first prices');
+  }
+});

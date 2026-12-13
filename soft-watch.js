@@ -1,7 +1,6 @@
 // Only the open disclosure reads history. The board supplies later observations.
 const softWatch=(()=>{
   'use strict';
-  const limit=300;
   const lang=(el,en)=>slEnglish?en:el;
   let active=null;
 
@@ -40,7 +39,8 @@ const softWatch=(()=>{
        m.stage!=='pre'||m.baseline_stage!=='pre'||m.period!==lead.period||
        m.mtype!==lead.mtype||m.selection!==lead.selection||
        !(time>0&&time<=Date.now()&&time<Date.parse(source.start_ts))||
-       !validBookCode(m.book)||isOddsLinkBook(m.book)||bookInfo(m.book)?.comparisonOnly)return null;
+       !validBookCode(m.book)||bookInfo(m.book)?.comparisonOnly||
+       (isOddsLinkBook(m.book)&&(m.period!=='FT'||m.mtype!=='1X2')))return null;
     const line=value=>selectionLine(m.book,m.mtype,m.selection,value,source.ext_key);
     if(line(m.line_from)!==lead.line||line(m.line_to)!==lead.line)return null;
     const from=quoteNumber(m.odds_from),to=quoteNumber(m.odds_to);
@@ -124,27 +124,29 @@ const softWatch=(()=>{
     body.replaceChildren(node('p',lang('Φόρτωση ιστορικού…','Loading history…')));
     const timer=setTimeout(()=>controller.abort(),10000);
     try{
-      const moves=sb.from('line_moves').select('id,event_id,archive_fixture_id,book,ts,period,mtype,selection,stage,baseline_stage,line_from,line_to,odds_from,odds_to')
-        .in('event_id',ids).eq('stage','pre').eq('baseline_stage','pre')
-        .eq('period',lead.period).eq('mtype',lead.mtype).eq('selection',lead.selection);
-      // Narrow before limiting. Away handicaps have two storage conventions,
-      // so validate the exact selection-relative sign again for each source.
-      for(const field of ['line_from','line_to']){
-        if(lead.line===null)moves.is(field,null);
-        else if(lead.mtype==='HDP'&&lead.selection==='AWAY')moves.in(field,[lead.line,-lead.line]);
-        else moves.eq(field,lead.line);
-      }
+      const moves=()=>{
+        const query=sb.from('line_moves').select('id,event_id,archive_fixture_id,book,ts,period,mtype,selection,stage,baseline_stage,line_from,line_to,odds_from,odds_to')
+          .in('event_id',ids).eq('stage','pre').eq('baseline_stage','pre')
+          .eq('period',lead.period).eq('mtype',lead.mtype).eq('selection',lead.selection);
+        // Away handicaps have two storage conventions. Validate the sign again per source.
+        for(const field of ['line_from','line_to']){
+          if(lead.line===null)query.is(field,null);
+          else if(lead.mtype==='HDP'&&lead.selection==='AWAY')query.in(field,[lead.line,-lead.line]);
+          else query.eq(field,lead.line);
+        }
+        return query.order('ts').order('id').abortSignal(controller.signal);
+      };
       const [prices,history]=await Promise.all([
-        moves.order('ts',{ascending:false}).order('id',{ascending:false}).limit(limit+1).abortSignal(controller.signal),
-        sb.from('board_fixture_history').select('id,event_id,ext_key,sport,league,home,away,start_ts,status')
-          .in('event_id',ids).eq('status','pre').order('ts',{ascending:false}).limit(limit+1).abortSignal(controller.signal)
+        paged(moves),
+        paged(()=>sb.from('board_fixture_history').select('id,event_id,ext_key,sport,league,home,away,start_ts,status')
+          .in('event_id',ids).eq('status','pre').order('ts').order('id').abortSignal(controller.signal))
       ]);
       if(active!==state||!state.panel.open)return;
-      if(controller.signal.aborted||prices.error||history.error||!prices.data||!history.data)throw Error();
-      state.revisions=revisionsFor(sources,history.data);
+      if(controller.signal.aborted)throw Error();
+      state.revisions=revisionsFor(sources,history);
       if(!state.revisions.size)throw Error();
       state.observations=new Map();
-      for(const m of prices.data.slice(0,limit)){
+      for(const m of prices){
         const row=observation(scope,state.revisions,m);
         if(row)state.observations.set(m.id,row);
       }
@@ -154,7 +156,7 @@ const softWatch=(()=>{
       check.onchange=()=>render(state);
       Object.assign(state,{option,check,caption,output});
       body.replaceChildren(node('strong',marketText(lead,scope.e)),option,output);
-      if(prices.data.length>limit||history.data.length>limit||new Set(state.revisions.values()).size<sources.size)
+      if(new Set(state.revisions.values()).size<sources.size)
         body.append(node('p',lang('Διατίθεται μόνο μέρος του ιστορικού.','Only part of the history is available.')));
       body.append(node('p',lang('Πρώτη πτώση ανά εταιρεία στο διαθέσιμο ιστορικό, με ώρα καταγραφής SharpLine. Οι πηγές ανανεώνονται σε διαφορετικούς χρόνους.',
         'First drop per bookmaker in available history, ordered by SharpLine capture time. Feeds update at different intervals.')));

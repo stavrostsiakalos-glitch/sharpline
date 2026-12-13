@@ -25,8 +25,9 @@ test('Count real bookmakers once, retaining the newest individual quote and orig
   const items=[drop('BET365_5D',-3),drop('PINNACLE_OL'),other,newest,drop('CROWN',-10)];
   const groups=collect(items,2);
   assert.equal(groups.length,1);
-  assert.deepEqual([...groups[0].rows],[newest,other]);
-  assert.equal(collect(items,3).length,0);
+  assert.deepEqual([...groups[0].rows],[items[1],newest,other]);
+  assert.equal(collect(items,3).length,1);
+  assert.equal(collect([drop('PINNACLE_OL'),drop('PINNACLE_PL')],2).length,0);
   assert.equal(collect([...items,drop('PINNACLE_PL')],3).length,1);
   assert.equal(collect([drop('PINNACLE'),drop('PINNACLE_PL')],2).length,0);
 });
