@@ -3,12 +3,12 @@
 (()=>{
  'use strict';
  const empty=()=>({market:[],period:[],selection:[],sport:[]});
- let rows=[],extras=new Map(),bySource=new Map(),last='',pending='',generation=0,controller,timer,until=0;
+ let rows=[],loadedSport='',extras=new Map(),bySource=new Map(),last='',pending='',generation=0,controller,timer,until=0;
  let options=[],optionsUntil=0,loading=false;
  const active=()=>moveMode==='drops'&&filter!=='history';
  const finite=n=>Number.isFinite(n)&&n>1;
  function request(){
-  const criteria=globalThis.dropMarketFilter?.criteria?.()||{};
+  const criteria=sportFilter?globalThis.dropMarketFilter?.criteria?.()||{}:{};
   const p_filters={board:true};
   if(filter==='pre'||filter==='live')p_filters.stage=filter;
   if(sportFilter)p_filters.sport=sportFilter;
@@ -74,7 +74,9 @@
  const observation=a=>JSON.stringify([a.sourceId,a.book,a.stage,a.period,a.mtype,a.selection,
   a.line==null?null:Number(a.line),Number(a.of),Number(a.ot),Date.parse(a.collectedAt||a.ts)]);
  function forEvent(e,existing=[]){
-  if(!active()||!bySource.size||sportFilter&&e.sport!==sportFilter)return [];
+  // A sport-specific result cannot stand in for All sports while a wider
+  // request is pending, even when this particular fixture matches both views.
+  if(!active()||!bySource.size||loadedSport!==sportFilter||sportFilter&&e.sport!==sportFilter)return [];
   const out=[];
   let legacy;
   for(const source of sourcesFor(e)){
@@ -89,7 +91,7 @@
      subject:r.subject||'',variant:r.variant||'',line,lf:line,lt:line,of,ot,pct:100*(ot/of-1),
      opening:+r.opening,ts:r.changed_at,collectedAt:r.changed_at,observedAt:r.seen_at,kickoffAt:r.starts_at,
      type:'price',lineChanged:false,patterns:[],evidence:[],stepOnly:F.dropBasis==='signal'};
-    if(globalThis.dropMarketFilter?.matches?.(a)===false||
+    if((sportFilter&&globalThis.dropMarketFilter?.matches?.(a)===false)||
         !passMarket({...a,odds_from:of,odds_to:ot},e.sport))continue;
     if(r.primary_quote&&existing.length){
      legacy??=new Set(existing.flatMap(x=>[x,...(x.evidence||[])]).map(observation));
@@ -131,17 +133,18 @@
   }catch{optionsUntil=Date.now()+30000}
   finally{loading=false}
  }
- function facets(){
+ function facets(details=true){
   if(!active())return empty();
-  const open=document.getElementById?.('drop-market-filter')?.open;
-  if(open&&!document.hidden)void loadOptions();
+  // One cached catalogue serves all sports. The All sports board only needs
+  // the sport names already present in those choices or in the price rows.
+  if(sportFilter&&!document.hidden)void loadOptions();
   const sets={sport:new Set(),market:new Set(),selection:new Set(),period:new Set()};
-  const market=globalThis.dropMarketFilter?.criteria?.().market;
+  const market=sportFilter&&globalThis.dropMarketFilter?.criteria?.()?.market;
   for(const item of [...options,...rows]){
    sets.sport.add(item.sport);
-   if(!open||sportFilter&&sportFilter!==item.sport)continue;
+   if(!sportFilter||sportFilter!==item.sport)continue;
    sets.market.add(item.market);
-   if(market&&market!==item.market)continue;
+   if(!details||market&&market!==item.market)continue;
    for(const s of item.selections||[item.selection])sets.selection.add(s);
    for(const p of item.periods||[item.period])sets.period.add(p);
   }
@@ -160,12 +163,13 @@
  }
  async function collect(args,key,token){
   const signal=controller.signal,next=[];
+  const current=()=>token===generation&&!signal.aborted&&active()&&key===JSON.stringify(request());
   try{
    let cursor=null;
    for(;;){
     const query=sb.rpc('market_prices',{...args,p_before:cursor}).order('id',{ascending:false});
     const {data,error}=await (query.abortSignal?query.abortSignal(signal):query);
-    if(token!==generation||signal.aborted)return;
+    if(!current())return;
     if(error||!Array.isArray(data))throw Error('prices');
     for(const r of data){
      if(!Number.isSafeInteger(r.id)||r.id<=0||cursor!=null&&r.id>=cursor)throw Error('cursor');
@@ -174,10 +178,9 @@
     }
     if(data.length<500)break;
    }
-   if(token!==generation||key!==JSON.stringify(request())||!active())return;
-   rows=next;index(eventById);report(false);last=key;until=Date.now()+45000;
+   rows=next;loadedSport=sportFilter;index(eventById);report(false);last=key;until=Date.now()+45000;
   }catch{
-   if(token!==generation)return;
+   if(!current())return;
    // Fail independently. A failed or partial page must never imply complete coverage.
    rows=[];index(eventById);report(true);last=key;until=Date.now()+15000;
    console.warn('Additional market drops unavailable. Retrying shortly.');

@@ -102,8 +102,10 @@ function restoreSportProfile(){
   const profile=saved||boardPrefs.sportProfiles[allSportsKey];
   F={...FDEF,...profile.filters,lowerLeagues:saved?.filters?.lowerLeagues===true};
   F.dropBasis=F.dropBasis==='signal'?'signal':'total';
-  // Don't inherit a sport-specific contract (e.g. tennis set handicap) on a first visit.
-  F.dropMarket=saved?.filters?.dropMarket??null;
+  // The all-sports view has no market picker. Ignore legacy choices in that
+  // profile and never inherit one when visiting a sport for the first time.
+  F.dropMarket=sportFilter?saved?.filters?.dropMarket??null:null;
+  if(F.dropMarket?.quick&&!footballSports.has(sportFilter))F.dropMarket=null;
   // Expand old all-market profiles once. Respect intentionally narrower selections.
   if(!profile.filters?.marketVersion && Array.isArray(F.markets) && F.markets.length===5 &&
     ['HDP','TOT','1X2','COR','CRD'].every(k=>F.markets.includes(k))) F.markets=[...F.markets,'HTFT'];

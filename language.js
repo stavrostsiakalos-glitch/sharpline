@@ -366,6 +366,8 @@
   "Όλα τα σημεία": "All selections",
   "Περίοδος αγώνα": "Match period",
   "Σημείο αγοράς": "Market selection",
+  "Περίοδος & σημείο": "Period & pick",
+  "Άγνωστη περίοδος": "Unspecified period",
   "Αγορά πτώσης": "Drop market",
   "Ακριβής γραμμή": "Exact line",
   "Γραμμή": "Line",
