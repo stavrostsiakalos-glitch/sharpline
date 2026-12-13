@@ -107,7 +107,7 @@
   "Πρώτη τιμή": "First price",
   "Ώρα τιμής": "Observed",
   "ανά ώρα": "hourly",
-  "OddsLink · 1Χ2 πριν την έναρξη · Έλεγχος ανά ώρα, μόνο για σύγκριση.": "OddsLink · Pre-match 1X2 · Checked hourly for comparison only.",
+  "OddsLink · 1Χ2 πριν την έναρξη · Οι μεταβολές μετρώνται μεταξύ ωριαίων ελέγχων.": "OddsLink · Pre-match 1X2 · Changes are measured between hourly checks.",
   "6 ώρες": "6 hours",
   "Αναζήτηση αγώνα": "Find a match",
   "Με τιμές": "With odds",

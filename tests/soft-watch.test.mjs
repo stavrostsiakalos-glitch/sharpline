@@ -4,7 +4,9 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
-const code=['alerts.js','fixture-phase.js','soft-watch.js'].map(read).join('\n')+'\nthis.watch=softWatch;';
+const desk=read('match-desk.js');
+const code=desk.slice(desk.indexOf('async function paged'),desk.indexOf('async function loadHistory'))+
+  ['alerts.js','fixture-phase.js','soft-watch.js'].map(read).join('\n')+'\nthis.watch=softWatch;';
 const now=Date.parse('2026-12-13T10:00:00Z');
 const stamp=offset=>new Date(now+offset).toISOString();
 const fixture={id:1,ext_key:'is:123',sport:'football',league:'League',home:'A',away:'B',start_ts:stamp(60000),status:'pre'};
@@ -38,7 +40,8 @@ function setup(rows){
       const params=[],call={table,params};
       calls.push(call);
       const chain=function(...args){params.push(args);return this;};
-      return {select:chain,in:chain,is:chain,eq:chain,order:chain,limit:chain,abortSignal(signal){call.signal=signal;return responses[table];}};
+      return {select:chain,in:chain,is:chain,eq:chain,order:chain,abortSignal(signal){call.signal=signal;return this;},
+        async range(first,last){params.push(['range',first,last]);const r=await responses[table];return r.error?r:{data:r.data.slice(first,last+1)}}};
     }}};
   vm.runInNewContext(code,env);
   const attach=(row=lead)=>env.watch.attach(fixture,row);
@@ -55,7 +58,7 @@ test('A single drop starts the timeline. Subsequent board moves need no more his
   assert.equal(calls.length,2);
   assert.deepEqual([...calls[0].params.find(x=>x[0]==='event_id')[1]],[1,2]);
   for(const field of ['line_from','line_to'])assert.deepEqual([...calls[0].params.find(x=>x[0]===field)[1]],[0.5,-0.5]);
-  assert.ok(calls.every(call=>call.params.some(([v])=>v===301)));
+  assert.ok(calls.every(call=>call.params.some(([kind,first,last])=>kind==='range'&&first===0&&last===499)));
   assert.match(body.text(),/PL_LOCAL.*No second/);
   movesBy[2]=[move(2,'PINNACLE_PL',-1000,{event_id:2,archive_fixture_id:12,line_from:0.5,line_to:0.5,source_at:stamp(-60000)})];
   attach();
@@ -122,12 +125,25 @@ test('Cancelled and failed requests never replace the next market or auto-retry'
 });
 
 test('Line-free winner markets keep empty and partial histories explicit in Greek',async()=>{
-  const {attach,body,toggle,env}=setup(Array.from({length:301},(_,i)=>move(i,'BAD',-20000)));
+  const {attach,body,toggle,env,history}=setup(Array.from({length:301},(_,i)=>move(i,'BAD',-20000)));
   env.slEnglish=false;
+  history.pop();
   attach({...lead,mtype:'1X2',line:null});
   await toggle();
   assert.match(body.text(),/Δεν καταγράφηκε.*μέρος του ιστορικού/);
   env.movesBy[1]=[move(999,'PL_WIN',-2000,{mtype:'1X2',line_from:null,line_to:null})];
   attach({...lead,mtype:'1X2',line:null});
   assert.match(body.text(),/Πρώτη καταγραφή.*PL_WIN/);
+});
+
+test('A true hourly first drop can come after 500 rows and is not duplicated via another feed',async()=>{
+  const change={mtype:'1X2',line_from:null,line_to:null};
+  const rows=Array.from({length:501},(_,i)=>move(i,'OL_A',-25000,{...change,odds_to:2.3}));
+  rows.push(move(513,'OL_A',-20000,change),move(514,'PL_A',-15000,change),move(515,'PINNACLE_OL',-9000,change));
+  const {attach,body,toggle,calls}=setup(rows);
+  attach({...lead,mtype:'1X2',line:null});
+  await toggle();
+  assert.match(body.text(),/First recorded.*OL_A.*PINNACLE_OL Sharp/);
+  assert.doesNotMatch(body.text(),/PL_A/);
+  assert.equal(calls.filter(c=>c.table==='line_moves').length,2);
 });

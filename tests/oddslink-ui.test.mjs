@@ -45,6 +45,12 @@ test('Three Pinnacle sources count once and the hourly snapshot cannot trigger a
   assert.equal(c.bookColor('PINNACLE_OL'),c.bookColor('PINNACLE'));
   assert.equal(c.passSig({...trial[0],pct:-22},'futbol',3),false);
   assert.equal(c.passSig({...other,pct:-22},'futbol',3),true);
+  const move={...trial[0],odds_from:2.5,odds_to:2,pct:-20};
+  assert.equal(c.passSig(move,'futbol',20),true);
+  assert.equal(c.passSig({...move,book:'OL_LOCAL'},'futbol',20),true);
+  assert.equal(c.passSig(move,'futbol',21),false);
+  for(const patch of [{stage:'live'},{period:'1H'},{odds_to:2.5},{odds_from:null},{line:0}])
+    assert.equal(c.passSig({...move,...patch},'futbol',3),false);
 });
 
 test('Only a complete pre-match 1X2 snapshot with fresh provider and capture times is shown',()=>{
@@ -120,7 +126,7 @@ test('Comparison shows distinct source and capture times and expires without a n
   assert.match(quotes.innerHTML,/Πηγή 09:10:00/);
   assert.match(quotes.innerHTML,/Ώρα καταγραφής 09:15:00/);
   assert.match(market.innerHTML,/1 στοιχηματική · 2 πηγές/);
-  assert.match(market.innerHTML,/μόνο για σύγκριση/);
+  assert.match(market.innerHTML,/μεταξύ ωριαίων ελέγχων/);
   assert.equal(c.pending.delay,25*60000);
   c.advance(c.pending.delay);
   c.pending.fn();
@@ -214,7 +220,7 @@ test('Bookmaker updates identify the hourly source and flag an expired observati
   c.window=c;
   vm.runInContext(quality.slice(quality.indexOf('(() => {')),c);
   await drawer.ontoggle();
-  assert.equal(panel.rows.length,1);
+  assert.equal(panel.rows.length,2);
   assert.equal(panel.rows[0].cells[0].textContent,'Crown');
   const regional={...stamp,book:'OL_REGIONAL',stamp:time(-12)};
   release({data:[stamp,stamp,{...regional,stamp:time(-76)},regional,{...regional,stamp:time(-55)},
@@ -230,4 +236,58 @@ test('Bookmaker updates identify the hourly source and flag an expired observati
   assert.equal(panel.rows[1].className,'feedOld');
   assert.match(panel.rows[1].cells[1].textContent,/Παλιά ένδειξη/);
   assert.equal(panel.rows[2].className,'');
+});
+
+test('Verified snapshots win over latest. A confirmed empty result cannot revive a stale attachment',async()=>{
+  const c=setup(),event={...fixture,ext_key:'ol:123'};
+  const latest=trial.map(row=>({...row,odds:row.odds+0.20}));
+  c.sourcesFor=()=>[event];
+  c.paged=async()=>[other,...latest];
+  c.sb.rpc=async()=>({data:trial});
+  await c.openDesk(event,true);
+  await settle();
+  assert.equal(c.desk.rows.length,4);
+  assert.equal(c.desk.rows.find(r=>r.book==='PINNACLE_OL'&&r.selection==='HOME').odds,2.15);
+  c.sb.rpc=async()=>({data:[]});
+  await c.openDesk(event,true);
+  await settle();
+  assert.equal(c.desk.rows.length,1);
+  c.sb.rpc=async()=>({error:'offline'});
+  await c.openDesk(event,true);
+  await settle();
+  assert.equal(c.desk.rows.length,4);
+  assert.equal(c.desk.rows.find(r=>r.book==='PINNACLE_OL'&&r.selection==='HOME').odds,latest[0].odds);
+  c.paged=async()=>[other,...latest.slice(0,2)];
+  await c.openDesk(event,true);
+  await settle();
+  assert.equal(c.desk.rows.length,1);
+});
+
+test('All standalone prefixes verify in pairs and the newest whole triplet wins',async()=>{
+  const c=setup(),calls=[];
+  const sources=['ol','pl','movi','five'].map((feed,i)=>({...fixture,id:i+6,ext_key:feed+':'+i}));
+  c.sourcesFor=()=>sources;
+  c.sb.from=()=>({select:()=>({in:()=>({data:sources})})});
+  c.sb.rpc=async(name,{p_events})=>{
+    calls.push([...p_events]);
+    return {data:p_events.flatMap(id=>trial.map(r=>({...r,event_id:id,source_at:time(-50+id),odds:id})))};
+  };
+  await c.openDesk(sources[0]);
+  await settle();
+  assert.deepEqual(calls,[[6,7],[8,9]]);
+  assert.equal(c.desk.rows.length,4);
+  assert.ok(c.desk.rows.slice(1).every(row=>row.odds===9&&row.event_id===9));
+});
+
+test('A 1,200-row hourly response is paged without a missing book',async()=>{
+  const c=setup(),calls=[];
+  const rows=Array.from({length:400},(_,i)=>trial.map(r=>({...r,book:'OL_REGIONAL_'+i}))).flat();
+  c.sb.rpc=()=>({
+    order(){return this},range(lo,hi){this.lo=lo;this.hi=hi;calls.push(lo);return this},
+    abortSignal(){return {data:rows.slice(this.lo,this.hi+1)}}
+  });
+  const result=await c.optionalOddsLink('oddslink_compare',{p_events:[6]});
+  assert.equal(result.length,1200);
+  assert.deepEqual(calls,[0,300,600,900,1200]);
+  assert.equal(c.activeDeskQuotes(result).length,1200);
 });

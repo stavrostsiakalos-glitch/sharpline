@@ -9,7 +9,7 @@ const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sha
   '1XBET':{name:'1xBet',you:true}, '22BET':{name:'22Bet',you:true},
   STOIXIMAN:{name:'Stoiximan',freshMs:600000,via:'PropLine'}, NOVIBET:{name:'Novibet',freshMs:600000,via:'PropLine'},
   PINNACLE_PL:{name:'Pinnacle · PropLine',freshMs:600000,via:'PropLine World'},
-  PINNACLE_OL:{name:'Pinnacle · OddsLink',freshMs:75*60000,via:'OddsLink',comparisonOnly:true},
+  PINNACLE_OL:{name:'Pinnacle · OddsLink',freshMs:75*60000,via:'OddsLink'},
   UNIBET:{name:'Unibet',freshMs:600000,via:'PropLine World'}, SAZKA:{name:'Sazka',freshMs:600000,via:'PropLine World'},
   BETMGM:{name:'BetMGM',freshMs:600000,via:'PropLine World'},
   BET365_5D:{name:'bet365 · 5DollarFootballAPI',freshMs:600000,via:'5DollarFootballAPI'},
@@ -35,7 +35,7 @@ function bookInfo(book){
   if(validBookCode(book) && (isOddsLinkBook(book)||isPropLineBook(book))){
     const feed=bookFeed(book), label=book.slice(3).replaceAll('_',' ');
     BOOKS[book]={name:label+' · '+feed,via:feed==='PropLine'?'PropLine World':feed,
-      freshMs:feed==='OddsLink'?75*60000:600000,comparisonOnly:feed==='OddsLink'};
+      freshMs:feed==='OddsLink'?75*60000:600000};
     return BOOKS[book];
   }
 }
@@ -147,7 +147,7 @@ const alertCache=new Map();
 // The all-sports profile supplies starting settings for a sport's first visit.
 const BOOK_UNIVERSE=['PINNACLE','CROWN','PANDA','SABA','FB','M8BET','SBOBET','IMSPORTS','TSPORTS','BTI','CMD368','WBET','UG','FONBET','BET365','1XBET','22BET','NOVA88','HKJC','MACAU','STOIXIMAN','NOVIBET','PAMESTOIXIMA','PINNACLE_PL','BOVADA','UNIBET','SAZKA','BETMGM','BET365_5D'];
 const BOOKLABEL={M8BET:'M88',IMSPORTS:'IM Sports',TSPORTS:'T-Sports',WBET:'Wbet',FONBET:'Fonbet',BET365:'Bet365','1XBET':'1xBet','22BET':'22Bet',PANDA:'Panda',SABA:'SABA',FB:'FB',BTI:'BTI',CMD368:'CMD368',UG:'UG'};
-const bookName=b=>bookInfo(b)?.name||BOOKLABEL[b]||b;
+const bookName=b=>(bookInfo(b)?.name||BOOKLABEL[b]||b)+(isOddsLinkBook(b)?' · '+slText('ανά ώρα'):'');
 const quoteFreshMs=book=>bookInfo(book)?.freshMs??(BOOKS[book]?.you?90000:180000);
 const bookmakerCount=books=>new Set(books.map(bookmakerIdentity)).size;
 const FDEF={books:null, excludedBooks:[], lowerLeagues:false, marketVersion:2, markets:['HDP','TOT','1X2','COR','CRD','HTFT'], lineTypes:['Q','H','W'], oddsMin:1, oddsMax:0, minDrop:3, dropBasis:'total', lineMin:0, lineMax:0, hoursMin:0, hoursMax:72, minLimit:0, basketLineMax:0};
@@ -155,10 +155,9 @@ restoreSportProfile();
 // All mode tracks exclusions so newly discovered operators stay enabled.
 const bookOn=b=>Array.isArray(F.books)?F.books.includes(b):!F.excludedBooks?.includes(b);
 function lineKind(x){ const f=Math.abs(+x)%1; if(f<0.12||f>0.88) return 'W'; if(f>0.38&&f<0.62) return 'H'; return 'Q'; }
-function normSig(r){ return {book:r.book,mtype:r.mtype,selection:r.selection,
+function normSig(r){ return {book:r.book,mtype:r.mtype,selection:r.selection,stage:r.stage,period:r.period,odds_to:r.odds_to,
   line:(r.line!=null?r.line:(r.line_to!=null?r.line_to:r.line_from)),odds_from:r.odds_from,pct:r.pct, lineChanged:r.line_from!=null && r.line_to!=null && +r.line_from!==+r.line_to}; }
 function passMarket(o,sport){
-  if(isOddsLinkBook(o.book)||BOOKS[o.book]?.comparisonOnly)return false;
   if(worldOn())return true;
   if(!bookOn(o.book)) return false;
   if(!F.markets.includes(o.mtype)) return false;
@@ -172,6 +171,10 @@ function passMarket(o,sport){
 }
 
 function passSig(o,sport,minDrop=F.minDrop){
+  // A single hourly snapshot is a baseline. Only a recorded same-market
+  // change can enter alerts, never an isolated quote from the comparison RPC.
+  if(isOddsLinkBook(o.book) && (o.stage!=='pre'||o.period!=='FT'||o.mtype!=='1X2'||
+      o.line!=null||o.lineChanged||!(+o.odds_from>+o.odds_to&&+o.odds_to>1)))return false;
   return passMarket(o,sport) && (o.lineChanged || (+o.pct<0 && -Number(o.pct)>=minDrop-1e-9));
 }
 
@@ -451,7 +454,7 @@ function observationRows(e){
 function observedAlerts(e){
   const rows=observationRows(e);
   const accept=(r,minDrop)=>passSig({book:r.book,mtype:r.mtype,line:r.lt,
-    odds_from:r.of,pct:r.pct,lineChanged:r.lf!==r.lt},e.sport,minDrop);
+    stage:r.stage,period:r.period,odds_from:r.of,odds_to:r.ot,pct:r.pct,lineChanged:r.lf!==r.lt},e.sport,minDrop);
   return groupPriceMoves(rows,3,{acceptMove:r=>accept(r,candidateFloor()),acceptSyncMove:r=>accept(r,0),syncFloorPct:1}).filter(a=>!a.archiveContext);
 }
 function incidentAlerts(e){
@@ -723,7 +726,7 @@ function compareCard(rows,fixture){
   const keys=Object.keys(groups).sort((a,b)=>{const A=a.split('|'),B=b.split('|');
     return (order[A[0]]-order[B[0]])||(A[1]>B[1]?1:A[1]<B[1]?-1:0)||((+A[2]||0)-(+B[2]||0));});
   const head=`<th class="mkcol">${slText('Αγορά')}</th>`+bookset.map(b=>{const m=BOOKS[b]||{name:bookName(b)};const cls=m.sharp?'sharp':m.you?'you':'';
-    return `<th class="r bc ${cls}"><span class="dot2" style="background:${bookColor(b)}"></span>${escapeText(m.name)}</th>`;}).join('');
+    return `<th class="r bc ${cls}"><span class="dot2" style="background:${bookColor(b)}"></span>${escapeText(bookName(b))}</th>`;}).join('');
   const body=keys.map(k=>{const A=k.split('|'),mt=A[0],sel=A[1],ln=A[2];
     const cells=bookset.map(b=>groups[k][b]);
     const label=escapeText(A[4]+' · '+marketText({period:A[3],mtype:mt,selection:sel,line:ln===''?null:ln},fixture));
@@ -783,7 +786,7 @@ function leadMove(a,fixture){
   const reversal=a.type==='reversal';
   const path=pricePaths.get(a,true),overall=path&&a.stage==='pre'&&path.total<0;
   const from=overall?num(path.first):a.lineChanged?lineNumber(a.mtype,a.lf):num(reversal?a.reversal.from:a.of), to=a.lineChanged?lineNumber(a.mtype,a.lt):num(a.ot);
-  const bookRows=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i).slice(0,3) : [];
+  const bookRows=a.books.length>1 ? a.evidence.filter((r,i,rows)=>rows.findIndex(o=>bookmakerIdentity(o.book)===bookmakerIdentity(r.book))===i) : [];
   const trail=bookRows.length ? `<div class="lead-books">${bookRows.map(r=>
     `<div class="lead-book"><span>${escapeText(bookName(r.book))}</span><b>${r.lineChanged?lineNumber(r.mtype,r.lf)+' → '+lineNumber(r.mtype,r.lt):num(r.of)+' → '+num(r.ot)}</b></div>`).join('')}</div>` : miniTrend(a);
   const step=overall&&path.middle?`<span class="lead-low">${num(path.previous)}</span><span class="lead-arrow" aria-hidden="true">→</span>`:reversal?`<span class="lead-low">${num(a.reversal.low)}</span><span class="lead-arrow" aria-hidden="true">→</span>`:'';
@@ -848,7 +851,7 @@ function detailAlerts(e,{summary=false}={}){
 function renderLeadQuote(e,alert=detailAlerts(e,{summary:true})[0]){
   const target=document.getElementById('lead-latest');
   if(!target)return;
-  if(isOddsLinkBook(alert?.book) || (alert?.book&&!worldOn()&&!bookOn(alert.book)) || archivedSignal(alert) || (alert?.stage==='pre' && historicalPre(e)) || (alert?.stage==='live' && !activeLive(e))){target.hidden=true;target.textContent='';return;}
+  if((alert?.book&&!worldOn()&&!bookOn(alert.book)) || archivedSignal(alert) || (alert?.stage==='pre' && historicalPre(e)) || (alert?.stage==='live' && !activeLive(e))){target.hidden=true;target.textContent='';return;}
   const phase={pre:'Pre-match',live:'Live'}[alert?.stage];
   const firstObservation=Date.parse(alert?.observedAt || alert?.collectedAt || alert?.ts);
   const source=eventById.get(alert?.sourceId);
@@ -1077,6 +1080,9 @@ async function refreshPairs(){
     status.hidden=false;
   }finally{pairBusy=false;}
 }
+// The full schedule can contain source IDs outside the board window.
+// Only load the group the user opens, and re-check its identity in indexMatches.
+const scheduleIds=new Map();
 async function readWholeBoard(signal,now,cutoff,target){
   const [ev,sg,mv,linkEvent,upcoming,incidentRows]=await Promise.all([
     boardPages(signal,()=>sb.from('events').select(EVENT_FIELDS).in('status',['pre','live','ended'])
@@ -1091,7 +1097,8 @@ async function readWholeBoard(signal,now,cutoff,target){
   const nextEvents=new Map([...upcoming,...ev].map(e=>[e.id,e]));
   if(linkEvent?.data)nextEvents.set(linkEvent.data.id,linkEvent.data);
   const statuses=incidentRows??Object.values(incidentsBy).flat().filter(r=>Date.parse(r.ts)>=Date.parse(cutoff));
-  for(const e of await missingEvents(mv.concat(statuses,sg),nextEvents,signal))nextEvents.set(e.id,e);
+  const linked=(scheduleIds.get(target)||[]).map(event_id=>({event_id}));
+  for(const e of await missingEvents(mv.concat(statuses,sg,linked),nextEvents,signal))nextEvents.set(e.id,e);
   return {nextEvents,sg,mv,incidentRows,statuses};
 }
 async function load(){
@@ -1174,7 +1181,7 @@ async function resolveMatchLink(){
 window.addEventListener('hashchange',async ()=>{
   transientMatch=null; linkedMatch=hashMatch();
   if(linkedMatch==null){closeMatch();renderRows();renderDetail();return;}
-  if(eventById.has(linkedMatch)){await resolveMatchLink();renderRows();renderDetail();}
+  if(eventById.has(linkedMatch)&&!scheduleIds.get(linkedMatch)?.some(id=>!eventById.has(id))){await resolveMatchLink();renderRows();renderDetail();}
   else load();
 });
 document.getElementById('tabs').addEventListener('click',e=>{
@@ -1293,10 +1300,12 @@ async function loadFeedBooks(){
   if(!sb?.rpc || fetchingBooks || Date.now()-lastBookFetch<60000)return;
   fetchingBooks=true;
   try {
-    let request=sb.rpc('feed_book_list');
-    if(request.abortSignal && globalThis.AbortSignal?.timeout)request=request.abortSignal(AbortSignal.timeout(6000));
-    const {data,error}=await request;
-    if(error||!Array.isArray(data)||!data.length)return;
+    const signal=globalThis.AbortSignal?.timeout?.(6000);
+    const data=await paged(()=>{
+      const request=sb.rpc('feed_book_list');
+      return signal?request.abortSignal(signal):request;
+    });
+    if(!data.length)return;
     registerFeedBooks(data);
     lastBookFetch=Date.now();
     const picker=document.querySelector('#fpanel:not([hidden]) .book-filter');
@@ -1315,7 +1324,7 @@ function filterBooks(){
 }
 function bookOption(code){
   const name=bookName(code).split(' · ')[0], feed=bookFeed(code);
-  const suffix=isOddsLinkBook(code)?(slEnglish?' · compare only':' · μόνο σύγκριση'):'';
+  const suffix=isOddsLinkBook(code)?' · '+slText('ανά ώρα'):'';
   const checked=bookOn(code);
   return `<label class="fchip${checked?' on':''}" data-feed="${escapeText(feed)}">
     <input class="fbk" type="checkbox" value="${escapeText(code)}"${checked?' checked':''}>

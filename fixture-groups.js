@@ -113,6 +113,38 @@ const fixtureGroups=(()=>{
       const preferExtra=!activeLive(first) && (activeLive(extra) || (first.snapshotOnly && !extra.snapshotOnly));
       register(preferExtra?[extra,...base]:[...base,extra]);
     }
+    // Attach standalone football fixtures only on an exact, unambiguous
+    // competition, kickoff and pair of ordered names. Never bridge two
+    // separate base matches or pick a favourite among duplicate feed IDs.
+    const buckets=new Map();
+    const prefix=row=>row.ext_key?.split(':',1)[0];
+    const fallback=row=>['ol','pl','five'].includes(prefix(row));
+    function strictKey(row){
+      if(!football.has(row.sport)||!identity(row)||!known(clean(row.league)))return null;
+      return JSON.stringify([row.sport,Date.parse(row.start_ts),clean(row.league),clean(row.home),clean(row.away)]);
+    }
+    for(const group of members.values()){
+      for(const row of group){
+        const key=strictKey(row);
+        if(!key)continue;
+        if(!buckets.has(key))buckets.set(key,new Set());
+        buckets.get(key).add(group);
+      }
+    }
+    for(const groups of buckets.values()){
+      if(groups.size<2)continue;
+      const extra=[...groups].filter(group=>group.length===1 && fallback(group[0]));
+      if(!extra.length||groups.size-extra.length>1)continue;
+      const base=[...groups].find(group=>!extra.includes(group))||[];
+      const rows=[...base,...extra.map(([row])=>row).sort((a,b)=>a.id-b.id)];
+      if(new Set(rows.map(prefix)).size!==rows.length ||
+        rows.some(row=>row.status!=='pre'||row.snapshotOnly||!sameFixture(row,rows[0])||
+          !['is','1xbet','movi','ol','pl','five'].includes(prefix(row))))continue;
+      // A paired base can expose multiple exact spellings. Attach it once.
+      if([...groups].some(group=>members.get(group[0].id)!==group))continue;
+      for(const group of groups)members.delete(group[0].id);
+      register(rows);
+    }
     return {canonicalIds,members};
   }
 
