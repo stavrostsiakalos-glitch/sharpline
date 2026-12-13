@@ -45,19 +45,22 @@ function scanner(store=new Map()){
   run([read('fixture-phase.js'),read('fixture-groups.js'),read('drop-market-filter.js'),
     part('const BOOKS =','function beep'),part('function boardScope()','// Only race reads'),
     app.slice(app.indexOf("document.getElementById('sport-filter').onchange=")),
-    'events=[fixture];indexMatches();F.dropBasis="signal";movesBy={5:[{period:"set3",mtype:"aces",selection:"any"}]};'
+    'events=[fixture];indexMatches();F.dropBasis="signal";saveBoardPrefs();movesBy={5:[{period:"set3",mtype:"aces",selection:"any"}]};'
   ].join('\n'));
   const api=ctx.dropMarketFilter;
-  const open=()=>{panel.open=true;panel.ontoggle()};
+  api.sync();
+  const open=()=>{if(el('dm-extras').hidden)el('dm-toggle').onclick();else api.sync()};
   const choose=key=>buttons.find(button=>button.dataset.quick===key).onclick();
   const change=(field,value)=>{const control=el('dm-'+field);control.value=value;control.onchange({target:control})};
   const sport=value=>el('sport-filter').onchange({target:{value}});
-  return {api,run,choose,ctx,el,open,change,sport,ids:()=>Array.from(ctx.visible(),e=>e.id)};
+  return {api,run,choose,ctx,el,open,change,sport,buttons,ids:()=>Array.from(ctx.visible(),e=>e.id)};
 }
 
 test('Both drop views apply first-half shortcuts before rendering, without quiet games or unrelated selections',()=>{
   const t=scanner();
   assert.deepEqual(t.ids(),[5,700]);
+  t.sport('futbol');
+  t.run('F.dropBasis="signal"');
   const unfiltered=t.run('boardScope()');
   t.choose('OVER15');
   assert.notEqual(t.run('boardScope()'),unfiltered);
@@ -74,17 +77,20 @@ test('Both drop views apply first-half shortcuts before rendering, without quiet
   t.choose('');
   assert.equal(t.api.active(),false);
   assert.equal(t.api.matches({...drop,variant:'fixed'}),true);
+  assert.deepEqual(t.ids(),[5]);
+  t.sport('');
   assert.deepEqual(t.ids(),[5,700]);
 });
 
 test('Available markets follow the sport, period and selection lists follow the market, and search only narrows choices',()=>{
   const t=scanner();
   t.run('signalsBy={700:[{mtype:"ace_count",period:"set2",selection:"seven"}],5:[{mtype:"cards",period:"ET",selection:"red"}]}');
-  t.ctx.wideDropRows.facets=()=>({market:['x10','x11','x12','x13','x14','x15']});
-  t.open();
+  t.ctx.wideDropRows.facets=()=>({market:['TOT',...Array.from({length:12},(_,i)=>'x'+i)],
+    selection:t.api.criteria().market==='TOT'?['OVER','UNDER']:[]});
+  t.sport('new_sport');t.open();
   const choices=field=>t.el('dm-'+field).options.map(o=>o.value);
   assert.ok(choices('market').includes('ace_count'));
-  t.sport('futbol');
+  t.sport('futbol');t.open();
   assert.ok(!choices('market').includes('ace_count'));
   assert.ok(choices('market').includes('cards'));
   const search=t.el('dm-search');
@@ -104,7 +110,9 @@ test('Available markets follow the sport, period and selection lists follow the 
 });
 
 test('Custom controls merge both catalogues and preserve exact signed lines and provider-only fixtures',()=>{
-  const t=scanner();t.open();
+  const t=scanner();t.sport('new_sport');
+  t.run('movesBy={700:[{period:"set3",mtype:"aces",selection:"any"},{period:"FT",mtype:"1X2",selection:"HOME"}]}');
+  t.open();
   const values=key=>t.el(key).options.map(o=>o.value);
   for(const name of ['aces','winner_maps','1X2'])assert.ok(values('dm-market').includes(name));
   assert.ok(values('dm-period').includes('set3'));
@@ -119,7 +127,7 @@ test('Custom controls merge both catalogues and preserve exact signed lines and 
   assert.equal(t.api.criteria().line,-.25);
   t.run('moveMode="any"');
   assert.equal(t.api.active(),false);
-  assert.deepEqual(t.ids(),[5]);
+  assert.deepEqual(t.ids(),[]);
 });
 
 test('Sport profiles keep threshold and contract independent after switching and reloading',()=>{
@@ -151,6 +159,7 @@ test('Personal all-market defaults welcome new codes while narrowed profiles and
 test('The player search can reach every result without listing thousands of players across all sports',()=>{
   const t=scanner();
   const picks=Array.from({length:1550},(_,i)=>'Player '+i).concat('José María');
+  t.sport('futbol');
   t.ctx.wideDropRows.facets=()=>({market:['first_goal_scorer'],selection:picks});
   t.open();
   const choices=()=>t.el('dm-selection').options.map(o=>o.value);
@@ -165,4 +174,61 @@ test('The player search can reach every result without listing thousands of play
   assert.deepEqual(choices(),['','Player 1549']);
   t.change('selection','Player 1549');
   assert.equal(t.api.criteria().selection,'Player 1549');
+});
+
+test('All sports hides the picker and ignores an old saved market on load, switching and reload',()=>{
+  const store=new Map([['sl-board',JSON.stringify({sport:'',sportProfiles:{
+    'sport:':{filters:{dropBasis:'signal',minDrop:18,dropMarket:{quick:'OVER15'}}}
+  }})]]);
+  const t=scanner(store);
+  assert.equal(t.el('drop-market-filter').hidden,true);
+  assert.equal(t.api.active(),false);
+  assert.equal(t.run('F.dropMarket'),null);
+  assert.equal(t.run('F.minDrop'),18);
+  assert.deepEqual(t.ids(),[5,700]);
+  assert.ok(t.el('sport-filter').options.some(o=>o.value==='new_sport'));
+  t.sport('futbol');t.open();t.choose('OVER15');t.open();
+  assert.equal(t.api.active(),true);
+  t.sport('');
+  assert.equal(t.el('dm-extras').hidden,true);
+  assert.equal(t.el('drop-market-filter').hidden,true);
+  t.change('market','TOT');t.choose('1X2');
+  assert.equal(t.api.active(),false);
+  assert.deepEqual(t.ids(),[5,700]);
+  const again=scanner(store);
+  assert.equal(again.api.active(),false);
+  again.sport('futbol');
+  assert.equal(again.api.criteria().quick,'OVER15');
+});
+
+test('Tennis and football use different native lists, with only observed periods and outcomes',()=>{
+  const t=scanner();
+  t.run(`events.push({...fixture,id:22,sport:'tennis'});indexMatches();
+    movesBy={5:[{mtype:'1X2',period:'1H',selection:'DRAW'},{mtype:'COR',period:'FT',selection:'UNDER'}],
+    22:[{mtype:'1X2',period:'FT',selection:'HOME'},{mtype:'1X2',period:'FT',selection:'AWAY'},
+        {mtype:'HDP',period:'set1',selection:'AWAY'}]}`);
+  t.ctx.wideDropRows.facets=()=>({});
+  const choices=id=>t.el('dm-'+id).options.map(o=>o.value);
+  t.sport('futbol');
+  assert.deepEqual(choices('market'),['','1X2','COR']);
+  assert.ok(t.buttons.every(button=>!button.hidden));
+  t.choose('1X2');t.open();
+  t.sport('tennis');
+  assert.equal(t.el('dm-extras').hidden,true);
+  assert.equal(t.api.active(),false);
+  assert.deepEqual(choices('market'),['','1X2','HDP']);
+  assert.equal(t.el('dm-market').options[1].text,'Νικητής αγώνα');
+  assert.ok(t.buttons.slice(1).every(button=>button.hidden));
+  t.change('market','1X2');t.open();
+  assert.deepEqual(choices('period'),['','FT']);
+  assert.deepEqual(choices('selection'),['','HOME','AWAY']);
+  assert.equal(t.el('dm-selection').options[1].text,'Παίκτης 1');
+  t.change('selection','HOME');
+  t.change('market','');
+  assert.equal(t.api.active(),false);
+  t.sport('futbol');
+  assert.equal(t.api.criteria().quick,'1X2');
+  t.run('moveMode="patterns"');t.api.sync();
+  assert.equal(t.el('drop-market-filter').hidden,true);
+  assert.equal(t.api.active(),false);
 });

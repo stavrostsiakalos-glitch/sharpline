@@ -21,9 +21,10 @@ function quote(id,extra={}){
 // Keep the input a little broader than an ordinary server response. A stale
 // page, replay or incomplete quote must still be safe to inspect on the client.
 async function setup(rows,{basis='total',fixture=event,criteria={},sport='',minimum=20,failAfter,options=[]}={}){
-  const calls=[],warnings=[],panel={open:false};
+  const calls=[],warnings=[],clock={now};
   const eventById=new Map([[fixture.id,fixture]]);
-  const env={document:{hidden:false,getElementById:()=>panel},eventById,alertCache:new Map(),renderRows(){},renderDetail(){},
+  const env={document:{hidden:false},eventById,alertCache:new Map(),renderRows(){},renderDetail(){},
+    Date:class extends Date{static now(){return clock.now}},
     dropMarketFilter:{criteria:()=>({market:'',period:'',selection:'',line:null,quick:'',...criteria}),
       matches:()=>true,sync(){}},
     F:{minDrop:minimum,dropBasis:basis},filter:fixture.status,moveMode:'drops',sportFilter:sport,
@@ -37,8 +38,8 @@ async function setup(rows,{basis='total',fixture=event,criteria={},sport='',mini
         range(){return this},
         async abortSignal(signal){
           call.signal=signal;
-          if(name==='market_options')return {data:[]};
           if(name!=='market_prices')throw Error('Unexpected RPC '+name);
+          if(env.response)return env.response;
           if(failAfter!=null&&args.p_before===failAfter)return {error:{message:'unavailable'}};
           const batch=rows.filter(q=>args.p_before==null||q.id<args.p_before)
             .sort((a,b)=>b.id-a.id).slice(0,500);
@@ -50,7 +51,7 @@ async function setup(rows,{basis='total',fixture=event,criteria={},sport='',mini
   const api=env.wideDropRows;
   await api.refresh(true);
   api.index(eventById);
-  return {api,eventById,panel,warnings,requests:calls,calls:calls.filter(c=>c.name==='market_prices'),
+  return {api,eventById,env,clock,warnings,requests:calls,calls:calls.filter(c=>c.name==='market_prices'),
     alerts:(e=fixture,legacy=[])=>Array.from(api.forEvent(e,legacy))};
 }
 
@@ -150,23 +151,77 @@ test('A later page error cannot publish a partial set of prices or remove existi
   assert.deepEqual([...eventById.keys()],[event.id]);
 });
 
-test('The closed filter panel reads no options, then loads additional choices once on demand',async()=>{
-  const options=[{sport:'futbol',market:'TEAM_SHOTS',selections:['OVER','UNDER'],periods:['2H']}];
-  const {api,panel,requests}=await setup([quote(97)],{options});
-  assert.deepEqual(Array.from(api.facets().sport),['futbol']);
+test('All sports ignores saved market criteria without reading options or losing provider sports',async()=>{
+  const criteria={market:'HDP',selection:'AWAY',period:'2H',line:0,quick:'1X2'};
+  const rows=[quote(97),quote(98,{event_id:null,sport:'esports',scope:'esports'})];
+  const {api,env,requests,alerts}=await setup(rows,{criteria});
+  env.dropMarketFilter.matches=()=>false;
+  assert.equal(alerts().length,1);
+  assert.deepEqual(structuredClone(api.facets()),{
+    market:[],period:[],selection:[],sport:['esports','futbol']
+  });
+  assert.deepEqual(requests[0].args.p_filters,{board:true,stage:'pre'});
+  delete criteria.quick;
+  await api.refresh(true);
+  assert.deepEqual(requests[1].args.p_filters,{board:true,stage:'pre'});
+  assert.deepEqual(requests.map(c=>c.name),['market_prices','market_prices']);
+});
+
+test('A selected sport loads its options once per five minutes and narrows outcomes by market',async()=>{
+  const options=[
+    {sport:'futbol',market:'TEAM_SHOTS',selections:['OVER','UNDER'],periods:['2H']},
+    {sport:'futbol',market:'1X2',selections:['DRAW'],periods:['FT']},
+    {sport:'tennis',market:'TEAM_SHOTS',selections:['PLAYER'],periods:['SET1']},
+    {sport:'tennis',market:'ACES',selections:['HOME'],periods:['SET2']}
+  ];
+  const criteria={market:'TEAM_SHOTS'};
+  const {api,env,requests,clock}=await setup([quote(97)],{options,sport:'futbol',criteria});
   assert.deepEqual(requests.map(c=>c.name),['market_prices']);
-  panel.open=true;
-  api.facets();
+  api.facets();api.facets();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.ok(api.facets().market.includes('TEAM_SHOTS'));
-  assert.ok(api.facets().period.includes('2H'));
+  assert.deepEqual(structuredClone(api.facets()),{
+    sport:['futbol','tennis'],market:['1X2','TEAM_SHOTS','TOT'],period:['2H'],selection:['OVER','UNDER']
+  });
+  env.sportFilter='tennis';
+  assert.deepEqual(structuredClone(api.facets()),{
+    sport:['futbol','tennis'],market:['ACES','TEAM_SHOTS'],period:['SET1'],selection:['PLAYER']
+  });
+  env.sportFilter='';
+  assert.deepEqual(structuredClone(api.facets()),{
+    sport:['futbol','tennis'],market:[],period:[],selection:[]
+  });
+  clock.now+=300000;
+  api.facets();
   assert.deepEqual(requests.map(c=>c.name),['market_prices','market_drop_options']);
+  env.sportFilter='tennis';
+  api.facets();api.facets();
+  assert.deepEqual(requests.map(c=>c.name),['market_prices','market_drop_options','market_drop_options']);
+});
+
+test('Switching to All sports hides the previous partial board and ignores a late sport response',async()=>{
+  const {api,env,requests,alerts}=await setup([quote(97)],{sport:'futbol',criteria:{market:'TOT'}});
+  assert.deepEqual(alerts().map(a=>a.line),[1.5]);
+  let release;
+  env.response=new Promise(resolve=>{release=resolve});
+  const slow=api.refresh(true);
+  const old=requests.at(-1);
+  env.sportFilter='';
+  env.response={data:[quote(98,{line:2.5})]};
+  const fresh=api.refresh(true);
+  assert.equal(alerts().length,0);
+  await fresh;
+  assert.equal(old.signal.aborted,true);
+  assert.deepEqual(requests.at(-1).args.p_filters,{board:true,stage:'pre'});
+  assert.deepEqual(alerts().map(a=>a.line),[2.5]);
+  release({data:[quote(99,{line:3.5})]});
+  await slow;
+  assert.deepEqual(alerts().map(a=>a.line),[2.5]);
 });
 
 test('An ordinary market filter preserves numeric zero and does not reuse a preset',async()=>{
   const criteria={market:'HDP',selection:'AWAY',period:'2H',line:0};
-  const {calls}=await setup([],{criteria});
-  assert.deepEqual(calls[0].args.p_filters,{board:true,stage:'pre',...criteria});
+  const {calls}=await setup([],{criteria,sport:'futbol'});
+  assert.deepEqual(calls[0].args.p_filters,{board:true,stage:'pre',sport:'futbol',...criteria});
 });
 
 test('Expired quotes, future confirmations and unknown total lines stay off the board',async()=>{

@@ -85,22 +85,24 @@
             <option value="recent">Πιο πρόσφατα</option>
             <option value="largest">Μεγαλύτερη πτώση</option>
           </select>
-          <details id="drop-market-filter" hidden>
-            <summary>Όλες οι αγορές</summary>
-            <div class="dm-quick" role="group" aria-label="Γρήγορες επιλογές αγοράς">
-              <button type="button" data-quick="">Όλες οι αγορές</button>
-              <button type="button" data-quick="1X2">1H 1X2</button>
-              <button type="button" data-quick="OVER15">1H Over 1.5</button>
+          <div id="drop-market-filter" hidden>
+            <select id="dm-market" aria-label="Αγορά πτώσης"><option value="">Όλες οι αγορές</option></select>
+            <button type="button" id="dm-toggle" aria-controls="dm-extras" aria-expanded="false">Περίοδος &amp; σημείο</button>
+            <div id="dm-extras" hidden>
+              <div class="dm-quick" role="group" aria-label="Γρήγορες επιλογές αγοράς">
+                <button type="button" data-quick="">Καθαρισμός</button>
+                <button type="button" data-quick="1X2">1H 1X2</button>
+                <button type="button" data-quick="OVER15">1H Over 1.5</button>
+              </div>
+              <input id="dm-search" type="search" aria-label="Αναζήτηση στη λίστα αγορών" placeholder="Αναζήτηση στη λίστα αγορών" aria-controls="dm-market" autocomplete="off" hidden>
+              <div class="dm-fields">
+                <select id="dm-period" aria-label="Περίοδος αγώνα"></select>
+                <input id="dm-line" aria-label="Ακριβής γραμμή" placeholder="Ακριβής γραμμή" step="any" type="number">
+                <input id="dm-pick-search" type="search" aria-label="Αναζήτηση παίκτη, ομάδας ή σημείου" placeholder="Αναζήτηση παίκτη, ομάδας ή σημείου" aria-controls="dm-selection" autocomplete="off" hidden>
+                <select id="dm-selection" aria-label="Σημείο αγοράς"></select>
+              </div>
             </div>
-            <input id="dm-search" type="search" aria-label="Αναζήτηση στη λίστα αγορών" placeholder="Αναζήτηση στη λίστα αγορών" aria-controls="dm-market" autocomplete="off" hidden>
-            <div class="dm-fields">
-              <select id="dm-market" aria-label="Αγορά πτώσης"></select>
-              <select id="dm-period" aria-label="Περίοδος αγώνα"></select>
-              <input id="dm-pick-search" type="search" aria-label="Αναζήτηση παίκτη, ομάδας ή σημείου" placeholder="Αναζήτηση παίκτη, ομάδας ή σημείου" aria-controls="dm-selection" autocomplete="off" hidden>
-              <select id="dm-selection" aria-label="Σημείο αγοράς"></select>
-              <input id="dm-line" aria-label="Ακριβής γραμμή" placeholder="Ακριβής γραμμή" step="any" type="number">
-            </div>
-          </details>
+          </div>
           <small id="market-retry" role="status" hidden></small>
           <span id="worldTotal"></span>
         </div>
