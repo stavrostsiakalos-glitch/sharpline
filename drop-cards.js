@@ -1,16 +1,23 @@
 // Reuse each row's own price path. No quote lookup per bookmaker or fixture.
 const groupedLeads=new WeakMap();
-function marketDrops(e,alerts,minimum=1){
+function marketDrops(e,alerts,minimum=1,accept){
   const ready=groupedLeads.get(alerts);
   if(ready)return ready;
   if(!alerts.length)return [];
   const cutoff=worldOn()&&!expandedDropHistory()?Date.now()-86400000:-Infinity;
-  return dropGroups.collect(alerts,minimum,row=>{
+  const groups=dropGroups.collect(alerts,minimum,row=>{
     if(Date.parse(row.ts)<cutoff)return false;
     const past=row.fixtureSnapshot,source=eventById.get(row.sourceId);
     if(past&&source&&sourcesFor(e).length>1&&!fixtureGroups.sameFixture(past,source))return false;
-    return !past||withinSelection(past);
+    return (!past||withinSelection(past))&&(!accept||accept(row));
   });
+  // A confirmation can lose a participant when its price rebounds.
+  if(accept)for(const group of groups){
+    if(group.rows.length===1&&group.lead.patterns?.includes('multi-book')){
+      group.rows[0]=group.lead={...group.lead,patterns:group.lead.patterns.filter(t=>t!=='multi-book')};
+    }
+  }
+  return groups;
 }
 function companyDrop(row){
   const name=bookName(row.book),path=pricePaths.get(row);

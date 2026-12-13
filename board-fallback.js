@@ -5,9 +5,9 @@ const boardFallback=(()=>{
   const validTime=t=>Number.isSafeInteger(t)&&t>0&&t<=Date.now()&&Date.now()-t<ttl;
   const clean=(s,n)=>typeof s==='string'?s.replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,n):'';
   const shown=new WeakMap();
-  let savedScope,attempt=0;
+  let savedScope,attempt=0,partial=false;
 
-  function summarize(event){
+  function summarize(event,total){
     const lead=boardAlerts(event)[0],fixture=displayFixture(lead?.fixtureSnapshot||event);
     const home=clean(fixture.home,120),away=clean(fixture.away,120);
     if(!home||!away)return null;
@@ -19,18 +19,25 @@ const boardFallback=(()=>{
     if(!Number.isFinite(time)||!Number.isFinite(from)||!(from>to&&to>1))return row;
     const phase=lead.stage==='pre'?'Pre-match':lead.stage==='live'?'Live':'';
     row.market=clean([phase,marketText(lead,fixture)].filter(Boolean).join(' · '),180);
+    const path=total&&pricePaths.get(lead);
+    if(path){
+      row.price=clean([path.latestAt?slText('σύνολο'):slText('Στο σήμα'),archiveStamp(path.latestAt||time),bookName(lead.book),
+        path.first.toFixed(2)+' → '+path.end.toFixed(2)+' ('+pricePaths.signed(path.total)+')'].join(' · '),180);
+      return row;
+    }
     row.price=clean([slText('Στο σήμα'),archiveStamp(time),bookName(lead.book),
       from.toFixed(2)+' → '+to.toFixed(2)].join(' · '),180);
     return row;
   }
 
-  function remember(list,stamp,scope){
+  function remember(list,stamp,scope,scanning=false,total=false){
     if(!validTime(stamp)||!Array.isArray(list)||typeof scope!=='string'||scope.length>8192)return;
     const now=Date.now();
-    if(scope===savedScope&&now-attempt<15000)return;
-    savedScope=scope;attempt=now;
+    if(scope===savedScope&&now-attempt<15000&&(!partial||scanning))return;
+    if(scanning&&read(scope)?.rows.length>list.length)return;
+    savedScope=scope;attempt=now;partial=scanning;
     try{
-      const rows=list.slice(0,limit).map(summarize).filter(Boolean);
+      const rows=list.slice(0,limit).map(e=>summarize(e,total)).filter(Boolean);
       const raw=JSON.stringify({version,stamp,scope,locale:slLocale,rows});
       if(raw.length<=maxSize)localStorage.setItem(key,raw);
     }catch{} // Storage can be full or denied. The live board works independently.
