@@ -17,6 +17,19 @@ function panel(filters={books:null}){
   ].join('\n'),c);
   return c;
 }
+test('Vendor aliases count once, stay individually selectable and keep regional feeds',()=>{
+  const c=panel();
+  for(const [a,b] of [['ONEXBET','1XBET'],['SPORT888','888SPORT'],['BETFAIR_EX','BETFAIR'],
+                      ['BETONLINEAG','BETONLINE'],['THESCOREBET','THESCORE']]){
+    assert.equal(c.bookmakerCount(['PL_'+a,'OL_'+b]),1);
+    c.selectBooks(['PL_'+a],false,false);
+    assert.equal(c.bookOn('OL_'+b),true);
+  }
+  assert.equal(c.bookmakerCount(['PL_ONEXBET','1XBET','OL_1XBET']),1);
+  assert.equal(c.bookmakerCount(['PL_SUPERBET_RO','PL_SUPERBET_PL']),2);
+  c.registerFeedBooks([{book:'PL_ONEXBET',label:'Onexbet',feed:'PropLine'}]);
+  assert.equal(c.bookName('PL_ONEXBET'),'1xBet · PropLine');
+});
 test('All mode remembers exclusions only, while explicit selections survive discovery',()=>{
   const c=panel();
   c.selectBooks(['PL_LOCAL','OL_LOCAL'],false,false);
