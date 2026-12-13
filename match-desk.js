@@ -16,11 +16,29 @@ function groupsForDesk(rows) {
   return groups;
 }
 
-function freshQuote(r) {
+function freshQuote(r,now=Date.now()) {
   if(!r.seen_at) return false;
+  if(r.book==='PINNACLE_OL'){
+    return [r.source_at,r.seen_at].every(ts=>{
+      const age=now-Date.parse(ts);
+      return age>=-5000 && age<quoteFreshMs(r.book);
+    });
+  }
   const stamp=Date.parse(r.source_at || r.seen_at);
-  const age=Date.now()-stamp;
+  const age=now-stamp;
   return age>=-5000 && age<=quoteFreshMs(r.book);
+}
+
+// Do not mix partial snapshots or stitch prices across a paired fixture.
+function activeDeskQuotes(rows,now=Date.now()){
+  const trial=rows.filter(r=>r.book==='PINNACLE_OL');
+  if(!trial.length)return rows;
+  const complete=trial.length===3 && new Set(trial.map(r=>r.selection)).size===3 &&
+    trial.every(r=>r.event_id===trial[0].event_id && r.seen_at===trial[0].seen_at &&
+      r.source_at===trial[0].source_at && r.stage==='pre' && r.sourceStatus==='pre' &&
+      Date.parse(r.kickoff)>now && r.period==='FT' && r.mtype==='1X2' && r.line==null &&
+      ['HOME','DRAW','AWAY'].includes(r.selection) && r.odds>1 && r.odds<1000 && freshQuote(r,now));
+  return complete ? rows : rows.filter(r=>r.book!=='PINNACLE_OL');
 }
 
 function quotePhase(stage,ts,source,book) {
@@ -33,9 +51,10 @@ function quotePhase(stage,ts,source,book) {
   return `${slText('Άγνωστη φάση ·')} `+bookName(book);
 }
 
-function renderDeskControls() {
+function renderDeskControls(keepHistory=false) {
   const el=document.getElementById('market-desk');
   if (!el) return;
+  const history=keepHistory && el.querySelector('#desk-history'), previousKey=desk.key;
   const historyExpanded=!!el.querySelector('#desk-history details[open]');
   const groups=groupsForDesk(desk.rows);
   if (!groups.size) { el.textContent=slText('Δεν υπάρχουν καταγεγραμμένες αποδόσεις για τον αγώνα.'); return; }
@@ -45,8 +64,9 @@ function renderDeskControls() {
   const rows=[...groups.get(desk.key).values()].sort((a,b)=>Number(freshQuote(b))-Number(freshQuote(a)) || Date.parse(b.ts)-Date.parse(a.ts) || bookName(a.book).localeCompare(bookName(b.book)));
   if (!rows.some(r=>r.book===desk.book)) desk.book='';
   const operators=bookmakerCount(rows.map(r=>r.book));
+  const trial=rows.find(r=>r.book==='PINNACLE_OL');
   const quoteRows=rows.map(r=>`<tr><th scope="row"><i style="background:${bookColor(r.book)}"></i>${escapeText(bookName(r.book))}</th>
-      <td>${num(r.odds)}</td><td>${clockTime(r.quote_at||r.ts)}</td><td class="${freshQuote(r)?'':'old-quote'}">${r.seen_at ? clockTime(r.source_at || r.seen_at)+(freshQuote(r)?'':` ${slText('· παλαιότερη καταγραφή')}`):'—'}</td></tr>`).join('');
+      <td>${num(r.odds)}</td><td>${r===trial?'—':clockTime(r.quote_at||r.ts)}</td><td class="${freshQuote(r)?'':'old-quote'}">${r===trial?shownTime(r.seen_at):r.seen_at ? clockTime(r.source_at || r.seen_at)+(freshQuote(r)?'':` ${slText('· παλαιότερη καταγραφή')}`):'—'}</td></tr>`).join('');
   el.innerHTML=`<label class="contract-select">${slText('Επιλογή αγοράς')}
     <select id="desk-contract">${options.map(([k,rs])=>`<option value="${escapeText(k)}" ${k===desk.key?'selected':''}>${escapeText(contractLabel([...rs.values()][0]))} (${bookmakerCount([...rs.keys()])})</option>`).join('')}</select></label>
     <div class="desk-summary"><h3>${slText('Ιστορικό αποδόσεων')}</h3>
@@ -54,11 +74,13 @@ function renderDeskControls() {
     <div id="desk-history" aria-live="polite"></div>
     <div class="desk-summary"><h3>${slText('Τελευταίες αποδόσεις')}</h3><span>${operators} ${operators===1?slText('στοιχηματική'):slText('στοιχηματικές')}${rows.length>operators?' · '+rows.length+` ${slText('πηγές')}`:''}</span></div>
     <table class="desk-table"><thead><tr><th>${slText('Στοιχηματική')}</th><th>${slText('Απόδοση')}</th><th title="${slText('Ώρα αλλαγής στην πηγή ή πρώτη καταγραφή της αλλαγής')}">${slText('Ώρα αλλαγής')}</th><th>${slText('Ώρα καταγραφής')}</th></tr></thead><tbody>${quoteRows}</tbody></table>
+    ${trial?`<div class="chart-key">${slText('OddsLink · 1Χ2 πριν την έναρξη · Έλεγχος ανά ώρα, μόνο για σύγκριση.')} ${slText('Πηγή')} ${shownTime(trial.source_at)}</div>`:''}
     ${rows.some(r=>r.book==='BET365_5D')?`<div class="chart-key">${slText('bet365 · 5DollarFootballAPI · Η ώρα δείχνει πότε καταγράψαμε την αλλαγή. Η εταιρεία δεν δίνει ακριβή ώρα αλλαγής.')}</div>`:''}
     ${rows.some(r=>BOOKS[r.book]?.via==='PropLine')?`<div class="chart-key">${slText('Ελληνικές εταιρείες · PropLine · Μόνο πριν την έναρξη · Οι αποδόσεις έχουν μετατραπεί σε δεκαδικές.')}</div>`:''}`;
   el.querySelector('#desk-contract').onchange=e=>{desk.key=e.target.value; desk.book=''; renderDeskControls();};
   el.querySelector('#desk-range').onchange=e=>{desk.minutes=Number(e.target.value); loadHistory();};
-  loadHistory(historyExpanded);
+  if(history && previousKey===desk.key)el.querySelector('#desk-history').replaceWith(history);
+  else loadHistory(historyExpanded);
 }
 
 async function paged(query) {
@@ -77,7 +99,8 @@ async function loadHistory(expanded=false) {
   if (!area || !desk.key) return;
   const rev=++desk.history;
   const [phase,period,mtype,selection,line]=JSON.parse(desk.key);
-  const scope=desk.rows.filter(r=>contract(r)===desk.key);
+  const scope=desk.rows.filter(r=>!BOOKS[r.book]?.comparisonOnly && contract(r)===desk.key);
+  if(!scope.length){area.textContent=slText('Καμία καταγραφή στο επιλεγμένο διάστημα.');return;}
   const sources=new Map();
   for(const row of scope){
     if(!sources.has(row.event_id))sources.set(row.event_id,new Map());
@@ -307,38 +330,76 @@ function paintTicks(canvas, ticks, start, end, changes=[]) {
 
 function eventIds(id) { return pairedEvents.has(id)?[id,pairedEvents.get(id)]:[id]; }
 
+function renderDeskPrices(e,keepHistory=false){
+  clearTimeout(desk.expiry);
+  const rows=desk.rows;
+  renderLeadQuote(e);
+  renderDeskControls(keepHistory);
+  const comparison=document.getElementById('all-quotes'), priorOpen=!!comparison.querySelector('details[open]');
+  comparison.innerHTML=compareCard(rows,e);
+  if(priorOpen && comparison.firstElementChild)comparison.firstElementChild.open=true;
+  // The desk can stay open through an outage. Expire this snapshot even if refresh fails.
+  const trial=rows.filter(r=>r.book==='PINNACLE_OL');
+  if(!trial.length)return;
+  const until=Math.min(...trial.map(r=>Math.min(Date.parse(r.kickoff),
+    Math.min(Date.parse(r.source_at),Date.parse(r.seen_at))+quoteFreshMs(r.book))));
+  desk.expiry=setTimeout(()=>{
+    if(desk.rows!==rows || !comparison.isConnected)return;
+    desk.rows=activeDeskQuotes(rows);
+    renderDeskPrices(e,true);
+  },Math.max(1,until-Date.now()));
+}
+
 async function openDesk(e, refresh=false) {
   const el=document.getElementById('market-desk');
   if (!el) return;
-  const ids=eventIds(e.id), sourceKey=ids.join(',');
+  const ids=[...new Set(eventIds(e.id))], sourceKey=ids.join(',');
   if (desk.id===e.id && desk.sourceKey===sourceKey && !refresh && el.dataset.ready) return;
   if (desk.id!==e.id || desk.sourceKey!==sourceKey) {desk.rows=[]; desk.key=null; desk.book='';}
   desk.id=e.id; desk.sourceKey=sourceKey;
   const rev=++desk.revision;
   ++desk.history;
   if (desk.observer) desk.observer.disconnect();
+  const eligible=typeof optionalOddsLink==='function' && e.status==='pre' && footballSports.has(e.sport) && Date.parse(e.start_ts)>Date.now()
+    && ids.length<=2 && ids.every(id=>Number.isSafeInteger(id) && id>0);
+  let trial=null;
+  const pending=eligible ? optionalOddsLink('oddslink_compare',{p_events:ids}).then(rows=>{trial=rows}) : null;
   try {
     const [quotes,metadata]=await Promise.all([paged(()=>sb.from('latest').select('event_id,book,period,mtype,selection,line,odds,ts,seen_at,source_at,stage,quote_at')
       .in('event_id',ids).order('event_id').order('book').order('period').order('mtype').order('selection')), sb.from('events').select('id,start_ts,status,ext_key').in('id',ids)]);
     if(metadata.error) throw metadata.error;
     const sources=new Map(metadata.data.map(source=>[source.id,source]));
-    const rows=quotes.map(row=>{
+    const prepare=row=>{
       const source=sources.get(row.event_id);
-      const kickoff=source?.start_ts;
+      let kickoff=source?.start_ts;
+      if(row.book==='PINNACLE_OL'){
+        // The provider, the matched event and its paired fixture can start minutes apart.
+        for(const candidate of [row.expires_at,e.start_ts]){
+          if(Date.parse(candidate)<Date.parse(kickoff))kickoff=candidate;
+        }
+      }
       const phase=quotePhase(row.stage,row.source_at||row.seen_at||row.ts,source,row.book);
       return {...row,fixture:e,phase,kickoff,sourceStatus:source?.status,rawLine:row.line,line:selectionLine(row.book,row.mtype,row.selection,row.line,source?.ext_key)};
-    });
+    };
     if (rev!==desk.revision || !el.isConnected) return;
-    desk.rows=rows;renderLeadQuote(e);
+    const base=quotes.filter(row=>row.book!=='PINNACLE_OL').map(prepare);
+    const combined=()=>trial?.length===3 && trial.every(row=>ids.includes(row.event_id))
+      ? activeDeskQuotes(base.concat(trial.map(prepare))) : base;
+    const rows=desk.rows=combined();
     if(!desk.key){
       const alert=detailAlerts(e)[0];
       const row=alert && rows.find(r=>r.period===alert.period && r.mtype===alert.mtype && r.selection===alert.selection &&
         r.line===alert.line && ({pre:'Pre-match',live:'Live'}[alert.stage]===r.phase));
       if(row) desk.key=contract(row);
     }
-    el.dataset.ready='true'; renderDeskControls();
-    const comparison=document.getElementById('all-quotes'), priorOpen=!!comparison.querySelector('details[open]');
-    comparison.innerHTML=compareCard(rows,e);
-    if(priorOpen && comparison.firstElementChild)comparison.firstElementChild.open=true;
+    el.dataset.ready='true'; renderDeskPrices(e);
+    // A slow trial read can only augment the same open match. Keep the existing chart.
+    if(pending && !trial)void pending.then(()=>{
+      if(rev!==desk.revision || !el.isConnected)return;
+      const merged=combined();
+      if(merged.length===base.length)return;
+      desk.rows=merged;
+      renderDeskPrices(e,true);
+    });
   } catch {if (rev===desk.revision && el.isConnected) el.textContent=slText('Δεν φορτώθηκαν οι αποδόσεις του αγώνα.');}
 }

@@ -79,6 +79,8 @@
   "Μόνο συμβάντα": "Events only",
   "Πρώτη τιμή": "First price",
   "Ώρα τιμής": "Observed",
+  "ανά ώρα": "hourly",
+  "OddsLink · 1Χ2 πριν την έναρξη · Έλεγχος ανά ώρα, μόνο για σύγκριση.": "OddsLink · Pre-match 1X2 · Checked hourly for comparison only.",
   "6 ώρες": "6 hours",
   "Αναζήτηση αγώνα": "Find a match",
   "Με τιμές": "With odds",

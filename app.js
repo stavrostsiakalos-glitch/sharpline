@@ -9,6 +9,7 @@ const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sha
   '1XBET':{name:'1xBet',you:true}, '22BET':{name:'22Bet',you:true},
   STOIXIMAN:{name:'Stoiximan',freshMs:600000,via:'PropLine'}, NOVIBET:{name:'Novibet',freshMs:600000,via:'PropLine'},
   PINNACLE_PL:{name:'Pinnacle · PropLine',freshMs:600000,via:'PropLine World'},
+  PINNACLE_OL:{name:'Pinnacle · OddsLink',freshMs:75*60000,via:'OddsLink',comparisonOnly:true},
   UNIBET:{name:'Unibet',freshMs:600000,via:'PropLine World'}, SAZKA:{name:'Sazka',freshMs:600000,via:'PropLine World'},
   BETMGM:{name:'BetMGM',freshMs:600000,via:'PropLine World'},
   BET365_5D:{name:'bet365 · 5DollarFootballAPI',freshMs:600000,via:'5DollarFootballAPI'},
@@ -131,6 +132,7 @@ function lineKind(x){ const f=Math.abs(+x)%1; if(f<0.12||f>0.88) return 'W'; if(
 function normSig(r){ return {book:r.book,mtype:r.mtype,selection:r.selection,
   line:(r.line!=null?r.line:(r.line_to!=null?r.line_to:r.line_from)),odds_from:r.odds_from,pct:r.pct, lineChanged:r.line_from!=null && r.line_to!=null && +r.line_from!==+r.line_to}; }
 function passMarket(o,sport){
+  if(BOOKS[o.book]?.comparisonOnly)return false;
   if(worldOn())return true;
   if(!bookOn(o.book)) return false;
   if(!F.markets.includes(o.mtype)) return false;
@@ -344,7 +346,7 @@ function pingNew(list,notify){
 }
 
 const BOOKCOLOR={PINNACLE:'#E9BC63',SBOBET:'#4A90D9',CROWN:'#C94FA0',M8BET:'#E0732F',NOVA88:'#3FA66A',HKJC:'#9B6FE0',MACAU:'#D14B4B','1XBET':'#2E74C6','22BET':'#2E74C6',BET365:'#7B4FB0',BET365_MOVI:'#A27CE5',PANDA:'#E24AA0',FB:'#E0732F',BTI:'#6B7280',TSPORTS:'#2E74C6',SABA:'#2AA198',UG:'#B58900',WBET:'#859900',STOIXIMAN:'#1F9D64',NOVIBET:'#C0392B',PAMESTOIXIMA:'#CE8321',PINNACLE_PL:'#E9BC63',BET365_5D:'#B093EE',BETMGM:'#BFA567',BOVADA:'#D1676D',UNIBET:'#56B773',SAZKA:'#DCB542'};
-const bookColor=b=>BOOKCOLOR[b]||'#8A98A6';
+const bookColor=b=>BOOKCOLOR[b]||BOOKCOLOR[bookmakerIdentity(b)]||'#8A98A6';
 const hhmm=ts=>ts?athens.hhmm(ts):'';
 
 function recordedStage(source,ts,row){
@@ -619,6 +621,7 @@ function compareCard(rows,fixture){
     const cells=bookset.map(b=>groups[k][b]);
     const label=escapeText(A[4]+' · '+marketText({period:A[3],mtype:mt,selection:sel,line:ln===''?null:ln},fixture));
     const tds=cells.map(c=>{ if(!c) return '<td class="r num faint">—</td>';
+      if(c.book==='PINNACLE_OL')return `<td class="r num" title="${slText('Ώρα καταγραφής')} ${shownTime(c.seen_at)}">${num(c.odds)}<br><small>${slText('Πηγή')} ${shownTime(c.source_at)}</small></td>`;
       const o=+c.odds; return `<td title="${slText('Τελευταία αλλαγή')} ${clockTime(c.quote_at||c.ts)}${c.source_at?' · '+slText('Ώρα καταγραφής')+' '+clockTime(c.source_at):''}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
     return `<tr><td class="mkcol">${label}</td>${tds}</tr>`;}).join('');
   return `<details class="card comparison"><summary>${slText('Πίνακας ανά στοιχηματική (')}${bookmakerCount(bookset)})</summary>
@@ -730,7 +733,7 @@ function detailAlerts(e){
 function renderLeadQuote(e,alert=detailAlerts(e)[0]){
   const target=document.getElementById('lead-latest');
   if(!target)return;
-  if(archivedSignal(alert) || (alert?.stage==='pre' && historicalPre(e)) || (alert?.stage==='live' && !activeLive(e))){target.hidden=true;target.textContent='';return;}
+  if(BOOKS[alert?.book]?.comparisonOnly || archivedSignal(alert) || (alert?.stage==='pre' && historicalPre(e)) || (alert?.stage==='live' && !activeLive(e))){target.hidden=true;target.textContent='';return;}
   const phase={pre:'Pre-match',live:'Live'}[alert?.stage];
   const firstObservation=Date.parse(alert?.observedAt || alert?.collectedAt || alert?.ts);
   const source=eventById.get(alert?.sourceId);
@@ -1077,7 +1080,7 @@ function buildFilterPanel(){
   for(const id in signalsBy) signalsBy[id].forEach(s=>seen.add(s.book));
   for(const rows of Object.values(movesBy)) rows.forEach(s=>seen.add(s.book));
   desk.rows.forEach(s=>seen.add(s.book));
-  const books=[...seen];
+  const books=[...seen].filter(b=>!BOOKS[b]?.comparisonOnly);
   const bk=books.map(b=>fchip('fbk',b,bookName(b),bookOn(b))).join('');
   const mk=[['HDP',slText('Χάντικαπ')],['TOT',slText('Σύνολα (Over/Under)')],['1X2',slText('Τελικό αποτέλεσμα (1Χ2)')],['HTFT',slText('Ημίχρονο / Τελικό')+' (1/2 · 2/1)'],['COR',slText('Κόρνερ')],['CRD',slText('Κάρτες')]].map(a=>fchip('fmk',a[0],a[1],F.markets.includes(a[0]))).join('');
   const lt=[['Q',slText('Τέταρτα (0.25, 0.75)')],['H',slText('Μισές (0.5, 1.5)')],['W',slText('Ακέραιες (0, 1, 2)')]].map(a=>fchip('flt',a[0],a[1],F.lineTypes.includes(a[0]))).join('');

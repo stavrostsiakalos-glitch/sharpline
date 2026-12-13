@@ -6,7 +6,7 @@ function quoteNumber(value) {
 
 function bookmakerIdentity(book) {
   const code = String(book || '').trim().toUpperCase();
-  return ['BET365_MOVI','BET365_5D'].includes(code) ? 'BET365' : code === 'PINNACLE_PL' ? 'PINNACLE' : code;
+  return ['BET365_MOVI','BET365_5D'].includes(code) ? 'BET365' : ['PINNACLE_PL','PINNACLE_OL'].includes(code) ? 'PINNACLE' : code;
 }
 
 // A lower quote can corroborate another book from its observation until it
