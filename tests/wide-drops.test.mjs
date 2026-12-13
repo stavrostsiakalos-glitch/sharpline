@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
 const script=readFileSync(new URL('../wide-drops.js',import.meta.url),'utf8');
+const catalogue=readFileSync(new URL('../market-catalogue.js',import.meta.url),'utf8');
 const now=Date.now(),stamp=seconds=>new Date(now+seconds*1000).toISOString();
 const event={id:44,sport:'futbol',home:'América',away:'Juventud',league:'Cup',
   start_ts:stamp(1800),status:'pre',updated_at:stamp(-4)};
@@ -20,7 +21,7 @@ function quote(id,extra={}){
 
 // Keep the input a little broader than an ordinary server response. A stale
 // page, replay or incomplete quote must still be safe to inspect on the client.
-async function setup(rows,{basis='total',fixture=event,criteria={},sport='',minimum=20,failAfter,options=[]}={}){
+async function setup(rows,{basis='total',fixture=event,criteria={},sport='',minimum=20,failAfter,options=[],realCatalogue=false}={}){
   const calls=[],warnings=[],clock={now};
   const eventById=new Map([[fixture.id,fixture]]);
   const env={document:{hidden:false},eventById,alertCache:new Map(),renderRows(){},renderDetail(){},
@@ -47,6 +48,7 @@ async function setup(rows,{basis='total',fixture=event,criteria={},sport='',mini
         }
       };
     }}};
+  if(realCatalogue)vm.runInNewContext(catalogue,env);
   vm.runInNewContext(script,env);
   const api=env.wideDropRows;
   await api.refresh(true);
@@ -222,6 +224,62 @@ test('An ordinary market filter preserves numeric zero and does not reuse a pres
   const criteria={market:'HDP',selection:'AWAY',period:'2H',line:0};
   const {calls}=await setup([],{criteria,sport:'futbol'});
   assert.deepEqual(calls[0].args.p_filters,{board:true,stage:'pre',sport:'futbol',...criteria});
+});
+
+test('Real catalogue folds alias menus within sport and market while the board preserves raw price identities',async()=>{
+  const options=[
+    ['BTTS',['yes','NO'],'FT'],['both_teams_to_score',['YES','No'],'1H'],
+    ['G19',['T180','T181'],'2H'],['group 10150',['Yes'],'FT'],
+    ['G15',['T11','T12'],'FT'],['G62',['T13','T14'],'1H'],
+    ['G99',['T3827','T3828'],'FT'],['15|2-1',['OVER'],'2-1']
+  ].map(([market,selections,p])=>({sport:'futbol',market,selections,periods:[p]}));
+  options.push({sport:'tennis',market:'group 130107',selections:['Over'],periods:['SET1']});
+  const rows=[quote(4,{feed:'1xBet',book:'1XBET',market:'G15',selection:'T11',period:'FT'}),
+    quote(5,{feed:'1xBet',book:'1XBET',market:'G62',selection:'T13'})];
+  const criteria={};
+  const {api,requests,alerts}=await setup(rows,{options,sport:'futbol',criteria,realCatalogue:true});
+  api.facets();await new Promise(resolve=>setImmediate(resolve));
+  const menu=()=>structuredClone(api.facets());
+  assert.deepEqual(menu().market.sort(),['ASIAN_GOALS','AWAY_GOALS','BTTS','HOME_GOALS']);
+  assert.deepEqual(alerts().map(a=>[a.mtype,a.selection]).sort(),[['G15','T11'],['G62','T13']]);
+  criteria.market='BTTS';criteria.selection='YES';
+  assert.deepEqual(menu().selection.sort(),['NO','YES']);
+  assert.deepEqual(menu().period.sort(),['1H','2H','FT']);
+  await api.refresh(true);
+  const f=requests.at(-1).args.p_filters;
+  assert.ok(['BTTS','both_teams_to_score','G19','group 10150'].every(key=>f.markets.includes(key)));
+  assert.ok(['YES','Yes','yes','T180'].every(key=>f.selections.includes(key)));
+  assert.ok(!f.selections.includes('T181'));
+  for(const [market,group,side,otherGroup,otherSide,p] of [
+    ['HOME_GOALS','G15','T11','G62','T13','FT'],['AWAY_GOALS','G62','T13','G15','T11','1H']
+  ]){
+    Object.assign(criteria,{market,selection:'OVER'});
+    assert.deepEqual(menu().period,[p]);
+    assert.deepEqual(menu().selection.sort(),['OVER','UNDER']);
+    await api.refresh(true);
+    const filter=requests.at(-1).args.p_filters;
+    assert.ok(filter.markets.includes(group)&&!filter.markets.includes(otherGroup));
+    assert.ok(filter.selections.includes(side)&&!filter.selections.includes(otherSide));
+    assert.equal(filter.score_group,undefined);
+  }
+});
+
+test('Real catalogue requests score-aware goal and handicap groups without losing stage, line or threshold',async()=>{
+  for(const [market,selection,line,scoreGroup,group,type] of [
+    ['HDP','AWAY',0,'12','G2854','T3830'],['ASIAN_GOALS','OVER',1.5,'15','G99','T3827']
+  ]){
+    const criteria={market,selection,line,period:'2-1'};
+    const {calls}=await setup([],{realCatalogue:true,sport:'futbol',criteria,minimum:18.75,basis:'signal'});
+    const {p_filters:f,p_min,p_metric}=calls[0].args;
+    assert.equal(p_min,18.75);assert.equal(p_metric,'step');
+    assert.equal(f.board,true);assert.equal(f.sport,'futbol');assert.equal(f.stage,'pre');
+    assert.equal(f.line,line);assert.equal(f.period,'2-1');
+    assert.equal(f.score_group,scoreGroup);
+    assert.ok(f.markets.includes(group)&&f.markets.includes(market));
+    assert.ok(f.selections.includes(type)&&f.selections.includes(selection));
+    assert.ok(!f.markets.includes('G15')&&!f.markets.includes('correct_score'));
+    assert.ok(!('market' in f)&&!('selection' in f));
+  }
 });
 
 test('Expired quotes, future confirmations and unknown total lines stay off the board',async()=>{

@@ -17,7 +17,7 @@ $$;
 do $test$
 declare base jsonb:='[{},{"line":1.25},{"period":"FT"},{"subject":"home"},{"variant":"cards"},
  {"line":null,"market":"1X2","selection":"HOME"},{"line":null,"market":"1X2","selection":"AWAY"}]';
- fresh jsonb; result integer;
+ fresh jsonb; result integer; bad jsonb;
 begin
  if pg_temp.market_feed_enabled('5Dollar') then raise exception 'default opt in';end if;
  insert into pg_temp.market_feed_switches values('5Dollar',true);
@@ -151,6 +151,88 @@ begin
     (select count(*) from pg_temp.market_prices('{"market":"MoviOdds 50461"}'))<>1 or
     jsonb_array_length(pg_temp.market_drop_options(null,'{"provider_id":"other"}'))<>3
  then raise exception 'native display groups';end if;
+ if (select count(distinct variant) from pg_temp.market_prices(
+      '{"markets":["MoviOdds 50404","MoviOdds 50461"],"selections":["Yes"]}'))<>3 or
+    (select count(*) from pg_temp.market_prices('{"markets":["MoviOdds 10143"]}'))<>1 or
+    exists(select from pg_temp.market_prices('{"markets":["Lima","Cusco"]}'))
+ then raise exception 'market lists must use the projected native key';end if;
+
+ fresh:='[{"market":"G19","selection":"T180","line":null},
+          {"market":"BTTS","selection":"YES","line":null},
+          {"market":"both_teams_to_score","selection":"Yes","line":null},
+          {"market":"BTTS","selection":"NO","line":null},
+          {"market":"other","selection":"YES","line":null}]';
+ perform pg_temp.record_market_batch('InferSports',pg_temp.sample_market(fresh,30,'{"provider_id":"aliases"}'));
+ fresh:=jsonb_set(fresh,'{0,odds}','1.5');
+ perform pg_temp.record_market_batch('InferSports',pg_temp.sample_market(fresh,20,'{"provider_id":"aliases"}'));
+ -- Place the target rows behind a full page of unrelated, newer contracts.
+ perform pg_temp.record_market_batch('InferSports',pg_temp.sample_market(
+   (select jsonb_agg(jsonb_build_object('line',i)) from generate_series(1,60) i),10,'{"provider_id":"newer"}'));
+ if (select count(*) from pg_temp.market_prices(
+      '{"markets":["G19","both_teams_to_score","BTTS","BTTS"],"selections":["YES","Yes","T180"]}'))<>3 or
+    (select count(*) from pg_temp.market_prices('{"markets":["BTTS"]}'))<>2 or
+    (select count(*) from pg_temp.market_prices('{"provider_id":"aliases","selections":["YES"]}'))<>2 or
+    exists(select from pg_temp.market_prices('{"markets":["btts"]}')) or
+    exists(select from pg_temp.market_prices('{"markets":["BTTS"],"selections":["Yes"]}'))
+ then raise exception 'exact list membership before pagination';end if;
+ if (select count(*) from pg_temp.market_prices('{"market":"BTTS","selection":"YES"}'))<>1 or
+    (select count(*) from pg_temp.market_prices(
+      '{"market":"BTTS","markets":["BTTS","G19"],"selection":"YES","selections":["YES","NO"]}'))<>1 or
+    exists(select from pg_temp.market_prices('{"market":"G19","markets":["BTTS"]}')) or
+    exists(select from pg_temp.market_prices('{"selection":"NO","selections":["YES"]}'))
+ then raise exception 'scalar and list filters must intersect';end if;
+ if not exists(select from pg_temp.market_prices(
+      '{"board":true,"markets":["G19","BTTS"],"selections":["T180","YES"]}',null,null,'total',25) filtered
+      join pg_temp.market_prices('{"market":"G19","selection":"T180"}') original using(id)
+      where to_jsonb(filtered)=to_jsonb(original) and filtered.total_pct=-25) or
+    exists(select from pg_temp.market_prices(
+      '{"board":true,"markets":["G19"],"selections":["T180"]}',null,null,'step',25.01))
+ then raise exception 'preserve raw IDs, prices and drop thresholds';end if;
+ for bad in select value from jsonb_array_elements(
+   '[null,true,0,"G19","T180",{"G19":true,"T180":true},[],["G19","T180",null],
+     ["G19","T180",0],["G19","T180",false],["G19","T180",{}],["G19","T180",[]],
+     ["G19","T180",""],["G19","T180","   "]]')
+ loop
+  if exists(select from pg_temp.market_prices(jsonb_build_object('markets',bad))) or
+     exists(select from pg_temp.market_prices(jsonb_build_object('selections',bad)))
+  then raise exception 'malformed alias list must fail closed: %',bad;end if;
+ end loop;
+ fresh:='[{"market":"12|0-0","selection":"T180","line":null},
+          {"market":"12|10-11","selection":"Yes","line":null},
+          {"market":"15|1-2","selection":"Yes","line":null},
+          {"market":"12|100-1","selection":"Yes","line":null},
+          {"market":"12|3-2x","selection":"Yes","line":null},
+          {"market":"12|3:2","selection":"Yes","line":null},
+          {"market":"112|3-2","selection":"Yes","line":null}]';
+ perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market(fresh,30,'{"provider_id":"score"}'));
+ perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market(fresh,30,'{"provider_id":"other_sport","sport":"tennis"}'));
+ perform pg_temp.record_market_batch('InferSports',pg_temp.sample_market(fresh,30,'{"provider_id":"score"}'));
+ if (select count(*) from pg_temp.market_prices('{"score_group":"12"}'))<>2 or
+    (select count(*) from pg_temp.market_prices('{"score_group":"15"}'))<>1 or
+    not exists(select from pg_temp.market_prices('{"score_group":"12","selections":["Yes"]}')
+               where market='12|10-11' and feed='MoviOdds' and sport='futbol') or
+    (select count(*) from pg_temp.market_prices('{"score_group":"12","markets":["G19"]}'))<>3 or
+    (select count(*) from pg_temp.market_prices('{"score_group":"12","markets":["G19"],"selections":["T180"]}'))<>2 or
+    exists(select from pg_temp.market_prices('{"score_group":"12","market":"15|1-2"}')) or
+    exists(select from pg_temp.market_prices('{"score_group":"12","markets":[]}')) or
+    exists(select from pg_temp.market_prices('{"score_group":"12","markets":["G19",null]}'))
+ then raise exception 'exact MoviOdds football score groups and alias union';end if;
+ for bad in select value from jsonb_array_elements('[null,""," 12","12 ","13","12|0-0",12,true,["12"],{}]')
+ loop
+  if exists(select from pg_temp.market_prices(jsonb_build_object('score_group',bad,'markets',jsonb_build_array('G19'))))
+  then raise exception 'invalid score group must not fall through to market list: %',bad;end if;
+ end loop;
+ perform pg_temp.record_market_batch('PropLine',pg_temp.sample_market(
+   '[{},{"subject":"Team A"},{"subject":"Team B"},{"subject":"Team A FC"}]',60,'{"provider_id":"totals"}'));
+ if (select count(*) from pg_temp.market_prices('{"provider_id":"totals","market":"TOT"}'))<>1 or
+    (select count(*) from pg_temp.market_prices('{"provider_id":"totals","quick":"OVER15"}'))<>1 or
+    not exists(select from pg_temp.market_prices('{"provider_id":"totals","markets":["prop_home_total","G15"]}') where subject='Team A') or
+    not exists(select from pg_temp.market_prices('{"provider_id":"totals","market":"prop_away_total"}') where subject='Team B') or
+    not exists(select from pg_temp.market_prices('{"provider_id":"totals","market":"prop_team_total"}') where subject='Team A FC') or
+    jsonb_array_length(pg_temp.market_drop_options(null,'{"provider_id":"totals"}'))<>4 or
+    pg_temp.market_display_key('Other','A','B','TOT','FT','Team B','')<>'TOT' or
+    pg_temp.market_display_key('PropLine','A','A','TOT','FT','Team A','')<>'prop_team_total'
+ then raise exception 'team totals must use exact team identities, separate from match goals';end if;
 end $test$;
 select true as tested;
 rollback;

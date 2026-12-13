@@ -147,3 +147,12 @@ test('InferSports opt-in reuses batches and cannot change primary poll health',a
   assert.equal(broken.status,200);assert.equal(broken.state.failures,0);
   assert.equal(broken.body.wide_markets.failed,21);assert.equal(broken.body.events_with_odds,21);
 });
+
+test('MoviOdds reports group labels per sport and stage without changing keys or requesting more data',async()=>{
+  const named={...over,group_name:'Goal Line (0-0)'};
+  const matchA=match('7','soccer',[named,{...named,label:'Under 1.5',group_name:'Goal Line (1-0)'}]);
+  const run=await moviRun([matchA]);
+  assert.equal(run.calls.filter(c=>c==='provider').length,1);
+  assert.deepEqual(run.body.wide_markets.groups,[['futbol/pre/17','Goal Line']]);
+  assert.deepEqual(run.batches[0].p_rows[0].quotes,rowFor(match('7','soccer',[over,{...over,label:'Under 1.5'}])).quotes);
+});
