@@ -130,3 +130,15 @@ test('Equal-time markets keep the lead used for sorting, sudden drops and match 
   assert.equal(groups[0].lead,first);
   assert.equal(groups[1].rows.length,2);
 });
+
+test('A 3+ window can start on the second price of a confirmed alert, with the original history intact',()=>{
+  const api=scanner(recorded());
+  api(`const e=visible()[0];setDropBooks(3);
+    const raw=(book,seconds,id)=>({book,ts:new Date(Date.parse('2026-12-13T06:29:07Z')+seconds*1000).toISOString(),
+     rawId:id,of:2.5,ot:2,lf:null,lt:null,line:null,sourceId:2,eventId:2,stage:'pre',period:'FT',mtype:'1X2',selection:'AWAY'});
+    alertCache.set(e.id,groupPriceMoves([raw('CROWN',0,10),raw('SBOBET',-120,11),raw('CROWN',-250,12),raw('BET365_MOVI',-700,13)]));`);
+  assert.equal(api('detailAlerts(e)[0].rawId'),10);
+  assert.equal(api('boardAlerts(e)[0].rawId'),11);
+  assert.equal(api('detailAlerts(e,{summary:true})[0].rawId'),11);
+  assert.deepEqual([...api('detailAlerts(e,{summary:true})[0].books')],['SBOBET','CROWN','BET365_MOVI']);
+});

@@ -413,7 +413,7 @@ async function openDesk(e, refresh=false) {
       ? activeDeskQuotes(base.concat(trial.map(prepare))) : base;
     const rows=desk.rows=combined();
     if(!desk.key){
-      const alert=detailAlerts(e)[0];
+      const alert=detailAlerts(e,{summary:true})[0];
       const row=alert && rows.find(r=>r.period===alert.period && r.mtype===alert.mtype && r.selection===alert.selection &&
         r.line===alert.line && ({pre:'Pre-match',live:'Live'}[alert.stage]===r.phase));
       if(row) desk.key=contract(row);

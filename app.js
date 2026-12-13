@@ -772,19 +772,21 @@ function movementSequence(e,lead){
   }).join('');
   return `<h3>${slText('Τελευταίες παρατηρήσεις ·')} ${lead.stage==='live'?'Live':'Pre-match'}</h3><ol>${items}</ol>`;
 }
-function detailAlerts(e){
- if(transientMatch===e.id)return buildAlerts(e).filter(a=>a.type!=='synchronized');
- const list=boardAlerts(e);
- // Filtering cards must not remove recorded quotes from the match history.
- if(minimumDropBooks()>1&&list.length){
-   const lead=list[0], log=boardAlerts(e,true,1);
-   const i=log.findIndex(r=>r.id===lead.id);
-   if(i>0)log.unshift(...log.splice(i,1));
-   return log;
+function detailAlerts(e,{summary=false}={}){
+ const transitory=transientMatch===e.id;
+ const list=transitory?buildAlerts(e).filter(a=>a.type!=='synchronized'):boardAlerts(e);
+ if(!list.length||moveMode!=='drops')return list;
+ if(summary){
+   // A window can start at the second quote inside a confirmed alert. Keep
+   // the actual anchor and its price key, even though the alert ID is shared.
+   const group=!transitory&&!list[0].lineChanged&&marketDrops(e,list)[0];
+   if(!group)return list;
+   return [{...group.lead,books:group.rows.map(r=>r.book),evidence:group.rows}];
  }
- return moveMode==='drops'&&list.length&&!includeLineOnly?boardAlerts(e,true):list;
+ // Keep the original, chronological log regardless of the count filter.
+ return transitory?list:boardAlerts(e,true,1);
 }
-function renderLeadQuote(e,alert=detailAlerts(e)[0]){
+function renderLeadQuote(e,alert=detailAlerts(e,{summary:true})[0]){
   const target=document.getElementById('lead-latest');
   if(!target)return;
   if(BOOKS[alert?.book]?.comparisonOnly || archivedSignal(alert) || (alert?.stage==='pre' && historicalPre(e)) || (alert?.stage==='live' && !activeLive(e))){target.hidden=true;target.textContent='';return;}
@@ -839,9 +841,10 @@ function renderDetail(refresh=false){
   editLeague.onclick=()=>window.openLeagueManager('all',e);
   showScores(e); refreshScore(e);
   const selectedAlerts=detailAlerts(e);
-  linePaths.detail(e,selectedAlerts);
-  const lead=document.getElementById('lead-move');lead.hidden=!selectedAlerts.length;lead.innerHTML=leadMove(selectedAlerts[0],e);renderLeadQuote(e,selectedAlerts[0]);
-  document.getElementById('move-sequence').innerHTML=movementSequence(e,selectedAlerts[0]);
+  const primary=detailAlerts(e,{summary:true})[0];
+  linePaths.detail(e,primary?[primary,...selectedAlerts]:selectedAlerts);
+  const lead=document.getElementById('lead-move');lead.hidden=!primary;lead.innerHTML=leadMove(primary,e);renderLeadQuote(e,primary);
+  document.getElementById('move-sequence').innerHTML=movementSequence(e,primary);
   document.getElementById('log-title').textContent=slText('Κινήσεις αγώνα (')+selectedAlerts.length+')';
   document.getElementById('match-alerts').innerHTML=selectedAlerts.map(a=>alertLine(a,false,e)).join('') || `<div class="amore">${slText('Δεν υπάρχουν κινήσεις με τα επιλεγμένα φίλτρα.')}</div>`;
   updateMatchArchiveControl();
