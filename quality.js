@@ -31,7 +31,8 @@ async function optionalOddsLink(name,args={}){
     if(Date.now()-at>60000){
       busy=true;
       try{
-        const {data,error}=await sb.rpc('book_updates');
+        const query=sb.rpc('book_updates');
+        const {data,error}=await (query.abortSignal?.(AbortSignal.timeout(8000))??query);
         if(error||!data?.length)throw Error();
         const base=data.filter(r=>r.book!=='PINNACLE_OL');
         saved=base;at=Date.now();
@@ -60,6 +61,12 @@ async function optionalOddsLink(name,args={}){
       row.append(name,when);panel.append(row);
     }
   }
+  window.openSourceStatus=()=>{
+    if(!drawer.open)drawer.showModal();
+    void refresh();
+  };
+  const status=document.getElementById('src');
+  if(status)status.onclick=window.openSourceStatus;
   drawer.ontoggle=refresh;
   setInterval(refresh,30000);
   document.addEventListener('visibilitychange',refresh);

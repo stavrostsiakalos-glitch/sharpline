@@ -1,0 +1,14 @@
+#market-desk .best-quote {
+  display: block;
+  width: fit-content;
+  margin: 2px 0 0 auto;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 10px/1.35 var(--sans);
+}
+#market-desk .best-quote[hidden],
+.board-delayed #market-desk .best-quote {
+  display: none;
+}

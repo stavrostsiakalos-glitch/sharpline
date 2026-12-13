@@ -21,11 +21,14 @@
 </style>
 <link rel="stylesheet" href="./quality.css">
 <link rel="stylesheet" href="./world.css">
+<link rel="stylesheet" href="./board-fallback.css">
+<link rel="stylesheet" href="./quote-comparison.css">
+<link rel="stylesheet" href="./match-insights.css">
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="brand"><span class="mk" aria-hidden="true"></span><b class="wordmark">Sharp<span>Line</span></b><button type="button" id="slLanguage" title="English">EN</button><span class="src" id="src">σύνδεση…</span></div>
+    <div class="brand"><span class="mk" aria-hidden="true"></span><b class="wordmark">Sharp<span>Line</span></b><button type="button" id="slLanguage" title="English">EN</button><button type="button" class="src" id="src" aria-haspopup="dialog" aria-controls="feedInfo" title="Κατάσταση πηγών">σύνδεση…</button></div>
     <div class="stats">
       <div class="stat"><b id="st-moves">—</b><s>κινήσεις / 10′</s></div>
       <div class="stat"><b class="g" id="st-steams">—</b><s>καταγραφές / 12ωρο</s></div>
@@ -44,6 +47,7 @@
     </div>
   </header>
   <div class="fpanel" id="fpanel" hidden></div>
+  <div id="board-warning" role="status" hidden><span id="board-warning-label"></span><button type="button" id="board-retry" class="fbtn">Νέα προσπάθεια</button></div>
   <div class="split">
     <div class="board">
       <div class="board-tools">
@@ -76,8 +80,8 @@
         <label><input id="favorites-filter" type="checkbox"> ★ Αγαπημένες διοργανώσεις</label></div>
         <details class="quick-filters"><summary>Περισσότερα φίλτρα</summary><div class="board-options">
         <label id="quiet-label"><input type="checkbox" id="quiet"> Και αγώνες χωρίς κίνηση</label>
-        <label id="confirmed-label"><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details><div class="feed-cadence" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span><span id="lineHealth" hidden> · Μερικό ιστορικό γραμμών</span><span id="pair-health" role="status" hidden> · Καθυστέρηση αντιστοίχισης αγώνων</span><span id="incident-health" hidden> · Αναστολές εκτός σύνδεσης</span><details id="feedInfo" title=""><summary>Ενημερώσεις ανά εταιρεία</summary><div id="bookStamps">Φόρτωση…</div>Τελευταία καταγραφή σε οποιονδήποτε αγώνα. Οι επιμέρους αγορές μπορεί να είναι παλαιότερες.</details></div>
-      </div><div id="pace-status" role="status" hidden></div><div id="rows"><div class="empty">Φόρτωση αγώνων και αποδόσεων…</div></div>
+        <label id="confirmed-label"><input type="checkbox" id="only-confirmed"> Σε 2+ στοιχηματικές</label></div></details>
+      </div><div id="pace-status" role="status" hidden></div><div id="board-fallback" hidden></div><div id="rows"><div class="empty">Φόρτωση αγώνων και αποδόσεων…</div></div>
       <footer class="history-tools"><span id="history-state" role="status"></span><button class="fbtn" id="history-more">Παλαιότερες καταγραφές</button>
         <select id="history-jump" aria-label="Αναζήτηση πριν από συγκεκριμένη ώρα"><option value="">Μετάβαση στο ιστορικό…</option>
         <option value="1">Πριν από 1 ώρα</option><option value="6">Πριν από 6 ώρες</option><option value="24">Πριν από 24 ώρες</option>
@@ -86,6 +90,14 @@
     <div class="detail"><div class="dpad" id="dpad"></div></div>
   </div>
 </div>
+<dialog id="feedInfo" aria-labelledby="feed-title">
+  <div class="feed-heading"><h2 id="feed-title">Κατάσταση πηγών</h2><form method="dialog"><button class="fbtn" aria-label="Κλείσιμο" autofocus>✕</button></form></div>
+  <div class="source-status" title="Ο πίνακας ελέγχει για νέες καταγραφές όσο η καρτέλα φαίνεται. Κάθε πηγή ενημερώνει με δικό της ρυθμό.">Έλεγχος πίνακα ανά 2″ · <span id="snapshot-time">αναμονή δεδομένων</span><span id="lineHealth" hidden> · Μερικό ιστορικό γραμμών</span><span id="pair-health" role="status" hidden> · Καθυστέρηση αντιστοίχισης αγώνων</span><span id="incident-health" hidden> · Αναστολές εκτός σύνδεσης</span></div>
+  <h3>Ενημερώσεις ανά εταιρεία</h3>
+  <p>Τελευταία καταγραφή σε οποιονδήποτε αγώνα. Οι επιμέρους αγορές μπορεί να είναι παλαιότερες.</p>
+  <div id="bookStamps">Φόρτωση…</div>
+  <small>Ώρα Ελλάδας</small>
+</dialog>
 <dialog id="slStats" aria-labelledby="slHeading">
 <div class="slTop"><div><small>SHARPLINE</small><h2 id="slHeading">Αναλύσεις</h2></div><button id="exit" aria-label="Κλείσιμο">✕</button></div>
 <div class="aNav" role="group" aria-label="Αναλύσεις">
@@ -273,6 +285,8 @@
 <script src="./board-history.js"></script>
 <script src="./global-drops.js"></script>
 <script src="./price-path.js"></script>
+<script src="./board-fallback.js"></script>
+<script src="./match-insights.js"></script>
 <script src="./app.js"></script>
 <script src="./price-cards.js"></script>
 <script src="./sudden-filter.js"></script>

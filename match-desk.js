@@ -51,6 +51,79 @@ function quotePhase(stage,ts,source,book) {
   return `${slText('Άγνωστη φάση ·')} `+bookName(book);
 }
 
+// Only compare the displayed contract. A book with two feeds gets one vote,
+// using its newest observation rather than the more attractive price.
+function bestDeskQuotes(rows,key,{sources,incidents,moves,enabled,now=Date.now()}){
+  const best=new Set(), books=new Map();
+  let until=Infinity;
+  const fixtures=new Map(sources.map(s=>[s.id,{phase:fixturePhase.phase(s,now),until:fixturePhase.boundary([s],now)}]));
+  const kickoff=sources.every(s=>fixtures.get(s.id).phase==='pre') ? Math.min(...sources.map(s=>Date.parse(s.start_ts))) : 0;
+  for(const row of rows){
+    const {book,event_id,stage,period,mtype,line,selection}=row;
+    const fixture=fixtures.get(event_id);
+    const identity=bookmakerIdentity(book), price=quoteNumber(row.odds);
+    if(!identity || BOOKS[book]?.comparisonOnly || !enabled(book) || !(price>1 && price<1000) ||
+       !period || !mtype || !selection || contract(row)!==key ||
+       (line!=null && !Number.isFinite(quoteNumber(line))) ||
+       (line==null && ['HDP','TOT'].includes(mtype)) ||
+       !['pre','live'].includes(stage) || row.sourceStatus!==stage || fixture?.phase!==stage ||
+       row.phase!==(stage==='pre'?'Pre-match':'Live') || !freshQuote(row,now))continue;
+    const seen=Date.parse(row.seen_at), stamp=Date.parse(row.source_at || row.seen_at);
+    const expires=Math.min(Math.min(seen,stamp)+quoteFreshMs(book),
+      stage==='pre'?Math.min(kickoff,Date.parse(row.kickoff)):fixture.until);
+    if(!(expires>now) || seen>now+5000 || !(Date.parse(row.ts)<=now+5000))continue;
+    // Board updates can arrive before the next desk refresh. Both records
+    // use provider lines, before selectionLine() normalizes the handicap.
+    const market=i=>i.book===book && i.stage===stage && i.period===period && i.mtype===mtype;
+    const sameLine=x=>row.rawLine==null ? x==null : x!=null && +x===+row.rawLine;
+    if((moves[event_id]||[]).some(m=>market(m) && m.selection===selection && Date.parse(m.ts)>Date.parse(row.ts) &&
+      (sameLine(m.line_from) || sameLine(m.line_to))))continue;
+    const state=(incidents[event_id]||[]).filter(i=>market(i) && sameLine(i.line))
+      .sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts) || Number(b.id)-Number(a.id))[0];
+    if(state && (state.kind!=='reopened' || !(stamp>=Date.parse(state.ts))))continue;
+    const prior=books.get(identity);
+    if(!prior || stamp>prior.stamp || (stamp===prior.stamp && seen>prior.seen)){
+      books.set(identity,{row,stamp,seen,price,expires});
+    }else if(stamp===prior.stamp && seen===prior.seen && price!==prior.price){
+      prior.ambiguous=true;
+    }
+  }
+  const eligible=[...books.values()].filter(q=>!q.ambiguous);
+  if(eligible.length>=2){
+    const high=Math.max(...eligible.map(q=>q.price));
+    for(const q of eligible){
+      if(q.price===high)best.add(q.row);
+      until=Math.min(until,q.expires);
+    }
+  }
+  return {best,until};
+}
+
+function watchDeskQuotes(el,rows){
+  clearTimeout(desk.bestExpiry);
+  desk.updateBest=null;
+  const badges=el.querySelectorAll?.('.best-quote');
+  if(!badges?.length)return;
+  const update=()=>{
+    if(desk.updateBest!==update || !badges[0].isConnected)return;
+    clearTimeout(desk.bestExpiry);
+    const fixture=eventById.get(desk.id);
+    const {best,until}=bestDeskQuotes(rows,desk.key,{sources:fixture && incidentsReadable?sourcesFor(fixture):[],
+      incidents:incidentsBy,moves:movesBy,enabled:bookOn});
+    badges.forEach((badge,i)=>{
+      const row=rows[i];
+      badge.hidden=!best.has(row);
+      if(!badge.hidden){
+        badge.textContent=slText('Καλύτερη');
+        badge.title=slText('Υψηλότερη πρόσφατη απόδοση στις επιλεγμένες εταιρείες')+' · '+clockTime(row.source_at || row.seen_at);
+      }
+    });
+    if(best.size)desk.bestExpiry=setTimeout(update,Math.max(1,until-Date.now()));
+  };
+  desk.updateBest=update;
+  update();
+}
+
 function renderDeskControls(keepHistory=false) {
   const el=document.getElementById('market-desk');
   if (!el) return;
@@ -65,8 +138,10 @@ function renderDeskControls(keepHistory=false) {
   if (!rows.some(r=>r.book===desk.book)) desk.book='';
   const operators=bookmakerCount(rows.map(r=>r.book));
   const trial=rows.find(r=>r.book==='PINNACLE_OL');
+  const tableTime=ts=>Number.isFinite(Date.parse(ts)) ? clockTime(ts) : '—';
   const quoteRows=rows.map(r=>`<tr><th scope="row"><i style="background:${bookColor(r.book)}"></i>${escapeText(bookName(r.book))}</th>
-      <td>${num(r.odds)}</td><td>${r===trial?'—':clockTime(r.quote_at||r.ts)}</td><td class="${freshQuote(r)?'':'old-quote'}">${r===trial?shownTime(r.seen_at):r.seen_at ? clockTime(r.source_at || r.seen_at)+(freshQuote(r)?'':` ${slText('· παλαιότερη καταγραφή')}`):'—'}</td></tr>`).join('');
+      <td>${num(r.odds)}<span class="best-quote" hidden></span></td><td>${r===trial?'—':tableTime(r.quote_at||r.ts)}</td>
+      <td class="${freshQuote(r)?'':'old-quote'}">${r===trial?shownTime(r.seen_at):r.seen_at ? tableTime(r.source_at || r.seen_at)+(freshQuote(r)?'':` ${slText('· παλαιότερη καταγραφή')}`):'—'}</td></tr>`).join('');
   el.innerHTML=`<label class="contract-select">${slText('Επιλογή αγοράς')}
     <select id="desk-contract">${options.map(([k,rs])=>`<option value="${escapeText(k)}" ${k===desk.key?'selected':''}>${escapeText(contractLabel([...rs.values()][0]))} (${bookmakerCount([...rs.keys()])})</option>`).join('')}</select></label>
     <div class="desk-summary"><h3>${slText('Ιστορικό αποδόσεων')}</h3>
@@ -79,6 +154,7 @@ function renderDeskControls(keepHistory=false) {
     ${rows.some(r=>BOOKS[r.book]?.via==='PropLine')?`<div class="chart-key">${slText('Ελληνικές εταιρείες · PropLine · Μόνο πριν την έναρξη · Οι αποδόσεις έχουν μετατραπεί σε δεκαδικές.')}</div>`:''}`;
   el.querySelector('#desk-contract').onchange=e=>{desk.key=e.target.value; desk.book=''; renderDeskControls();};
   el.querySelector('#desk-range').onchange=e=>{desk.minutes=Number(e.target.value); loadHistory();};
+  watchDeskQuotes(el,rows);
   if(history && previousKey===desk.key)el.querySelector('#desk-history').replaceWith(history);
   else loadHistory(historyExpanded);
 }
@@ -371,6 +447,7 @@ async function openDesk(e, refresh=false) {
     && trialIds.length>0 && trialIds.length<=2 && trialIds.every(id=>Number.isSafeInteger(id) && id>0)
     && (group || [e]).every(s=>s.status==='pre' && Date.parse(s.start_ts)>now && !s.snapshotOnly);
   const sourceKey=ids.join(',')+'|'+(eligible ? (group || [e]).map(s=>s.start_ts).join(',') : '');
+  if(desk.id===e.id && el.dataset.ready)desk.updateBest?.();
   if (desk.id===e.id && desk.sourceKey===sourceKey && !refresh && el.dataset.ready) return;
   if (desk.id!==e.id || desk.sourceKey!==sourceKey) {
     desk.rows=[]; desk.key=null; desk.book='';

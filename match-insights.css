@@ -1,0 +1,55 @@
+/* Routine feed diagnostics live behind the existing status and in the fixture. */
+.brand button.src {background:transparent;cursor:pointer;min-height:26px}
+.brand button.src:is(:hover,:focus-visible),#signal-info summary:is(:hover,:focus-visible) {color:var(--accent)}
+#feedInfo {
+  margin:auto;width:min(470px,calc(100vw - 24px));max-height:85dvh;overflow:auto;
+  border:1px solid var(--line);border-radius:16px;padding:20px;
+  background:var(--panel);color:var(--text);font:500 13px/1.5 var(--sans);
+}
+#feedInfo::backdrop {background:rgba(4,13,22,.58)}
+#feedInfo .feed-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#feedInfo h2 {margin:0;font:650 20px/1.3 var(--sans);letter-spacing:-.03em}
+#feedInfo h3 {margin:19px 0 0;font:600 14px/1.4 var(--sans)}
+#feedInfo p,#feedInfo small,#feedInfo .source-status {color:var(--muted);font-size:12px;margin:6px 0}
+#feedInfo .source-status span:not(#snapshot-time) {color:var(--warn)}
+#feedInfo #bookStamps {grid-template-columns:minmax(0,1fr);font-size:12px}
+#feedInfo #bookStamps>div {padding:8px 0;gap:12px}
+#feedInfo #bookStamps>div>span:last-child {text-align:right}
+#feedInfo #bookStamps>div:not(.feedOld)>span:first-child {color:var(--text)}
+#signal-info {margin:4px 0 14px;font-size:12px;color:var(--muted)}
+#signal-info summary {width:fit-content;padding:8px 0;cursor:pointer;font-weight:550}
+#signal-info[open] summary {color:var(--accent)}
+#signal-info .insight-body {
+  padding:13px 15px;border:1px solid var(--line);border-radius:10px;
+  background:var(--panel);overflow-wrap:anywhere;container-type:inline-size;
+}
+#signal-info strong {font-weight:600;color:var(--text)}
+#signal-info select {
+  max-width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;
+  color:var(--text);background:var(--panel2);font:inherit;
+}
+#signal-timing:empty {display:none}
+#signal-timing:not(:empty) {margin-bottom:12px}
+#signal-timing ul {margin:10px 0 8px;padding:0;list-style:none;border-top:1px solid var(--line2)}
+#signal-timing li {padding:10px 0;border-bottom:1px solid var(--line2)}
+#signal-timing li>div {display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;justify-content:space-between;color:var(--text)}
+#signal-timing li span {font:500 12px var(--mono)}
+#signal-timing dl {margin:7px 0 0;display:grid;grid-template-columns:1fr 1fr .75fr;gap:8px}
+#signal-timing dl>div:last-child {text-align:end}
+#signal-timing dt {font-size:11px}
+#signal-timing dd {margin:2px 0 0;font:500 13px/1.4 var(--mono);color:var(--text)}
+#signal-timing p {line-height:1.55;margin:5px 0}
+@container(max-width:345px){
+  #signal-timing dl {display:block}
+  #signal-timing dl>div {display:flex;justify-content:space-between;align-items:baseline;gap:4px}
+  #signal-timing dd {font-size:12px}
+}
+/* Only a disrupted refresh needs to be visible outside the match. */
+.app:has(#board-warning:not([hidden])) {grid-template-rows:auto auto minmax(0,1fr)}
+.app:has(#board-warning:not([hidden])):has(.fpanel:not([hidden])) {grid-template-rows:auto auto auto minmax(0,1fr)}
+#board-warning:not([hidden]) {
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  padding:6px 14px;background:var(--warn-bg);color:var(--warn);font-size:12px;font-weight:550;
+}
+#board-retry {flex:none}
+.board-delayed #lead-latest {display:none}

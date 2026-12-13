@@ -4,33 +4,49 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
 const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
-const board=app.slice(app.indexOf('let pairBusy='),app.indexOf('async function resolveMatchLink'))+'\n'+
-  app.slice(app.indexOf('async function checkUpdates'),app.indexOf('setInterval(checkUpdates,'));
+const desk=readFileSync(new URL('../match-desk.js',import.meta.url),'utf8');
+const board=desk.slice(desk.indexOf('async function paged('),desk.indexOf('async function loadHistory('))+'\n'+
+  app.slice(app.indexOf('function paintRows('),app.indexOf('function compareCard('))+'\n'+
+  app.slice(app.indexOf('function boardScope('),app.indexOf('async function resolveMatchLink'))+'\n'+
+  app.slice(app.indexOf('async function readBoardChanges'),app.indexOf('setInterval(checkUpdates,'));
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 function setup(){
   let now=Date.parse('2026-12-12T21:48:44Z');
-  const elements={},reads=[],fail=new Set();
-  const element=id=>elements[id]??={classList:{add(){},remove(){}},hidden:true,replaceChildren(){}};
-  const data={events:[{id:7,status:'pre',sport:'basket'}],v_board_signals:[{id:20,event_id:7}],
+  const elements={},reads=[],fail=new Set(),timers=new Map(),signals={};
+  function element(id){
+    const classes=new Set();
+    return elements[id]??={classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k)},
+      hidden:true,replaceChildren(){}};
+  }
+  const data={events:[{id:7,status:'pre',sport:'basket'}],v_board_signals:[{id:20,event_id:7}],market_incidents:[],
     line_moves:[{id:32,event_id:7,ts:new Date(now).toISOString()}],v_match:[{is_id:7,xbet_id:8}]};
   const chain=function(){return this;};
   const ctx={
-    Date:class extends Date{static now(){return now;}},advance:ms=>now+=ms,
-    document:{getElementById:element},element,reads,fail,data,
-    sb:{from:table=>({table,select:chain,in:chain,eq:chain,gte:chain,lte:chain,gt:chain,order:chain})},
-    paged:async build=>{
-      const {table}=build();reads.push(table);
-      if(fail.has(table))throw new Error(table+' timeout');
-      return data[table];
-    },
-    rawQuery:()=>ctx.sb.from('line_moves'),readIncidents:async()=>[],missingEvents:async()=>[],
+    Date:class extends Date{static now(){return now;}},AbortController,
+    setTimeout(fn,ms){timers.set(fn,now+ms);return fn;},
+    clearTimeout:fn=>timers.delete(fn),
+    advance(ms){now+=ms;for(const [fn,time] of timers)if(time<=now){timers.delete(fn);fn();}},
+    document:{getElementById:element,documentElement:element('html')},element,reads,fail,data,signals,timers,
+    sb:{from:table=>({table,select:chain,in:chain,eq:chain,gte:chain,lte:chain,gt:chain,order:chain,
+      abortSignal(signal){signals[table]=signal;return this;},
+      async range(start,end){
+        reads.push(table);
+        if(fail.has(table))throw new Error(table+' timeout');
+        return {data:(await data[table]).slice(start,end+1)};
+      },
+      then(resolve,reject){return Promise.resolve(ctx.missing).then(resolve,reject);}
+    })},
+    missing:{data:[]},canonicalIds:new Map(),cur:null,nextStatExpiry:Infinity,
+    boardFallback:{show(el,scope,retry){el.hidden=false;el.retry=retry;el.scope=scope;},clear(el){el.hidden=true;}},
+    syncRowNodes(){},filter:'pre',searchText:'',moveMode:'drops',worldOn:()=>true,minimumDropBooks:()=>1,
+    confirmedOnly:false,includeQuiet:false,includeLineOnly:false,nextHourActive:()=>false,favoritesOnly:false,pinnedIds:new Set(),
     F:{hoursMax:72},EVENT_FIELDS:'*',RAW_WINDOW:600000,hashMatch:()=>null,linkedMatch:null,
     loading:false,checking:false,lastSnapshot:0,archiveSnapshotReady:false,cursor:null,incidentCursor:null,
     incidentsReadable:true,events:[],hotPairs:[],hotEvents:new Map(),movesBy:{},signalsBy:{},incidentsBy:{},
     refreshEventIndex:()=>ctx.events=[...ctx.hotEvents.values()],alertCache:new Map(),retainExpired(){},
     slText:x=>x,clockTime:String,sportFilter:'',savedSportNames:()=>[],boardPrefs:{},sportOptionLabel:String,
-    Option:class{},renders:0,renderRows:()=>ctx.renders++,updateBoard:()=>ctx.renderRows(),renderDetail(){},
+    Option:class{},renders:0,renderRows(){ctx.renders++;if(!ctx.archiveSnapshotReady)ctx.paintRows();},updateBoard:()=>ctx.renderRows(),renderDetail(){},
   };
   vm.runInNewContext(board,ctx);
   return ctx;
@@ -89,4 +105,110 @@ test('Optional match lookup never blocks the board and retains its previous pair
   c.advance(3600000);c.fail.clear();c.data.v_match=[{is_id:7,xbet_id:9}];await c.refreshPairs();
   assert.equal(c.element('pair-health').hidden,true);
   assert.equal(c.hotPairs[0].xbet_id,9);
+});
+
+test('A stalled first request shows a filter-specific fallback and is aborted even when ignored',async()=>{
+  const c=setup();
+  let resolve;
+  c.data.v_board_signals=new Promise(done=>{resolve=done;});
+  const task=c.load();await settle();
+  const original=c.signals.v_board_signals;
+  c.advance(12000);await task;
+  const fallback=c.element('board-fallback');
+  assert.equal(original.aborted,true);
+  assert.equal(c.loading,false);
+  assert.equal(c.archiveSnapshotReady,false);
+  assert.equal(c.element('board-warning').hidden,true);
+  assert.equal(c.element('html').classList.contains('board-delayed'),true);
+  assert.equal(fallback.hidden,false);
+  const scope=fallback.scope;
+  c.searchText='personal search';c.renderRows();
+  assert.notEqual(fallback.scope,scope);
+  assert.ok(!fallback.scope.includes(c.searchText));
+  c.data.v_board_signals=[{id:27,event_id:7}];
+  await fallback.retry();
+  assert.equal(c.archiveSnapshotReady,true);
+  assert.equal(c.element('html').classList.contains('board-delayed'),false);
+  assert.equal(fallback.hidden,true);
+  resolve([{id:88,event_id:7}]);await settle();
+  assert.equal(c.signalsBy[7][0].id,27);
+  assert.equal(c.timers.size,0);
+});
+
+test('A failed poll shows the latest successful read, retains the board and allows one manual retry',async()=>{
+  const c=setup();await c.load();await settle();
+  c.advance(2000);c.data.line_moves=[];await c.checkUpdates();
+  const stamp=c.Date.now();
+  c.advance(2000);c.fail.add('line_moves');await c.checkUpdates();
+  assert.equal(c.element('board-warning').hidden,false);
+  assert.equal(c.element('board-fallback').hidden,true);
+  assert.equal(c.element('html').classList.contains('board-delayed'),true);
+  assert.ok(c.element('board-warning-label').textContent.includes(String(stamp)));
+  assert.equal(c.movesBy[7][0].id,32);
+  assert.equal(c.cursor,32);
+  c.fail.clear();c.data.line_moves=[{id:44,event_id:7,ts:new Date(c.Date.now()).toISOString()}];
+  const retry=c.element('board-retry');
+  const pending=retry.onclick();
+  assert.equal(retry.disabled,true);
+  retry.onclick();
+  await pending;
+  assert.equal(retry.disabled,false);
+  assert.equal(c.element('board-warning').hidden,true);
+  assert.equal(c.element('html').classList.contains('board-delayed'),false);
+  assert.equal(c.reads.filter(t=>t==='v_board_signals').length,2);
+  assert.equal(c.cursor,44);
+});
+
+test('A stalled second-stage lookup cannot advance the cursor and recovers via full refresh',async()=>{
+  const c=setup();await c.load();await settle();
+  c.data.line_moves=[{id:36,event_id:9,ts:new Date(c.Date.now()).toISOString()}];
+  let resolve;
+  c.missing=new Promise(done=>{resolve=done;});
+  c.advance(2000);const poll=c.checkUpdates();await settle();
+  const original=c.signals.events;
+  c.advance(8000);await poll;
+  assert.equal(original.aborted,true);
+  assert.equal(c.checking,false);
+  assert.equal(c.cursor,32);
+  assert.equal(c.element('board-warning').hidden,false);
+  c.data.line_moves=[];c.advance(4000);await c.checkUpdates();
+  assert.equal(c.reads.filter(t=>t==='v_board_signals').length,2);
+  assert.equal(c.cursor,null);
+  assert.equal(c.element('board-warning').hidden,true);
+  resolve({data:[{id:9,sport:'basket'}]});await settle();
+  assert.equal(c.hotEvents.has(9),false);
+  assert.equal(c.movesBy[9],undefined);
+});
+
+test('Optional incidents and pairs can hang without losing the primary board or retry capacity',async()=>{
+  const c=setup();
+  c.data.market_incidents=c.data.v_match=new Promise(()=>{});
+  const pending=c.load();await settle();
+  c.advance(4000);await pending;
+  assert.equal(c.signals.market_incidents.aborted,true);
+  assert.equal(c.archiveSnapshotReady,true);
+  assert.equal(c.element('incident-health').hidden,false);
+  assert.equal(c.element('board-warning').hidden,true);
+  c.advance(12000);await settle();
+  assert.equal(c.signals.v_match.aborted,true);
+  assert.equal(c.element('pair-health').hidden,false);
+  c.data.market_incidents=[];c.data.v_match=[{is_id:7,xbet_id:8}];
+  c.advance(30000);await c.checkUpdates();await settle();
+  assert.equal(c.element('incident-health').hidden,true);
+  assert.equal(c.element('pair-health').hidden,true);
+  assert.equal(c.hotPairs[0].xbet_id,8);
+});
+
+test('A missing client script keeps retry available and reloads only on explicit request',async()=>{
+  const c=setup();
+  let reloads=0;
+  c.sb=undefined;
+  c.location={reload:()=>reloads++};
+  await c.load();
+  assert.equal(c.archiveSnapshotReady,false);
+  const fallback=c.element('board-fallback');
+  assert.equal(fallback.hidden,false);
+  assert.equal(reloads,0);
+  fallback.retry();
+  assert.equal(reloads,1);
 });
