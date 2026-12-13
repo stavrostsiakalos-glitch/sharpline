@@ -1,3 +1,14 @@
+// Optional read-only projections. The regular board and feed drawer never await these.
+async function optionalOddsLink(name,args={}){
+  try{
+    const request=sb.rpc(name,args);
+    const signal=AbortSignal.timeout(5000);
+    const {data,error}=await (request.abortSignal?.(signal) ?? request);
+    if(!signal.aborted && !error && Array.isArray(data))return data.filter(r=>r?.book==='PINNACLE_OL');
+  }catch{} // The trial RPC may not yet be installed.
+  return [];
+}
+
 (() => {
   'use strict';
   function relatedEvents(events,sources,phase){
@@ -22,18 +33,29 @@
       try{
         const {data,error}=await sb.rpc('book_updates');
         if(error||!data?.length)throw Error();
-        saved=data;at=Date.now();
+        const base=data.filter(r=>r.book!=='PINNACLE_OL');
+        saved=base;at=Date.now();
+        optionalOddsLink('oddslink_stamp').then(rows=>{
+          const item=rows.find(r=>r.kind==='quote' && Number.isFinite(Date.parse(r.stamp)));
+          if(!item || saved!==base)return;
+          saved=base.concat(item);
+          if(drawer.open && !document.hidden)render();
+        });
       }catch{panel.textContent=slText('Δεν φορτώθηκαν οι χρόνοι ενημέρωσης.');return}
       finally{busy=false}
     }
+    render();
+  }
+  function render(){
     const items=saved.slice().sort((a,b)=>a.kind===b.kind?bookName(a.book).localeCompare(bookName(b.book)):a.kind==='drop'?1:-1);
     panel.replaceChildren();
     for(const r of items){
       const row=document.createElement('div'),age=Date.now()-Date.parse(r.stamp);
-      const old=r.kind==='quote'&&(!Number.isFinite(age)||age>quoteFreshMs(r.book)||age< -5000);
+      const old=r.kind==='quote'&&(!Number.isFinite(age)||age< -5000||
+        (r.book==='PINNACLE_OL'?age>=quoteFreshMs(r.book):age>quoteFreshMs(r.book)));
       row.className=old?'feedOld':'';
       const name=document.createElement('span'),when=document.createElement('span');
-      name.textContent=bookName(r.book)+(r.kind==='drop'?' · '+slText('Τελευταία πτώση'):'');
+      name.textContent=bookName(r.book)+(r.kind==='drop'?' · '+slText('Τελευταία πτώση'):r.book==='PINNACLE_OL'?' · '+slText('ανά ώρα'):'');
       when.textContent=(old?slText('Παλιά ένδειξη')+' · ':'')+(r.stamp?shownTime(r.stamp):'—');
       row.append(name,when);panel.append(row);
     }
