@@ -143,11 +143,13 @@ begin
  then raise exception 'fixed goals line';end if;
  perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market(
  '[{"market":"Lima","selection":"Yes","line":null,"period":"UNSPECIFIED","variant":"[\"50404\",\"\",[\"line\",\"Lima\"]]"},
+   {"market":"Milan","selection":"Yes","line":null,"period":"UNSPECIFIED","variant":"[\"50461\",\"\",[\"line\",\"Milan\"]]"},
    {"market":"Cusco","selection":"Yes","line":null,"period":"UNSPECIFIED","variant":"[\"50404\",\"\",[\"line\",\"Cusco\"]]"},
    {"market":"1.5, 2.0","selection":"OVER","line":null,"period":"UNSPECIFIED","variant":"[\"10143\",\"\",[\"line\",\"1.5, 2.0\"]]"}]',3,'{"provider_id":"other"}'));
  if (select count(distinct variant) from pg_temp.market_prices('{"market":"MoviOdds 50404"}'))<>2 or
     (select count(*) from pg_temp.market_prices('{"market":"MoviOdds 10143"}'))<>1 or
-    jsonb_array_length(pg_temp.market_drop_options(null,'{"provider_id":"other"}'))<>2
+    (select count(*) from pg_temp.market_prices('{"market":"MoviOdds 50461"}'))<>1 or
+    jsonb_array_length(pg_temp.market_drop_options(null,'{"provider_id":"other"}'))<>3
  then raise exception 'native display groups';end if;
 end $test$;
 select true as tested;

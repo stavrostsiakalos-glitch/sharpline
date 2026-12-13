@@ -12,6 +12,7 @@ language sql stable security definer set search_path='' as $$
  select c.id,s.feed,s.provider_id,s.scope,s.event_id,s.sport,s.home,s.away,s.league,s.starts_at,s.stage,
  c.book,c.period,case when s.feed='MoviOdds' and c.period='UNSPECIFIED' then
       case when c.variant like '["50404","",["line",%' then 'MoviOdds 50404'
+           when c.variant like '["50461","",["line",%' then 'MoviOdds 50461'
            when c.variant like '["10143","",["line",%' then 'MoviOdds 10143'
            else c.market end else c.market end as market,c.selection,c.line,c.subject,c.variant,c.opening,c.previous,c.odds,
  case when c.previous is not null then (c.odds-c.opening)*100/c.opening end,
@@ -32,6 +33,7 @@ language sql stable security definer set search_path='' as $$
    and (p_filters->>'book' is null or c.book=p_filters->>'book')
    and (p_filters->>'market' is null or (case when s.feed='MoviOdds' and c.period='UNSPECIFIED' then
       case when c.variant like '["50404","",["line",%' then 'MoviOdds 50404'
+           when c.variant like '["50461","",["line",%' then 'MoviOdds 50461'
            when c.variant like '["10143","",["line",%' then 'MoviOdds 10143'
            else c.market end else c.market end)=p_filters->>'market')
    and (p_filters->>'period' is null or c.period=p_filters->>'period'
@@ -60,6 +62,7 @@ returns jsonb language sql stable security definer set search_path='' as $$
  from (
   select s.sport,case when s.feed='MoviOdds' and c.period='UNSPECIFIED' then
       case when c.variant like '["50404","",["line",%' then 'MoviOdds 50404'
+           when c.variant like '["50461","",["line",%' then 'MoviOdds 50461'
            when c.variant like '["10143","",["line",%' then 'MoviOdds 10143'
            else c.market end else c.market end as market,array_agg(distinct c.period) periods,array_agg(distinct c.selection) selections,
    array_agg(distinct c.book) books,array_agg(distinct s.feed) feeds

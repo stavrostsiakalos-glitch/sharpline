@@ -323,7 +323,8 @@ table.cmp td.best{color:var(--rise);font-weight:800;background:rgba(31,157,100,.
 }
 #drop-market-filter .dm-quick{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
 #drop-market-filter #dm-search{margin:0 0 5px}
-#drop-market-filter #dm-search[hidden]{display:none}
+#drop-market-filter #dm-pick-search{grid-column:1/-1}
+#drop-market-filter :is(#dm-search,#dm-pick-search)[hidden]{display:none}
 #drop-market-filter button{flex:auto}
 #drop-market-filter .dm-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #drop-market-filter :is(input,select){width:100%;min-height:34px;color:var(--text);text-overflow:ellipsis}

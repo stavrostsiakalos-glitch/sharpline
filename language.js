@@ -360,6 +360,7 @@
   "Όλες οι αγορές": "All markets",
   "Άλλες αγορές": "Other markets",
   "Γρήγορες επιλογές αγοράς": "Market shortcuts",
+  "Αναζήτηση παίκτη, ομάδας ή σημείου": "Search player, team or selection",
   "Αναζήτηση στη λίστα αγορών": "Search the market list",
   "Όλες οι περίοδοι": "All periods",
   "Όλα τα σημεία": "All selections",

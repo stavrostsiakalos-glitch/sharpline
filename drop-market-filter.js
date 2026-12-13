@@ -35,6 +35,7 @@
   const summary=panel.querySelector('summary'),buttons=panel.querySelectorAll('button');
   const line=document.getElementById('dm-line');
   const search=document.getElementById('dm-search');
+  const pickSearch=document.getElementById('dm-pick-search');
   const labels={market:slText('Όλες οι αγορές'),period:slText('Όλες οι περίοδοι'),selection:slText('Όλα τα σημεία')};
   const fields=Object.keys(labels);
   const controls=Object.fromEntries(fields.map(key=>[key,document.getElementById('dm-'+key)]));
@@ -45,7 +46,17 @@
     const name=labels[code];
     return key==='selection'||name===code?name:code+' · '+name;
   }
-  let marketCodes=[],lastSport;
+  let marketCodes=[],selectionCodes=[],lastSport,lastMarket;
+  const folded=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('_',' ').trim();
+  function findPick(){
+    const c=criteria(),query=folded(pickSearch.value);
+    // Keep the all-markets picker short. A search works across the entire
+    // catalogue, and choosing a market exposes all its outcomes directly.
+    const options=selectionCodes.filter(code=>code===c.selection||
+      (query?folded(label('selection',code)).includes(query):
+        c.market||selectionCodes.length<30||Object.hasOwn(selectNames,code)));
+    draw('selection',options,c.selection);
+  }
   function draw(key,options,choice){
     const selector=controls[key],signature=JSON.stringify(options);
     if(selector.dataset.options!==signature){
@@ -56,8 +67,8 @@
     selector.value=choice;
   }
   function findMarket(){
-    const query=search.value.trim().toLowerCase(),choice=criteria().market;
-    const options=query?marketCodes.filter(code=>code===choice||label('market',code).toLowerCase().includes(query)):marketCodes;
+    const query=folded(search.value),choice=criteria().market;
+    const options=query?marketCodes.filter(code=>code===choice||folded(label('market',code)).includes(query)):marketCodes;
     draw('market',options,choice);
   }
   function populate(supplement,c){
@@ -79,8 +90,13 @@
     for(const key of fields){
       for(const value of supplement?.[key]||[])add(key,value);
       add(key,c[key]); // Keep a saved choice available during empty or offline intervals.
-      if(key!=='market')draw(key,[...values[key]],c[key]);
+      if(key==='period')draw(key,[...values[key]],c[key]);
     }
+    selectionCodes=[...values.selection];
+    pickSearch.hidden=selectionCodes.length<30;
+    if(pickSearch.hidden||lastSport!==sportFilter||lastMarket!==c.market)pickSearch.value='';
+    lastMarket=c.market;
+    findPick();
     marketCodes=[...values.market];
     search.hidden=marketCodes.length<12;
     if(search.hidden||lastSport!==sportFilter)search.value='';
@@ -108,7 +124,7 @@
     if(panel.open)populate(supplement,c);
   }
   function apply(next){
-    search.value='';
+    search.value=pickSearch.value='';
     F.dropMarket=next;
     lastDropQuery='';
     document.querySelector('.board').scrollTop=0;
@@ -132,6 +148,7 @@
   for(const control of Object.values(controls))control.onchange=change;
   line.onchange=change;
   search.oninput=findMarket;
-  panel.ontoggle=()=>{if(panel.open)sync();else search.value=''};
+  pickSearch.oninput=findPick;
+  panel.ontoggle=()=>{if(panel.open)sync();else search.value=pickSearch.value=''};
   globalThis.dropMarketFilter={criteria,active,matches,sync};
 })();

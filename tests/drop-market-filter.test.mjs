@@ -147,3 +147,22 @@ test('Personal all-market defaults welcome new codes while narrowed profiles and
   t.ctx.world=true;assert.equal(allowed(),true);
   assert.match(t.run("marketText({...drop,wide:true,subject:'Player A',variant:'Goals'},fixture)"),/Player A · Goals/);
 });
+
+test('The player search can reach every result without listing thousands of players across all sports',()=>{
+  const t=scanner();
+  const picks=Array.from({length:1550},(_,i)=>'Player '+i).concat('José María');
+  t.ctx.wideDropRows.facets=()=>({market:['first_goal_scorer'],selection:picks});
+  t.open();
+  const choices=()=>t.el('dm-selection').options.map(o=>o.value);
+  const search=t.el('dm-pick-search');
+  assert.ok(choices().length<10);
+  search.value='jose';search.oninput();
+  assert.deepEqual(choices(),['','José María']);
+  assert.equal(t.api.active(),false);
+  t.change('market','first_goal_scorer');
+  assert.equal(choices().length,picks.length+1);
+  search.value='Player 1549';search.oninput();
+  assert.deepEqual(choices(),['','Player 1549']);
+  t.change('selection','Player 1549');
+  assert.equal(t.api.criteria().selection,'Player 1549');
+});
