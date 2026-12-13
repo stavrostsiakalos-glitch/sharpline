@@ -2,12 +2,19 @@
 (()=>{
   const pageSize=50, facets=['sport','book','period','market','feed','selection'];
   const positiveId=id=>/^[1-9]\d*$/.test(String(id)) && (typeof id==='string'||Number.isSafeInteger(id));
-  function fixtureFilter(sources){
-    // The writer verifies is:/movi: and aliases against the fixture details.
-    // Never join a provider-only row by names or an unverified external ID.
-    const ids=sources.map(e=>e.id).filter(positiveId);
-    if(!ids.length)throw Error('Missing fixture');
-    return ids;
+  // Prices and available choices must refer to the same fixture. A synthetic
+  // board ID never leaves the browser, even when the optional filters clear.
+  function fixtureScope(fixture){
+    const p_events=fixture.wideOnly?null:sourcesFor(fixture).map(e=>e.id).filter(positiveId);
+    const p_filters={};
+    if(fixture.wideFixture){
+      for(const key of ['feed','scope','provider_id']){
+        const value=fixture.wideFixture[key];
+        if(typeof value!=='string'||!value.trim())throw Error('Missing fixture identity');
+        p_filters[key]=value;
+      }
+    }else if(!p_events?.length)throw Error('Missing fixture');
+    return {p_events,p_filters};
   }
 
   function priceQuery(client,state,cursor){
@@ -15,12 +22,13 @@
     for(const key of [...facets,'stage']){
       if(state[key])filters[key]=state[key];
     }
+    const {p_events,p_filters}=fixtureScope(state.fixture);
     if(state.line!=='')filters.line=Number(state.line);
     if(state.quick)filters.quick=state.quick;
     if(cursor!=null&&!positiveId(cursor))throw Error('Invalid cursor');
     // Apply filters and cursor before the SQL limit, including one lookahead row.
     return client.rpc('market_prices',{
-      p_filters:filters,p_before:cursor??null,p_events:state.fixture??null,
+      p_filters:{...filters,...p_filters},p_before:cursor??null,p_events,
       p_metric:state.drops?(state.basis==='signal'?'step':'total'):null,
       p_min:Math.max(0,Number(state.minimum)||0)
     }).order('id',{ascending:false});
@@ -109,7 +117,7 @@
     dialog.setAttribute('aria-labelledby','mb-title');
     const head=make('div',dialog,null,'mb-bar'), caption=make('div',head);
     make('h2',caption,title).id='mb-title';
-    if(fixture)make('small',caption,fixture.home+' — '+fixture.away);
+    make('small',caption,fixture.home+' — '+fixture.away);
     const refresh=button(head,'↻',()=>load());
     refresh.setAttribute('aria-label',t('Ανανέωση','Refresh'));
     const close=button(head,'×',()=>dialog.close());
@@ -151,6 +159,7 @@
       const entries=[['',fields[key]]];
       if(key==='stage')entries.push(['pre','Pre-match'],['live','Live']);
       const s=controls[key]=select(panel,fields[key],entries);
+      if(key==='feed'&&fixture.wideFixture)s.hidden=true;
       s.onchange=()=>{
         if(['market','period','selection'].includes(key))quick='';
         load();
@@ -189,12 +198,14 @@
       notice.textContent=t('Φόρτωση φίλτρων…','Loading filters…');
       const options=new Map(facets.map(key=>[key,new Set()]));
       try{
-        for(let offset=0;;offset+=500){
-          const {data,error}=await sb.rpc('market_options').order('kind').order('value')
-            .range(offset,offset+499).abortSignal(request.signal);
-          if(error||!Array.isArray(data))throw Error();
-          for(const row of data)if(row.value)options.get(row.kind)?.add(row.value);
-          if(data.length<500)break;
+        const {data,error}=await sb.rpc('market_drop_options',fixtureScope(fixture)).abortSignal(request.signal);
+        if(error||!Array.isArray(data))throw Error();
+        for(const row of data){
+          for(const key of ['sport','market'])if(row[key])options.get(key).add(row[key]);
+          for(const key of ['selection','period','book','feed']){
+            const values=row[key+'s'];
+            if(Array.isArray(values))for(const value of values)if(value)options.get(key).add(value);
+          }
         }
         for(const [key,values] of options){
           const choices=Array.from(values,v=>new Option(optionLabel(key,v),v));
@@ -220,8 +231,7 @@
       list.replaceChildren();list.scrollTop=0;
       status.textContent=t('Φόρτωση…','Loading…');
       try{
-        const state={...values,quick,drops:dropping,basis:basis.value,minimum:minimum.value,
-          fixture:fixture?fixtureFilter(sourcesFor(fixture)):null};
+        const state={...values,quick,drops:dropping,basis:basis.value,minimum:minimum.value,fixture};
         const {data,error}=await priceQuery(sb,state,pages.at(-1)).abortSignal(request.signal);
         if(pending!==request||!dialog.open)return;
         if(error||!Array.isArray(data))throw Error();
@@ -245,10 +255,6 @@
     changeMode(false);
   }
 
-  const launcher=button(null,title,()=>open());
-  launcher.id='viewMarkets';
-  launcher.setAttribute('aria-haspopup','dialog');
-  document.getElementById('viewWorld').after(launcher);
   const pad=document.getElementById('dpad');
   function addMatchButton(){
     const heading=pad.querySelector('.desk-card .ch');

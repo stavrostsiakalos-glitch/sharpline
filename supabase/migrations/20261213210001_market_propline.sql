@@ -133,7 +133,7 @@ revoke all on function sharp.gr_market_events(text,jsonb,timestamptz) from publi
 -- Workers are opt-in. The owner schedules this only after checking poll timings.
 create function sharp.gr_market_tick()
 returns integer language plpgsql set search_path='' as $fn$
-declare j record; raw jsonb; page jsonb; ids text[]; n int; pos int; batch jsonb;
+declare j record; raw jsonb; page jsonb; ids text[]; fixture_count int; pos int; batch jsonb;
         num int:=0; amount int:=0; page_end int; seen timestamptz;
 begin
  if not sharp.market_feed_enabled('PropLine') or not pg_try_advisory_xact_lock(6263694) then return 0;end if;
@@ -144,8 +144,8 @@ begin
  begin
   select r.created,r.content::jsonb into strict seen,raw from net._http_response r
    where r.id=j.req and r.status_code=200;
-  n:=jsonb_array_length(raw);
-  if n is distinct from j.received or n is null then raise exception 'partial response';end if;
+  fixture_count:=jsonb_array_length(raw);
+  if fixture_count is distinct from j.received or fixture_count is null then raise exception 'partial response';end if;
   pos:=coalesce(j.market_cursor,0);
   -- Reject ambiguous IDs before slicing so duplicates on two pages cannot
   -- be paired. The affected job remains visible for diagnosis.
@@ -155,7 +155,7 @@ begin
     into ids from jsonb_array_elements(raw) ev;
   if ids is null then raise exception 'invalid scope or duplicate provider ID';end if;
   page_end:=pos;
-  while page_end<n and page_end<pos+150 and amount<2600000 loop
+  while page_end<fixture_count and page_end<pos+150 and amount<2600000 loop
    amount:=amount+pg_column_size(raw->page_end);
    page_end:=page_end+1;
   end loop;
@@ -164,8 +164,8 @@ begin
   for batch in select jsonb_agg(item) from sharp.gr_market_events(j.code,page,seen)
     with ordinality as x(item,idx) group by (idx-1)/8
   loop num:=num+sharp.record_market_batch('PropLine',batch);end loop;
-  if page_end=n then perform sharp.market_close_missing('PropLine',j.code,ids,seen);end if;
-  update sharp.gr_jobs set market_checked_at=case when page_end=n then seen end,market_cursor=page_end,
+  if page_end=fixture_count then perform sharp.market_close_missing('PropLine',j.code,ids,seen);end if;
+  update sharp.gr_jobs set market_checked_at=case when page_end=fixture_count then seen end,market_cursor=page_end,
       market_rows=coalesce(j.market_rows,0)+num,market_error=null where req=j.req;
  exception when others then
   update sharp.gr_jobs set market_checked_at=now(),market_error=sqlstate where req=j.req;

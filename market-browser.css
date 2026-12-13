@@ -1,23 +1,10 @@
-#viewMarkets,.mb-open,#market-browser :is(button,input,select){
+.mb-open,#market-browser :is(button,input,select){
   box-sizing:border-box;min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;
   background:var(--panel2);color:var(--text);font:560 13px/1.35 var(--sans);padding:8px 10px;cursor:pointer
 }
-#viewMarkets,.mb-open{background:var(--accent-soft);color:var(--accent);font:580 11.5px/1.35 var(--sans);padding:5px 6px}
-.mb-open{flex:none;margin-inline-start:6px}
-@container(max-width:505px){
-  .board-heading:has(#viewMarkets) h1{flex:1 0 calc(100% - 112px)}
-  .board-heading:has(#viewMarkets) #board-count{min-width:76px;text-align:center}
-  .board-heading:has(#viewMarkets) :is(#viewStats,#viewPauses,#viewWorld,#viewMarkets){
-    flex:1 1 auto;padding-inline:4px;font-size:11px;margin-inline:0
-  }
-}
-@container(min-width:506px){
-  html[lang=el] .board-heading:has(#viewMarkets) h1{flex:1 0 calc(100% - 112px)}
-  html[lang=el] .board-heading:has(#viewMarkets) #board-count{min-width:76px;text-align:center}
-  html[lang=el] .board-heading:has(#viewMarkets) :is(#viewStats,#viewPauses,#viewWorld,#viewMarkets){flex:1 1 22%}
-}
-@container(max-width:310px){
-  .board-heading:has(#viewMarkets) :is(#viewStats,#viewPauses,#viewWorld,#viewMarkets){flex-basis:44%}
+.mb-open{
+  background:var(--accent-soft);color:var(--accent);font:580 11.5px/1.35 var(--sans);padding:5px 6px;
+  flex:none;margin-inline-start:6px
 }
 #market-browser{
   margin:auto;box-sizing:border-box;width:min(850px,96vw);height:min(820px,94dvh);max-height:96dvh;

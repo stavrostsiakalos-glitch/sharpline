@@ -13,10 +13,13 @@ const dropGroups=(()=>{
     if(!book||row.archiveContext||row.lineChanged||row.incident||
        !Number.isFinite(stamp)||!(row.of>row.ot&&row.ot>1)||!accept(row))continue;
     const known=['pre','live'].includes(row.stage)&&row.period&&row.selection&&row.mtype&&
-      (['1X2','HTFT'].includes(row.mtype)?row.line==null:Number.isFinite(row.line));
+      (['1X2','HTFT'].includes(row.mtype)?row.line==null:Number.isFinite(row.line)||
+        (row.wide&&row.line==null&&!['HDP','TOT','COR','CRD'].includes(row.mtype)));
     // A missing phase or line can never substantiate a second book.
     if(!known&&minimum>1)continue;
-    const key=known?JSON.stringify([row.stage,row.period,row.mtype,row.selection,row.line]):row;
+    const native=row.wide&&!['1X2','HTFT','HDP','TOT','COR','CRD'].includes(row.mtype);
+    const key=known?JSON.stringify([row.stage,row.period,row.mtype,row.selection,row.line,
+      row.subject||'',row.variant||'',native||row.period==='UNSPECIFIED'?row.feed:'']):row;
     if(!markets.has(key))markets.set(key,[]);
     const observation=row===alert?row:{...row,type:'price',books:[row.book],
       patterns:alert.patterns||[],evidence:[],id:alert.id};

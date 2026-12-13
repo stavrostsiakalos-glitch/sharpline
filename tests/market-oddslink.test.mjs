@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
-import {normalize,marketSnapshots,wideResource} from '../supabase/functions/poll-oddslink/normalize.ts';
+import {normalize,marketSnapshots,wideResource,readWideBoard} from '../supabase/functions/poll-oddslink/normalize.ts';
 
 const now=Date.parse('2026-12-13T08:13:00Z');
 const iso=ms=>new Date(now+ms).toISOString();
@@ -89,7 +89,7 @@ test('opt-in validates soccer market keys, never drops FT h2h or injects query p
   assert.equal(wideResource(url,'totals, totals','1h,2h'),url.replace('h2h','h2h,totals')+'&periods=full,1h,2h');
 });
 
-async function poll(payload,enabled,fail=false){
+async function poll(payload,enabled,fail=false,defaults=false){
   const src=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/poll-oddslink/index.ts',import.meta.url),
     'utf8').replace(/^import .*$/gm,''));
   let handler;
@@ -103,24 +103,37 @@ async function poll(payload,enabled,fail=false){
     const name=u.pathname.split('/').pop(),body=JSON.parse(args.body);
     calls.push({name,body});
     if(name==='oddslink_claim')return Response.json(42);
+    if(name==='market_feed_enabled')return Response.json(enabled);
     if(name==='oddslink_finish')return Response.json(body.p_rows.fixtures.length);
     if(name==='record_market_batch'&&!fail)return Response.json(body.p_rows.reduce((n,f)=>n+f.quotes.length,0));
     throw Error('private storage exception');
   };
-  const env={SUPABASE_URL:'https://example.test',SHARPLINE_WIDE_MARKETS:enabled?'1':'0',
-    SHARPLINE_ODDSLINK_MARKETS:'totals,spreads,team_totals,btts,dnb,double_chance',SHARPLINE_ODDSLINK_PERIODS:'all'};
+  const env={SUPABASE_URL:'https://example.test',SHARPLINE_ODDSLINK_KEY:'mock-only',SUPABASE_SERVICE_ROLE_KEY:'mock-only'};
+  if(!defaults)Object.assign(env,{SHARPLINE_WIDE_MARKETS:enabled?'1':'0',
+    SHARPLINE_ODDSLINK_MARKETS:'totals,spreads,team_totals,btts,dnb,double_chance',SHARPLINE_ODDSLINK_PERIODS:'all'});
   const log=(...args)=>logs.push(args);
-  vm.runInNewContext(src,{normalize,marketSnapshots,wideResource,fetch,Response,AbortSignal,console:{info:log,warn:log},
+  vm.runInNewContext(src,{normalize,marketSnapshots,wideResource,readWideBoard,fetch,Response,AbortSignal,console:{info:log,warn:log},
     Date:class extends Date{static now(){return now;}},
-    Deno:{serve:f=>handler=f,env:{get:k=>k.startsWith('SHARPLINE_WIDE_')?env[k]:env[k]??'mock-only'}}});
+    Deno:{serve:f=>handler=f,env:{get:k=>env[k]}}});
   const result=await handler(new Request('https://example.test',{method:'POST',headers:{'X-SharpLine-Cron':'a'.repeat(64)}}));
   assert.equal(requests.length,1);
   const params=requests[0].searchParams;
   assert.equal(params.has('bookmakers'),false);
-  assert.equal(params.get('markets'),enabled?'h2h,'+env.SHARPLINE_ODDSLINK_MARKETS:'h2h');
-  assert.equal(params.get('periods'),enabled?'all':null);
+  assert.equal(params.get('markets'),enabled?'h2h,'+(env.SHARPLINE_ODDSLINK_MARKETS??'totals'):'h2h');
+  assert.equal(params.get('periods'),enabled?(defaults?'full,1h':'all'):null);
   return {status:result.status,calls,logs};
 }
+
+test('database switch preserves the narrow request when off and selects the smaller two-market query when on',async()=>{
+  const body=[game(book('a',winner,totals))];
+  for(const enabled of [false,true]){
+    const result=await poll(body,enabled,false,true);
+    assert.equal(result.status,204);
+    assert.deepEqual(result.calls[1],{name:'market_feed_enabled',body:{p_feed:'OddsLink'}});
+    assert.equal(result.calls[2].name,'oddslink_finish');
+    assert.equal(result.calls.length,enabled?4:3);
+  }
+});
 
 test('hourly submission is unchanged if expansion is off or storage fails, including quota accounting',async()=>{
   const body=[game(book('pinnacle',winner,totals))];
@@ -143,4 +156,78 @@ test('all non-1X2 fixtures reach the secondary writer, with atomic fixture batch
   assert.equal(result.calls[1].body.p_result,'no_valid_prices');
   assert.deepEqual(result.calls.slice(2).map(c=>c.body.p_rows.length),[100,5]);
   assert.equal(result.logs[0][1].written,105);
+});
+
+function chunks(text,width=1) {
+  const bytes=new TextEncoder().encode(text);
+  let at=0;
+  return new ReadableStream({
+    pull(controller){
+      if(at>=bytes.length){controller.close();return;}
+      controller.enqueue(bytes.subarray(at,at+width));
+      at+=width;
+    }
+  });
+}
+
+test('streaming preserves UTF-8, nested punctuation, escaped strings and duplicate checks across chunks',async()=>{
+  const rich={...game(book('pinnacle',winner,totals)),league:{key:'Ελλάδα "A", ] [ 🏟️'},
+    note:'braces } {, escapes \\" and backslash \\',nested:[[1,2],{a:'[{},]'}]};
+  const same={...game(book('local',winner)),id:'dup',commence_time:iso(7200000)};
+  const repeated={...same,commence_time:iso(8200000)};
+  const other={...game(book('other',totals)),id:'non-winner',commence_time:iso(9200000)};
+  const body=[rich,null,2,true,['ignored'],same,other,repeated];
+  const received=new Set(), expected=normalize(body,now,received);
+  const bytes=' \n'+JSON.stringify(body,null,1)+'\t';
+  for(const width of [1,37,bytes.length+100]){
+    const books=new Set();
+    const result=await readWideBoard(chunks(bytes,width),books,()=>now);
+    assert.equal(result.count,body.length);
+    assert.deepEqual(result.rows,expected);
+    assert.deepEqual(books,received);
+    assert.deepEqual([...result.snapshots],snapshot(...body));
+    assert.deepEqual([...result.snapshots],[]);
+  }
+});
+
+test('a malformed last fixture cannot publish a valid-looking partial board',async()=>{
+  const valid=JSON.stringify(game(book('pinnacle',winner,totals)));
+  for(const json of ['', '{}','[', '[,]', '[1,]', '[,1]', '[1,,2]', '[1] []','["abc]',
+    '['+valid, '['+valid+', {}', '['+valid+',1,]', '['+valid+',{"test":2x}]']){
+    await assert.rejects(readWideBoard(chunks(json,7),new Set(),()=>now));
+  }
+  const empty=await readWideBoard(chunks(' [\n \t ] '),new Set(),()=>now);
+  assert.equal(empty.count,0);
+  assert.deepEqual(empty.rows,[]);
+});
+
+test('supplemental memory overflow keeps the entire primary board and suppresses partial replay',async()=>{
+  const main=game(book('pinnacle',winner,totals));
+  const body=[main,{...main,id:'after-overflow',commence_time:iso(7200000)}];
+  const result=await readWideBoard(chunks(JSON.stringify(body),31),new Set(),()=>now,JSON.stringify(main).length);
+  assert.equal(result.overflow,true);
+  assert.deepEqual(result.rows,normalize(body,now));
+  assert.equal(result.rows.length,2);
+  assert.deepEqual([...result.snapshots],[]);
+});
+
+test('streaming handles 500 fixtures and 8500 bookmakers without buffering parsed ladders',async()=>{
+  const bookmakers=Array.from({length:17},(_,i)=>book('b'+i,winner,{...winner,period:'1h'},
+    totals,{...totals,period:undefined}));
+  const listing=JSON.stringify(bookmakers), encoder=new TextEncoder();
+  let i=0;
+  const stream=new ReadableStream({
+    pull(controller){
+      if(i===500){controller.close();return;}
+      const n=i++;
+      const head=JSON.stringify({...fixture,id:String(n),commence_time:iso(3600000+n)});
+      controller.enqueue(encoder.encode((n?',':'[')+head.slice(0,-1)+',"bookmakers":'+listing+'}'+(i===500?']':'')));
+    }
+  });
+  const result=await readWideBoard(stream,new Set(),()=>now);
+  assert.equal(result.rows.length,500);
+  assert.ok(result.rows.every(row=>row.prices.length===17));
+  let count=0;
+  for(const event of result.snapshots)count+=event.quotes.length;
+  assert.equal(count,8500*8);
 });

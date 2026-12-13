@@ -7,7 +7,7 @@ create temp table gr_fixtures(code text,provider_id text,event_id bigint,primary
 create temp table events(id bigint primary key,home text,away text,league text,start_ts timestamptz,status text,sport text);
 create temp table latest(event_id bigint,book text,period text,mtype text,selection text,stage text,
  line numeric,odds numeric,source_at timestamptz,seen_at timestamptz);
-create temp table gr_jobs(req bigint primary key,code text,received int,done timestamptz,sent timestamptz,status int,issue text);
+create temp table gr_jobs(req bigint primary key,code text,n int,remaining int,received int,priced int,done timestamptz,sent timestamptz,status int,issue text);
 create temp table _http_response(id bigint,status_code int,created timestamptz,content text);
 create temp table controls(enabled boolean,fail boolean,legacy_writes int);
 insert into pg_temp.controls values(false,false,0);

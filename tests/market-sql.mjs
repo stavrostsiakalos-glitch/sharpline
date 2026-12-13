@@ -14,7 +14,8 @@ const [i,key]=specs.get(task);
 const marker='/*'+key+'*/';
 const scenario=read('market-'+task+'.sql');
 // Never include the scheduler or provider dispatch in a test.
-const migration=read('../supabase/migrations/2026121321000'+i+'_market_'+task+'.sql').split('CREATE OR REPLACE FUNCTION sharp.gr_tick()')[0];
+const migration=read('../supabase/migrations/2026121321000'+i+'_market_'+task+'.sql').split('CREATE OR REPLACE FUNCTION sharp.gr_tick()')[0]
+  +(task==='series'?'\n'+read('../supabase/migrations/20261213210004_market_drop_filters.sql')+'\n'+read('../supabase/migrations/20261213210005_market_drop_options.sql')+'\n'+read('../supabase/migrations/20261213210006_market_confirmations.sql'):'');
 if(scenario.split(marker).length!==2)throw Error('Missing or nonunique marker');
 const result=scenario.replace(marker,()=>migration)
   .replace(/\bsharp\./gi,'pg_temp.')

@@ -15,7 +15,7 @@ test('PropLine extra processing only reads completed cached replies',()=>{
   assert.match(worker,/from net\._http_response/);
   assert.doesNotMatch(worker,/net\.http_|cron\.schedule|alter function sharp\.gr_apply|insert into sharp\.latest/i);
   assert.match(worker,/g\.done is not null and g\.status=200 and g\.issue is null/);
-  assert.match(worker,/if page_end=n then perform sharp\.market_close_missing/);
+  assert.match(worker,/if page_end=fixture_count then perform sharp\.market_close_missing/);
 });
 
 import {stripTypeScriptTypes} from 'node:module';

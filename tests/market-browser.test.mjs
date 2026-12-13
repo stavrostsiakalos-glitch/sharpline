@@ -15,7 +15,6 @@ class Node {
   constructor(tag){this.tag=tag;this.children=[];this.value='';this.attrs={};this.dataset={};}
   set innerHTML(_){throw Error('Use text nodes for all quote fields');}
   append(...items){this.children.push(...items)}
-  after(node){this.sibling=node}
   add(node){this.append(node)}
   setAttribute(name,value){this.attrs[name]=value}
   showModal(){this.open=true}
@@ -28,39 +27,34 @@ class Node {
   find(key){return this.nodes().find(n=>n.textContent===key||n.className===key||n.attrs['aria-label']===key)}
   querySelector(){return null}
 }
-function setup(rows=[quote],english=true){
-  const world=new Node(),pad=new Node(),heading=new Node(),body=new Node(),calls=[];
-  pad.dataset.event='44';pad.querySelector=()=>heading;
+function setup(rows=[quote],english=true,fixture={id:44,home:'Fixture',away:'Teams'}){
+  const pad=new Node(),heading=new Node(),body=new Node(),calls=[];
+  pad.dataset.event=String(fixture.id);pad.querySelector=()=>heading;
   const env={document:{body,createElement:t=>new Node(t),createDocumentFragment:()=>new Node(),
-    getElementById:id=>({viewWorld:world,dpad:pad})[id]},
+    getElementById:id=>{assert.equal(id,'dpad');return pad}},
     MutationObserver:class{observe(){}},Option:class extends Node{constructor(text,value){super('option');this.text=text;this.value=value}},
     F:Object.freeze({minDrop:20,dropBasis:'total',books:['PINNACLE']}),BOOKS:{},PERIOD:{},MKT:{},
     sportOptionLabel:String,slEnglish:english,slLocale:english?'en-GB':'el-GR',
     marketText:r=>[r.period,r.market,r.selection,r.line].join(' '),
-    eventById:new Map([[44,{id:44,home:'Fixture',away:'Teams'}]]),sourcesFor:e=>[e,{id:45}],
+    eventById:new Map([[fixture.id,fixture]]),sourcesFor:e=>[e,{id:45}],
     setTimeout,clearTimeout,AbortController,rows,options:[],
     sb:{rpc(name,args){
       const params=[],call={name,params,args:structuredClone(args)};calls.push(call);
       const query={abortSignal(signal){
         call.signal=signal;
-        if(name==='market_options'){
-          const [_,a,b]=params.find(([k])=>k==='range');
-          return {data:env.options.slice(a,b+1)};
-        }
+        if(name==='market_drop_options')return env.optionsResponse||{data:env.options};
         return env.response||{data:env.rows.filter(row=>args.p_before==null||row.id<args.p_before).slice(0,51)};
       }};
-      for(const op of ['range','order']){
-        query[op]=(...args)=>{params.push([op,...structuredClone(args)]);return query};
-      }
+      query.order=(...args)=>{params.push(['order',...structuredClone(args)]);return query};
       return query;
     }}};
   vm.runInNewContext(source,env);
-  const open=async(entry=world.sibling)=>{entry.onclick();await settle();return body.children.at(-1)};
+  const open=async(entry=heading.find('mb-open'))=>{entry.onclick();await settle();return body.children.at(-1)};
   const click=async label=>{body.children.at(-1).find(label).onclick();await settle()};
   return {env,open,click,calls,heading};
 }
 
-test('Browser runs after the board, remains idle and renders standalone prices without interpreting feed markup',async()=>{
+test('Markets opens only inside the match and renders prices without interpreting feed markup',async()=>{
   const shell=read('index.html');
   assert.match(shell,/app\.js[\s\S]+market-browser\.js/);
   const {open,calls}=setup([{...quote,home:'<img onerror=alert()>'},
@@ -70,7 +64,7 @@ test('Browser runs after the board, remains idle and renders standalone prices w
   assert.equal(calls.length,1);
   assert.equal(calls[0].name,'market_prices');
   assert.deepEqual(calls[0].params,[['order','id',{ascending:false}]]);
-  assert.deepEqual(calls[0].args,{p_filters:{},p_events:null,p_metric:null,p_min:20,p_before:null});
+  assert.deepEqual(calls[0].args,{p_filters:{},p_events:[44,45],p_metric:null,p_min:20,p_before:null});
   assert.match(win.content(),/<img onerror=alert\(\)>.*Group 17.*MoviOdds.*12:01:02.*First price.*12:00:00/);
   assert.match(win.content(),/Total\s+\+5\.00%.*Last move\s+-16\.00%/);
 });
@@ -79,29 +73,76 @@ test('Single-book drops pass threshold, basis and quick presets directly to SQL 
   const {open,calls,click}=setup();
   const win=await open();
   await click('Drops');
-  assert.deepEqual(calls.at(-1).args,{p_filters:{},p_events:null,p_metric:'total',p_min:20,p_before:null});
+  assert.deepEqual(calls.at(-1).args,{p_filters:{},p_events:[44,45],p_metric:'total',p_min:20,p_before:null});
   win.find('Drop basis').value='signal';
   win.find('Minimum drop %').value='15.5';
   await click('1H Over 1.5');
-  assert.deepEqual(calls.at(-1).args,{p_filters:{quick:'OVER15'},p_events:null,p_metric:'step',p_min:15.5,p_before:null});
+  assert.deepEqual(calls.at(-1).args,{p_filters:{quick:'OVER15'},p_events:[44,45],p_metric:'step',p_min:15.5,p_before:null});
   await click('1H 1X2');
   assert.deepEqual(calls.at(-1).args.p_filters,{quick:'1X2'});
   await click('All markets');await click('All prices');
   assert.deepEqual(calls.at(-1).args,{...calls[0].args,p_min:15.5});
 });
 
-test('Match entry scopes to verified source event IDs. Expanding filters pages through new sports and books',async()=>{
+test('Provider-only fixture keeps its exact identity across filters, pagination, clear and refresh',async()=>{
+  const wideFixture={feed:'MoviOdds',scope:'soccer',provider_id:'303'};
+  const fixture={id:2**52+17,home:'Home',away:'Away',wideOnly:true,wideFixture};
+  const {open,calls,click}=setup(Array.from({length:51},(_,i)=>({...quote,id:1000-i})),true,fixture);
+  const win=await open();
+  assert.equal(win.find('Feed').hidden,true);
+  await click('Next ›');
+  assert.equal(calls.at(-1).args.p_before,951);
+  await click('1H Over 1.5');
+  assert.deepEqual(calls.at(-1).args.p_filters,{...wideFixture,quick:'OVER15'});
+  await click('Filters');
+  assert.equal(calls.at(-1).name,'market_drop_options');
+  assert.deepEqual(calls.at(-1).args,{p_filters:wideFixture,p_events:null});
+  await click('Clear');
+  await click('Refresh');
+  assert.deepEqual(calls.at(-1).args.p_filters,wideFixture);
+  for(const {args} of calls.filter(call=>call.name==='market_prices')){
+    assert.equal(args.p_events,null);
+    for(const [key,value] of Object.entries(wideFixture))assert.equal(args.p_filters[key],value);
+  }
+});
+
+test('An incomplete provider-only fixture cannot trigger a global price query',async()=>{
+  for(const wideFixture of [undefined,{feed:'MoviOdds',scope:'soccer',provider_id:''}]){
+    const {open,calls,click}=setup([quote],true,{id:2**52+1,home:'A',away:'B',wideOnly:true,wideFixture});
+    const win=await open();
+    await click('Filters');
+    assert.equal(calls.length,0);
+    assert.match(win.content(),/Prices unavailable/);
+  }
+});
+
+test('Opening filters fetches grouped choices once, scoped to the verified event IDs',async()=>{
   const {open,heading,click,env,calls}=setup([quote],false);
-  env.options=[...Array.from({length:500},(_,i)=>({kind:'book',value:'NEW_'+i})),{kind:'sport',value:'new_sport'}];
+  env.options=[
+    {sport:'new_sport',market:'TOT',books:Array.from({length:2700},(_,i)=>'NEW_'+i),
+      selections:['OVER','UNDER'],periods:['1H','2H'],feeds:['MoviOdds']},
+    {sport:'new_sport',market:'HDP',books:['NEW_1'],selections:['HOME','AWAY'],
+      periods:['1H','FT'],feeds:['MoviOdds','PropLine']}
+  ];
   const win=await open(heading.find('Αγορές'));
   assert.deepEqual(calls[0].args.p_events,[44,45]);
   assert.match(win.content(),/Fixture — Teams.*Πρώτη τιμή/);
   assert.equal(calls.length,1);
   await click('Φίλτρα');
-  assert.deepEqual(calls.slice(1).map(c=>c.params.at(-1)),[['range',0,499],['range',500,999]]);
+  assert.equal(calls[1].name,'market_drop_options');
+  assert.deepEqual(calls[1].args,{p_filters:{},p_events:[44,45]});
+  assert.deepEqual(calls[1].params,[]);
+  assert.ok(calls[1].signal instanceof AbortSignal);
+  await click('Φίλτρα');await click('Φίλτρα');
+  assert.equal(calls.length,2);
   const sport=win.find('Άθλημα');
   assert.equal(sport.children.at(-1).value,'new_sport');
-  assert.equal(win.find('Εταιρεία').children.length,501);
+  assert.equal(sport.children.length,2);
+  assert.equal(win.find('Εταιρεία').children.length,2701);
+  assert.equal(win.find('Αγορά').children.length,3);
+  assert.equal(win.find('Σημείο').children.length,5);
+  assert.equal(win.find('Περίοδος').children.length,4);
+  assert.equal(win.find('Πηγή').children.length,3);
   sport.value='new_sport';sport.onchange();await settle();
   assert.deepEqual(calls.at(-1).args.p_events,[44,45]);
   assert.deepEqual(calls.at(-1).args.p_filters,{sport:'new_sport'});
@@ -110,6 +151,19 @@ test('Match entry scopes to verified source event IDs. Expanding filters pages t
   assert.deepEqual(calls.at(-1).args.p_filters,{sport:'new_sport',line:0});
   line.value='-2.25';line.onchange();await settle();
   assert.deepEqual(calls.at(-1).args.p_filters,{sport:'new_sport',line:-2.25});
+});
+
+test('A failed option request retries on demand without rereading match prices',async()=>{
+  const {open,click,env,calls}=setup();
+  const win=await open();
+  env.optionsResponse={error:{message:'untrusted error'}};
+  await click('Filters');
+  assert.match(win.content(),/Could not load filters/);
+  env.optionsResponse={data:[{sport:'futbol',market:'TOT',periods:['1H']}]};
+  await click('Filters');await click('Filters');
+  assert.equal(win.find('Period').children.at(-1).value,'1H');
+  assert.deepEqual(calls.map(c=>c.name),['market_prices','market_drop_options','market_drop_options']);
+  assert.deepEqual(calls[2].args,calls[1].args);
 });
 
 test('Next/previous use a lookahead and an exclusive cursor, stale responses cannot overwrite current data',async()=>{

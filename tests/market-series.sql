@@ -33,6 +33,11 @@ begin
  not exists(select from pg_temp.market_prices() where total_pct=-20 and step_pct=-20 and line=1.5 and period='1H'
   and changed_at=now()-interval '240 seconds' and opening=2 and primary_quote)
  then raise exception 'same contract or false change %',result;end if;
+ if (select count(*) from pg_temp.market_prices('{"board":true,"feed":"PropLine","scope":"football","provider_id":"17","quick":"OVER15"}',null,null,'total',20))<>1 or
+    exists(select from pg_temp.market_prices('{"board":true}',null,null,null)) or
+    exists(select from pg_temp.market_prices('{"scope":"other"}')) or
+    exists(select from pg_temp.market_prices('{"provider_id":"18"}'))
+ then raise exception 'board and fixture scope';end if;
  if (select count(*) from pg_temp.market_prices('{"quick":"OVER15","book":"LOCAL","feed":"PropLine","stage":"pre","sport":"futbol"}',
      null,array[101]::bigint[],'total',20))<>1 or
     (select count(*) from pg_temp.market_prices('{"quick":"1X2"}'))<>2 or
@@ -40,6 +45,12 @@ begin
     exists(select from pg_temp.market_prices('{"quick":"OVER15"}',null,null,'step',20.01)) or
     exists(select from pg_temp.market_prices('{}',null,array[999]::bigint[]))
  then raise exception 'server filters';end if;
+ if jsonb_array_length(pg_temp.market_drop_options(array[101]::bigint[]))<>2 or
+    pg_temp.market_drop_options(array[55]::bigint[])<>'[]'::jsonb or
+    pg_temp.market_drop_options(null,'{"scope":"other"}')<>'[]'::jsonb or
+    not (pg_temp.market_drop_options(null,'{"scope":"football","provider_id":"17","feed":"PropLine"}')
+        @> '[{"market":"TOT","periods":["1H","FT"],"books":["SECOND"],"selections":["OVER"]}]'::jsonb)
+ then raise exception 'fixture options';end if;
  if pg_temp.record_market_batch('PropLine',pg_temp.sample_market(base,240))<>0 or
   pg_temp.record_market_batch('PropLine',pg_temp.sample_market(base,260))<>0 or
   pg_temp.record_market_batch('PropLine',pg_temp.sample_market(base,-120))<>0 then raise exception 'replay or future snapshot';end if;
@@ -106,6 +117,30 @@ begin
        (select min(id) from pg_temp.market_prices('{"feed":"MoviOdds"}'))))<>51 or
     (select count(*) from pg_temp.market_prices('{"feed":"MoviOdds","line":111}'))<>1
  then raise exception 'keyset pagination';end if;
+ perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market(
+   (select jsonb_agg(jsonb_build_object('line',i,'odds',1.50)) from generate_series(1,111) i),18));
+ if (select count(*) from pg_temp.market_prices('{"board":true,"feed":"MoviOdds"}',null,null,'total',20))<>111
+ then raise exception 'board page size';end if;
+ perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market(
+   (select jsonb_agg(jsonb_build_object('line',i,'odds',1.55)) from generate_series(1,111) i),16));
+ if exists(select from pg_temp.market_prices('{"board":true,"feed":"MoviOdds"}',null,null,'total',20))
+ then raise exception 'rebound in drops';end if;
+ -- A fresh MoviOdds live update may be received after the five-minute
+ -- display TTL. A missing slot or explicit withdrawal must still reset.
+ perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market('[{}]',290,'{"stage":"live","provider_id":"16"}'));
+ update pg_temp.market_sources set seen_at=now()-interval '610 seconds',expires_at=now()-interval '310 seconds' where provider_id='16';
+ update pg_temp.market_contracts set seen_at=now()-interval '610 seconds' where source_id in (select id from pg_temp.market_sources where provider_id='16');
+ if exists(select from pg_temp.market_prices('{"provider_id":"16"}')) then raise exception 'stale live display';end if;
+ perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market('[{"odds":1.5}]',10,'{"stage":"live","provider_id":"16"}'));
+ if not exists(select from pg_temp.market_prices('{"provider_id":"16"}') where previous=2 and opening=2)
+ then raise exception 'missed valid confirmation';end if;
+ perform pg_temp.market_close_missing('MoviOdds','football','{}',now()-interval '8 seconds');
+ perform pg_temp.record_market_batch('MoviOdds',pg_temp.sample_market('[{"odds":1.4}]',5,'{"stage":"live","provider_id":"16"}'));
+ if not exists(select from pg_temp.market_prices('{"provider_id":"16"}') where previous is null)
+ then raise exception 'withdrawn baseline';end if;
+ perform pg_temp.record_market_batch('5Dollar',pg_temp.sample_market('[{"variant":"fixed"},{"variant":"cards"}]',15));
+ if (select count(*) from pg_temp.market_prices('{"quick":"OVER15","feed":"5Dollar"}'))<>1
+ then raise exception 'fixed goals line';end if;
 end $test$;
 select true as tested;
 rollback;

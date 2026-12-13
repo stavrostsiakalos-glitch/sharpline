@@ -1,0 +1,190 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+
+const script=readFileSync(new URL('../wide-drops.js',import.meta.url),'utf8');
+const now=Date.now(),stamp=seconds=>new Date(now+seconds*1000).toISOString();
+const event={id:44,sport:'futbol',home:'América',away:'Juventud',league:'Cup',
+  start_ts:stamp(1800),status:'pre',updated_at:stamp(-4)};
+function quote(id,extra={}){
+  const q={id,feed:'MoviOdds',scope:'soccer',provider_id:'303',event_id:event.id,
+    sport:event.sport,home:event.home,away:event.away,league:event.league,starts_at:event.start_ts,
+    book:'BET365_MOVI',stage:'pre',period:'1H',market:'TOT',selection:'OVER',line:1.5,
+    subject:'',variant:'',opening:2,previous:2,odds:1.6,changed_at:stamp(-28),
+    source_at:stamp(-28),seen_at:stamp(-4),primary_quote:false,...extra};
+  q.total_pct=q.previous==null?null:100*(q.odds-q.opening)/q.opening;
+  q.step_pct=q.previous==null?null:100*(q.odds-q.previous)/q.previous;
+  return q;
+}
+
+// Keep the input a little broader than an ordinary server response. A stale
+// page, replay or incomplete quote must still be safe to inspect on the client.
+async function setup(rows,{basis='total',fixture=event,criteria={},sport='',minimum=20,failAfter,options=[]}={}){
+  const calls=[],warnings=[],panel={open:false};
+  const eventById=new Map([[fixture.id,fixture]]);
+  const env={document:{hidden:false,getElementById:()=>panel},eventById,alertCache:new Map(),renderRows(){},renderDetail(){},
+    dropMarketFilter:{criteria:()=>({market:'',period:'',selection:'',line:null,quick:'',...criteria}),
+      matches:()=>true,sync(){}},
+    F:{minDrop:minimum,dropBasis:basis},filter:fixture.status,moveMode:'drops',sportFilter:sport,
+    fixturePhase:{phase:e=>e.status},sourcesFor:e=>[e],passMarket:()=>true,worldOn:()=>true,
+    console:{...console,warn:(...args)=>warnings.push(args)},setTimeout,clearTimeout,AbortController,
+    sb:{rpc(name,args){
+      const call={name,args:structuredClone(args),orders:[]};calls.push(call);
+      if(name==='market_drop_options')return Promise.resolve({data:structuredClone(options)});
+      return {
+        order(...fields){call.orders.push(structuredClone(fields));return this},
+        range(){return this},
+        async abortSignal(signal){
+          call.signal=signal;
+          if(name==='market_options')return {data:[]};
+          if(name!=='market_prices')throw Error('Unexpected RPC '+name);
+          if(failAfter!=null&&args.p_before===failAfter)return {error:{message:'unavailable'}};
+          const batch=rows.filter(q=>args.p_before==null||q.id<args.p_before)
+            .sort((a,b)=>b.id-a.id).slice(0,500);
+          return {data:structuredClone(batch)};
+        }
+      };
+    }}};
+  vm.runInNewContext(script,env);
+  const api=env.wideDropRows;
+  await api.refresh(true);
+  api.index(eventById);
+  return {api,eventById,panel,warnings,requests:calls,calls:calls.filter(c=>c.name==='market_prices'),
+    alerts:(e=fixture,legacy=[])=>Array.from(api.forEvent(e,legacy))};
+}
+
+test('A baseline, rebound and below-threshold total never become cumulative drops',async()=>{
+  const rows=[
+    quote(10,{odds:2,previous:null,changed_at:null,line:0.5}),
+    quote(11,{previous:1.4,odds:1.5,line:1.25}), // back up, still 25% below opening
+    quote(12,{opening:1.8,previous:2.5,line:1.75}), // large last step, small total
+    quote(13,{previous:1.65}), // total exactly 20%, latest decrease only 3%
+    quote(14,{previous:2.4,odds:1.6002,line:2.5}) // 19.99% must not round up
+  ];
+  const totals=await setup(rows);
+  assert.deepEqual(totals.alerts().map(a=>a.line),[1.5]);
+  const [a]=totals.alerts();
+  assert.equal(a.wide,true);
+  assert.equal(a.book,'BET365_MOVI');
+  assert.equal(a.of,1.65);
+  assert.equal(a.ot,1.6);
+  assert.equal(Date.parse(a.ts),Date.parse(stamp(-28)),'unchanged confirmations must not reorder a drop');
+  const step=await setup(rows,{basis:'signal'});
+  assert.deepEqual(step.alerts().map(a=>a.line).sort(),[1.75,2.5]);
+  assert.equal(step.calls[0].args.p_metric,'step');
+});
+
+test('Request carries the drop basis, exact threshold, stage, sport and first-half preset',async()=>{
+  const {calls}=await setup([quote(50)],{sport:'futbol',minimum:18.75,
+    criteria:{quick:'OVER15',market:'TOT',period:'1H',selection:'OVER',line:1.5}});
+  const [call]=calls;
+  assert.equal(call.args.p_metric,'total');
+  assert.equal(call.args.p_min,18.75);
+  assert.equal(call.args.p_filters.board,true);
+  assert.equal(call.args.p_filters.sport,event.sport);
+  assert.equal(call.args.p_filters.stage,'pre');
+  assert.equal(call.args.p_filters.quick,'OVER15');
+  assert.deepEqual(call.orders[0],['id',{ascending:false}]);
+  assert.ok(call.signal instanceof AbortSignal);
+});
+
+test('Verified fixture phase does not mix pre-match and live prices',async()=>{
+  const live={...event,status:'live',start_ts:stamp(-600)};
+  const rows=[quote(22,{stage:'live',starts_at:live.start_ts}),quote(23,{line:2.5})];
+  const pre=await setup(rows);
+  assert.deepEqual(pre.alerts().map(a=>a.stage),['pre']);
+  const match=await setup(rows,{fixture:live});
+  assert.deepEqual(match.alerts().map(a=>a.stage),['live']);
+  assert.equal(match.calls[0].args.p_filters.stage,'live');
+});
+
+test('Multiple lines on a provider-only fixture share one card and retain the match identity',async()=>{
+  const standalone={event_id:null,provider_id:'771',home:'Other',away:'Club'};
+  const {api,eventById,alerts}=await setup([quote(71,standalone),quote(72,{...standalone,line:2.5})]);
+  const extras=Array.from(api.withExtras([event])).filter(e=>e.wideOnly);
+  assert.equal(extras.length,1);
+  const [e]=extras;
+  assert.ok(Number.isSafeInteger(e.id));
+  assert.equal(eventById.get(e.id)?.home,'Other');
+  assert.equal(e.wideFixture.feed,'MoviOdds');
+  assert.equal(e.wideFixture.scope,'soccer');
+  assert.equal(e.wideFixture.provider_id,'771');
+  assert.deepEqual(alerts(e).map(a=>a.line).sort(),[1.5,2.5]);
+  assert.equal(alerts().length,0);
+});
+
+test('A verified ID outside the loaded board still has an accessible card',async()=>{
+  const {api,alerts}=await setup([quote(79,{event_id:705,provider_id:'772',home:'Separate',away:'Fixture'})]);
+  const wide=Array.from(api.withExtras([event])).find(e=>e.wideOnly);
+  assert.equal(wide?.home,'Separate');
+  assert.equal(alerts(wide).length,1);
+  assert.equal(alerts().length,0);
+});
+
+test('Suppress an exact legacy primary duplicate, keeping other lines and sides',async()=>{
+  const primary=quote(80,{primary_quote:true});
+  const rows=[primary,quote(81,{line:2.5,primary_quote:true}),quote(82,{selection:'UNDER',primary_quote:true})];
+  const {alerts}=await setup(rows);
+  const legacy={type:'price',sourceId:event.id,eventId:event.id,rawId:80,id:'move-80',
+    book:primary.book,books:[primary.book],period:primary.period,mtype:primary.market,
+    stage:primary.stage,selection:primary.selection,line:primary.line,lf:primary.line,lt:primary.line,
+    ts:primary.changed_at,collectedAt:primary.changed_at,of:primary.previous,ot:primary.odds,
+    patterns:[],evidence:[],lineChanged:false};
+  const result=alerts(event,[legacy]);
+  assert.deepEqual(result.map(a=>[a.selection,a.line]).sort(),[['OVER',2.5],['UNDER',1.5]]);
+  for(const change of [{sourceId:99},{book:'Other'},{collectedAt:stamp(-31)},{ot:1.55},{of:2.1}]){
+    assert.equal(alerts(event,[{...legacy,...change}]).length,3);
+  }
+  const parent={...legacy,book:'Other',evidence:[legacy]};
+  assert.equal(alerts(event,[parent]).length,2);
+});
+
+test('A later page error cannot publish a partial set of prices or remove existing fixtures',async()=>{
+  const rows=Array.from({length:501},(_,i)=>quote(i+1,{line:i+0.5,event_id:null}));
+  const {alerts,calls,warnings,api,eventById}=await setup(rows,{failAfter:2});
+  assert.equal(calls.length,2);
+  assert.equal(warnings.length,1);
+  assert.equal(alerts().length,0);
+  assert.deepEqual(Array.from(api.withExtras([event])),[event]);
+  assert.deepEqual([...eventById.keys()],[event.id]);
+});
+
+test('The closed filter panel reads no options, then loads additional choices once on demand',async()=>{
+  const options=[{sport:'futbol',market:'TEAM_SHOTS',selections:['OVER','UNDER'],periods:['2H']}];
+  const {api,panel,requests}=await setup([quote(97)],{options});
+  assert.deepEqual(Array.from(api.facets().sport),['futbol']);
+  assert.deepEqual(requests.map(c=>c.name),['market_prices']);
+  panel.open=true;
+  api.facets();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(api.facets().market.includes('TEAM_SHOTS'));
+  assert.ok(api.facets().period.includes('2H'));
+  assert.deepEqual(requests.map(c=>c.name),['market_prices','market_drop_options']);
+});
+
+test('An ordinary market filter preserves numeric zero and does not reuse a preset',async()=>{
+  const criteria={market:'HDP',selection:'AWAY',period:'2H',line:0};
+  const {calls}=await setup([],{criteria});
+  assert.deepEqual(calls[0].args.p_filters,{board:true,stage:'pre',...criteria});
+});
+
+test('Expired quotes, future confirmations and unknown total lines stay off the board',async()=>{
+  const rows=[
+    quote(91,{line:0.5,changed_at:stamp(-920),source_at:stamp(-920),seen_at:stamp(-900)}),
+    quote(92,{line:1.25,seen_at:stamp(1800)}),
+    quote(93,{line:null}),quote(94)
+  ];
+  const {alerts}=await setup(rows);
+  assert.deepEqual(alerts().map(a=>a.line),[1.5]);
+});
+
+test('A full 500-row response follows the exclusive cursor, retaining the final smaller page',async()=>{
+  const rows=Array.from({length:501},(_,i)=>quote(i+1,{line:i+0.5}));
+  const {alerts,calls}=await setup(rows);
+  assert.deepEqual(calls.map(c=>c.args.p_before??null),[null,2]);
+  const lines=alerts().map(a=>a.line);
+  assert.equal(new Set(lines).size,501);
+  assert.ok(lines.includes(0.5));
+  assert.ok(lines.includes(500.5));
+});

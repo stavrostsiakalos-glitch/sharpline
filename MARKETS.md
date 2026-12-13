@@ -1,17 +1,24 @@
 # Market coverage
 
-This draft keeps a separate price series per feed, scope, provider event,
+SharpLine keeps a separate price series per feed, scope, provider event,
 bookmaker, stage, period, market, subject, variant, selection and exact line.
 The first observation sets a baseline. Each later change retains the opening,
 previous distinct and current prices. This is a current-price monitor, not
 a permanent tick archive. A withdrawn price, stage change, expired snapshot
 or rescheduled fixture needs a new baseline. A bookmaker can move on its own.
 
-The Markets dialog is independent of the existing alerts, bot and home screen
-filters. It defaults to all current prices and supports total or last-move
-thresholds. Its first-half shortcuts target non-team 1X2 or Over 1.5. A
-verified association is needed inside a fixture. The global list also shows
-provider-only records. Cursor pages show 50 quotes and use one lookahead row.
+Drops accepts a saved market, period, selection and signed line per sport.
+A new series needs both a prior distinct price and a downward last move.
+The current threshold applies to each book before counting confirmations.
+The two shortcuts match first-half 1X2 or Over 1.5, excluding team and player
+results. Unknown variants remain separately searchable. Only the match detail
+offers browsing of current prices, with a verified event ID or the exact
+provider identity. The modal uses 50 quotes per page plus one lookahead row.
+Drops fetches all qualifying pages in batches of 500 and keeps the original
+alert archive separate. It shows recent changes (24 hours) in active snapshots.
+MoviOdds visibility still expires after 5 minutes live and 10 minutes pre-match.
+Two consecutive updates up to 630 seconds apart can share a MoviOdds baseline
+if the fixture and stage are unchanged and the price was never withdrawn.
 
 ## Inputs and boundaries
 
@@ -47,7 +54,7 @@ Edge entrypoints under Deno separately before promoting them.
 
 ## Staging procedure
 
-1. Install the four migrations in order on a representative copy of the
+1. Install the market migrations in order on a representative copy of the
    existing schema. Use the same JWT verification policy as each live entrypoint.
    Leave feed switches unset at first. No schedules are installed by these files.
 2. Stage the SQL adapters individually via the private `market_feed_switches`
@@ -63,8 +70,8 @@ Edge entrypoints under Deno separately before promoting them.
    `SHARPLINE_WIDE_MOVIODDS`, `SHARPLINE_WIDE_INFERSPORTS`,
    `SHARPLINE_WIDE_1XBET` and `SHARPLINE_WIDE_ODDSLINK`. Value 1 enables capture,
    0 disables it. Unset names fall back to `SHARPLINE_WIDE_MARKETS` and finally to the service-only database switch named for each input. A missing or unreadable switch disables capture.
-   When enabled the soccer request defaults to `SHARPLINE_ODDSLINK_PERIODS=all` and
-   `SHARPLINE_ODDSLINK_MARKETS=h2h,totals,spreads,team_totals,btts,dnb,double_chance`.
+   When enabled the soccer request defaults to `SHARPLINE_ODDSLINK_PERIODS=full,1h` and
+   `SHARPLINE_ODDSLINK_MARKETS=h2h,totals`. Keep this expansion disabled until a resource-limited run has been verified.
    Confirm the full-time response remains present. Check written counts and
    failed batches separately from the primary collector response.
 4. Confirm changes on the second and later polls, including one-book moves,

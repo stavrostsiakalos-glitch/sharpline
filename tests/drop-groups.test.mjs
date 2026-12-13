@@ -157,3 +157,22 @@ test('A 3+ window can start on the second price of a confirmed alert, with the o
   assert.equal(api('detailAlerts(e,{summary:true})[0].rawId'),11);
   assert.deepEqual([...api('detailAlerts(e,{summary:true})[0].books')],['SBOBET','CROWN','BET365_MOVI']);
 });
+
+test('Provider fields keep team, player and native no-line groups separate',()=>{
+ const prop={wide:true,feed:'PropLine',mtype:'player_scorer',selection:'YES',subject:'Player A'};
+ const lead=drop('CROWN',0,prop);
+ assert.equal(collect([lead,drop('SBOBET',-5,prop)],2).length,1);
+ for(const diff of [{subject:'Player B'},{variant:'special'},{feed:'Other'}]){
+   assert.equal(collect([lead,drop('SBOBET',-5,{...prop,...diff})],2).length,0);
+ }
+});
+test('A supplemental total keeps the true previous observation, with no synthetic path ID',()=>{
+ const path=vm.runInNewContext(read('price-path.js')+';pricePaths',{setInterval(){},document:{addEventListener(){}}});
+ const a=drop('CROWN',0,{wide:true,opening:3,of:2.5,ot:2.4,rawId:undefined,observedAt:at(1)});
+ assert.equal(path.key(a),null);
+ assert.ok(path.meetsTotal(a,20,1));
+ assert.equal(path.meetsTotal(a,20.01,1),false);
+ assert.equal(path.get(a).previous,2.5);
+ assert.equal(path.get(a).pace,null);
+ assert.equal(path.get({...a,stepOnly:true}),null);
+});
