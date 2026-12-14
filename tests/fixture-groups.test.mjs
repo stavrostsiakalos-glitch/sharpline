@@ -10,6 +10,32 @@ const xbet=Object.freeze({...movi,id:50,ext_key:'1xbet:78',league:'Spain. Segund
 const paired=new Map([[62,50],[50,62]]);
 const index=(events,pairs=new Map())=>fixtureGroups.index(events,pairs,e=>e.status==='live');
 
+test('Al Safa and Arar FC merge across SAL2, 1xBet and MoviOdds without changing source records',()=>{
+  const base={...crown,home:'Al Safa',away:'Arar',league:'SAL2',start_ts:'2026-12-14T11:50:00Z'};
+  const x={...base,id:xbet.id,ext_key:xbet.ext_key,league:'Saudi Arabia. Division 2'};
+  const m={...base,id:movi.id,ext_key:movi.ext_key,league:'Saudi Arabia Division 2',away:'Arar FC',start_ts:'2026-12-14T13:50:00+02:00'};
+  for(const rows of [[m,x,base],[base,x,m],[x,m,base]]){
+    const {members,canonicalIds}=index(rows,paired);
+    assert.equal(members.size,1);
+    assert.deepEqual(members.get(base.id),[base,x,m]);
+    assert.equal(canonicalIds.get(m.id),base.id);
+    const display=fixtureGroups.display(members.get(base.id),base);
+    assert.equal(display.league,m.league);
+    assert.equal(display.away,'Arar FC');
+    assert.equal(display.id,base.id);
+    assert.equal(base.away,'Arar');
+    assert.equal(index(rows).members.size,1,'also matches when fixture pairs have not loaded yet');
+  }
+  assert.equal(index([base,m]).members.size,1);
+  assert.equal(index([x,m]).members.size,1);
+  for(const change of [{home:'Arar FC',away:'Al Safa'},{away:'Arar FC U21'},{away:'Arar B'},
+    {league:'Saudi Arabia Division 1'},{home:'Al Safa (W)'},{start_ts:'2026-12-14T11:51:00Z'}]){
+    assert.equal(index([base,x,{...m,...change}],paired).members.size,2,JSON.stringify(change));
+  }
+  assert.equal(index([{...x,league:'Other'},{...m,league:'Other'}]).members.size,2);
+  assert.equal(index([base,x,m,{...m,id:105,ext_key:'movi:105'}],paired).members.size,3);
+});
+
 test('Bundesliga aliases link three unique sources without flattening qualifiers or overriding pairs',()=>{
   const a={...movi,league:'Germany Bundesliga I',home:'Werder Bremen',away:'Bayer Leverkusen'};
   const b={...crown,league:'GER',home:'W.Bremen',away:'Leverkusen'};

@@ -360,8 +360,6 @@ function filterBoardAlerts(e,withLines,minimum,log=false,allMarkets=false){
   const range=!log&&cardOddsActive();
   const capped=!log&&moveMode==='drops'&&F.maxDrop!=null;
   if((minimum!==1||totals||range||capped)&&result.length){
-    // Zero denotes exactly one brand in the newest window for the contract.
-    // Never scan backwards for a lone move once a second book has followed.
     // Resolve each book's own path before testing the price. Filtering only
     // the lead could hide another book that passes or inflate a 2+ count.
     const accept=totals||range||capped?row=>{
@@ -374,8 +372,7 @@ function filterBoardAlerts(e,withLines,minimum,log=false,allMarkets=false){
       if(!totals)pricePaths.trackPrice(row,F.minDrop,e.id);
       return matchesCardOdds(row);
     }:undefined;
-    const windows=marketDrops(e,result,Math.max(1,minimum),accept);
-    const groups=minimum===0?windows.filter(g=>g.rows.length===1):windows;
+    const groups=marketDrops(e,result,minimum,accept);
     const leads=groups.map(g=>g.lead);
     if(withLines&&(leads.length||minimum===1&&!range))for(const r of result)if(r.lineChanged)leads.push(r);
     groupedLeads.set(leads,groups);

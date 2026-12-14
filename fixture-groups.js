@@ -23,7 +23,8 @@ const fixtureGroups=(()=>{
   const aliases=new Map([
     ['a league','ausla'],['czechia first league','czefl'],['japan j league','jap1'],['japan u21 league','japu21'],
     ['hong kong 1st division','hk1st'],['hong kong 2nd division','hk2nd'],
-    ['hong kong premier league','hkpl'],['spain la liga','spa'],['italy serie a','ita'],['germany bundesliga i','ger'],
+    ['hong kong premier league','hkpl'],['saudi arabia division 2','sal2'],
+    ['spain la liga','spa'],['italy serie a','ita'],['germany bundesliga i','ger'],
     ['turkiye 1 lig','tur 1'],['turkiye 2 lig kirmizi','tur2d'],['turkiye super lig','tsl']
   ]);
   function shortCode(name){
@@ -41,8 +42,12 @@ const fixtureGroups=(()=>{
     ['werder bremen','werder bremen'],['w bremen','werder bremen'],
     ['bayer leverkusen','bayer leverkusen'],['bayer 04 leverkusen','bayer leverkusen'],['leverkusen','bayer leverkusen']
   ]);
+  const saudiDivision2=new Map([
+    ['al safa','al safa'],['arar','arar'],['arar fc','arar']
+  ]);
   const clubsByCompetition=new Map([
     ['ger',germanClubs],['germany bundesliga i',germanClubs],
+    ['sal2',saudiDivision2],['saudi arabia division 2',saudiDivision2],
     ['myanmar national league',new Map([
       ['yangon united','yangon united'],['yangon united fc','yangon united'],
       ['shan united','shan united'],['shan united fc','shan united']

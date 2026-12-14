@@ -27,19 +27,21 @@ function companyDrop(row){
   const score=scoreAtMove(row);
   return '<div class="book-drop"><div class="bd-name" title="'+escapeText(name)+'">'+
     '<i class="dot2" style="background:'+bookColor(row.book)+'"></i>'+escapeText(isOddsLinkBook(row.book)?name:name.split(' · ')[0])+
-    '<time datetime="'+escapeText(row.ts)+'" title="'+escapeText(shownTime(row.ts))+'">'+
+    '<time datetime="'+escapeText(row.ts)+'" title="'+slText('Τελευταία πτώση')+' · '+
+    escapeText(shownTime(row.ts))+' · '+slText('Ώρα Ελλάδας')+'">'+slText('Πτώση')+' '+
     escapeText(athens.today(row.ts)?hhmm(row.ts):archiveStamp(row.ts))+'</time></div>'+
     '<div class="bd-prices mono">'+pricePaths.compact(row,original,path)+'</div>'+
     (score?'<div class="bd-score">'+escapeText(score)+'</div>':'')+
     (badge?'<div class="pattern-tags">'+badge+'</div>':'')+'</div>';
 }
 function dropMarket(e,group){
-  const {lead,rows}=group;
+  const {lead,rows,earlier=[]}=group;
   const phase=lead.stage==='pre'?'Pre-match':lead.stage==='live'?'Live':slText('Άγνωστη φάση');
   const label=rows.length>1?'<span class="bd-count">'+rows.length+' '+slText('στοιχηματικές')+
     ' · '+dropGroups.minutes(lead.stage)+'′</span>':'';
   return '<div class="drop-market"><div class="bd-head"><span>'+escapeText(marketText(lead,e))+
-    ' · '+phase+'</span>'+label+'</div>'+rows.map(companyDrop).join('')+'</div>';
+    ' · '+phase+'</span>'+label+'</div>'+rows.map(companyDrop).join('')+
+    earlier.map(companyDrop).join('')+'</div>';
 }
 // Rank the already eligible books from each contract window. This is only
 // a summary: the original lead, chronological groups and full rows stay intact.
@@ -86,10 +88,11 @@ function dropPreview(e,alerts){
   const groups=marketDrops(e,alerts);
   if(!groups.length)return null;
   const [first,...rest]=groups;
-  const summary=(first.rows.length>1?dropMarket(e,first):alertLine(first.lead,true,e))+dropHighlights(e,groups);
+  const leadBooks=first.rows.length+first.earlier.length;
+  const summary=(leadBooks>1?dropMarket(e,first):alertLine(first.lead,true,e))+dropHighlights(e,groups);
   const extra=rest.length?'<details class="drop-extra"><summary><span>+'+rest.length+' '+
     (rest.length===1?slText('ακόμη αγορά με πτώση'):slText('ακόμη αγορές με πτώση'))+'</span>'+
     '<span>'+slText('Λιγότερα')+'</span></summary>'+rest.map(group=>dropMarket(e,group)).join('')+'</details>':'';
-  return {summary,extra,markets:groups.length,leadBooks:first.rows.length,
-    books:bookmakerCount(groups.flatMap(g=>g.rows.map(r=>r.book)))};
+  return {summary,extra,markets:groups.length,leadBooks,
+    books:bookmakerCount(groups.flatMap(g=>g.rows.concat(g.earlier).map(r=>r.book)))};
 }

@@ -44,6 +44,33 @@ test('The interval applies to the whole window, not adjacent moves, and finds ol
   }
 });
 
+test('1+ shows the latest eligible drop per brand outside the window without extending it',()=>{
+  const leader=drop('PINNACLE_PL'),boundary=drop('CROWN',-600),previous=drop('BET365_MOVI',-601);
+  const older=drop('BOVADA',-940),excluded=drop('SBOBET',-750);
+  const items=[drop('BET365_5D',-860),older,excluded,previous,boundary,leader,drop('PINNACLE_OL',-980)];
+  const [group]=collect(items,1,row=>row!==excluded);
+  assert.deepEqual([...group.rows],[leader,boundary]);
+  assert.deepEqual([...group.earlier],[previous,older]);
+  assert.equal(group.lead,leader);
+  assert.equal(collect(items,0).length,0);
+  assert.equal(collect(items,2)[0].earlier.length,0);
+  assert.equal(collect([leader,previous],2).length,0);
+  assert.equal(collect([leader,previous],0)[0].earlier.length,0);
+  assert.equal(collect([leader,previous].map(row=>({...row,stage:'live'})))[0].earlier.length,0);
+});
+
+test('Earlier prices have to match the exact side, period, line, subject and market',()=>{
+  const patch={mtype:'TOT',selection:'OVER',line:1.5,period:'1H'};
+  const lead=drop('A',0,patch);
+  for(const diff of [{stage:'live'},{period:'FT'},{selection:'UNDER'},{line:2.5},{line:null},{mtype:'COR'},
+    {subject:'Team B'},{variant:'other'},{incident:true},{archiveContext:true},{type:'reversal'},{lineChanged:true}]){
+    const older=drop('B',-880,{...patch,...diff});
+    assert.equal(collect([lead,older])[0].earlier.length,0,JSON.stringify(diff));
+  }
+  const native={wide:true,feed:'Provider A',mtype:'player_scorer',selection:'YES',subject:'Player A'};
+  assert.equal(collect([drop('A',0,native),drop('B',-900,{...native,feed:'Provider B'})])[0].earlier.length,0);
+});
+
 test('Atomic markets do not mix sides, stages, halves, lines, suspensions, recoveries or archive context',()=>{
   const first=drop('CROWN');
   for(const patch of [{stage:'live'},{stage:'unknown'},{period:'1H'},{selection:'HOME'},{mtype:'HDP',line:0},
@@ -123,6 +150,27 @@ test('Tudelano has one card, two full-time away drops and three additional marke
   assert.equal(api("filter='live';minimumDropBooks()"),1);
   assert.equal(api("filter='pre';worldwide=false;imminent=false;minimumDropBooks()"),1);
   assert.equal(api("setDropBooks(2);F.books=['CROWN'];alertCache.clear();visible().length"),0);
+});
+
+test('Al Safa shows two separate Athens drop times on one card without a 10-minute confirmation',()=>{
+  const ev=[
+    {...fixtures[0],home:'Al Safa',away:'Arar FC',league:'Saudi Arabia Division 2'},
+    {...fixtures[1],home:'Al Safa',away:'Arar',league:'Saudi Arabia. Division 2',ext_key:'1xbet:2'}
+  ].map(row=>({...row,start_ts:'2026-12-14T11:50:00Z'}));
+  const signals=[
+    {id:1,event_id:1,book:'BET365_MOVI',odds_from:2.75,odds_to:2.15,ts_now:'2026-12-14T08:17:04.248Z'},
+    {id:2,event_id:2,book:'1XBET',odds_from:2.843,odds_to:2.31,ts_now:'2026-12-14T08:31:01.950Z'}
+  ].map(s=>({...s,period:'FT',stage:'pre',mtype:'1X2',selection:'AWAY',line:null,pct:100*(s.odds_to/s.odds_from-1)}));
+  const api=scanner({ts:'2026-12-14T09:10:00Z',ev,signals});
+  assert.equal(api('setDropBooks(1);visible().length'),1);
+  const card=api('const e=visible()[0];dropPreview(e,boardAlerts(e))');
+  assert.equal(card.markets,1);assert.equal(card.leadBooks,2);assert.equal(card.books,2);
+  assert.match(card.summary,/1xBet.*Πτώση 10:31.*2\.84 → <b>2\.31.*bet365 AU.*Πτώση 10:17.*2\.75 → <b>2\.15/);
+  assert.doesNotMatch(card.summary,/bd-count/);
+  assert.equal(api('setDropBooks(2);visible().length'),0);
+  assert.equal(api('setDropBooks(0);marketDrops(e,boardAlerts(e))[0].earlier.length'),0);
+  assert.equal(api('setDropBooks(1);F.minDrop=20;alertCache.clear();boardAlerts(e)[0].book'),'BET365_MOVI');
+  assert.equal(api('boardAlerts(e).length'),1);
 });
 
 test('Only one counts brands on the newest contract window without hiding the history',()=>{
