@@ -1,0 +1,11 @@
+/* Own the anchor in JS so browser anchoring cannot apply the same shift twice. */
+.board:has(.board-arrivals){overflow-anchor:none}
+.board-arrivals{position:sticky;top:0;z-index:2;height:0;pointer-events:none;text-align:center}
+.board-arrivals button:not([hidden]){
+  position:relative;top:5px;pointer-events:auto;cursor:pointer;
+  border:1px solid var(--accent-line);border-radius:18px;
+  background:var(--accent);color:var(--panel);min-height:36px;padding:6px 15px;
+  box-shadow:0 2px 6px rgb(0 0 0 / 18%);font:650 13px/1.25 var(--sans);
+}
+.board-arrivals button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+@media(pointer:coarse){.board-arrivals button:not([hidden]){min-height:42px;border-radius:22px}}

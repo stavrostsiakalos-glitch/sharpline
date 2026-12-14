@@ -1,7 +1,7 @@
 #viewStats{margin-left:0}
 #viewPauses,#pauses button,#pauses input[type=search],#pauses select{font:550 13px var(--sans);color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px;cursor:pointer;max-width:100%}
 #viewPauses{margin-left:auto;color:var(--warn);background:var(--warn-bg);padding:6px 9px}
-#pauses{width:min(930px,96vw);max-height:92dvh;overscroll-behavior:contain;margin:auto;border-radius:16px;padding:clamp(14px,3vw,28px);background:var(--panel);color:var(--text);border:1px solid var(--line);font:14px/1.5 var(--sans)}
+#pauses{position:fixed;inset:0;width:min(930px,96vw);max-height:92vh;max-height:92dvh;overscroll-behavior:contain;margin:auto;border-radius:16px;padding:clamp(14px,3vw,28px);background:var(--panel);color:var(--text);border:1px solid var(--line);font:14px/1.5 var(--sans)}
 #pauses::backdrop{background:#020c18ad;backdrop-filter:blur(4px)}
 #pauses [hidden]{display:none}
 #pauses .ptop,#pFilters,#pauses .pLine{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
@@ -20,3 +20,42 @@
 #pauses summary{cursor:pointer;margin-top:16px}
 #pauses .pPrice{font-weight:600;color:var(--text)}
 @media(max-width:680px){#viewStats,#viewPauses{font-size:11px;padding:6px}#pauses .pName{font-size:14px}#pFilters select{flex:1}#pQuery{flex-basis:100%}.board-heading h1{flex-basis:65%}#viewPauses{margin-left:0}}
+#pauses .ptop{position:sticky;top:0;z-index:2;background:var(--panel);padding-block:8px;box-shadow:0 -28px var(--panel)}
+#pauses .pReload{margin-left:auto}
+#pauses .pTabs{display:flex;gap:4px;background:var(--rail);padding:3px;border:1px solid var(--line);border-radius:10px}
+#pauses .pTabs[hidden]{display:none}
+#pauses .pTabs button{flex:1;background:transparent;border:0;color:var(--muted)}
+#pauses .pTabs button[aria-pressed=true]{background:var(--accent-fill);color:#0d302b}
+#pauses .pCard{padding:13px 15px;margin:9px 0}
+#pauses .pCard.active{border-color:var(--warn)}
+#pauses .pName{margin:2px 0;line-height:1.3}
+#pauses .pMeta{font-size:12px;color:var(--muted)}
+#pauses .pMarket{margin:10px 0 3px;gap:4px;font-size:14px}
+#pauses .pBadge{padding:2px 6px;border-radius:5px;font:600 12px/1.5 var(--sans);color:var(--muted)}
+#pauses .active .pBadge{color:var(--warn);background:var(--warn-bg)}
+#pauses .reopened .pBadge{color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent)}
+#pauses .pQuotes{display:flex;gap:5px 14px;align-items:baseline;flex-wrap:wrap;margin-top:8px}
+#pauses .pSide{color:var(--muted)}
+#pauses .pSide b{font:650 15px var(--mono);color:var(--text)}
+#pauses .pComparison{border-top:1px solid var(--line);margin-top:9px}
+#pauses .pActions{margin-top:6px;gap:2px 5px}
+#pauses .pActions button{font-size:12px;min-height:36px;border:0;background:transparent;padding:4px;color:var(--accent)}
+#pauses .pActions .pMatch{margin-left:auto;color:var(--muted)}
+#pauses .pActions button:hover{text-decoration:underline}
+#pFilters .pExtra{flex-basis:100%}
+#pFilters .pExtra summary{margin:0;color:var(--muted)}
+#pFilters .pExtra label{display:inline-flex;align-items:center;min-height:36px;gap:4px;margin-right:10px;cursor:pointer}
+#pFilters .pExtra [hidden]{display:none}
+#pMore{width:100%}
+@media(max-width:680px){
+ #pauses{width:100%;height:100vh;height:100dvh;max-width:100%;max-height:100vh;max-height:100dvh;overflow:auto;padding:10px;border:0;border-radius:0}
+ #pauses h2{font-size:20px}
+ #pauses .ptop small{font-size:10px}
+ #pauses .ptop{gap:5px}
+ #pauses .pCard{padding:11px}
+ #pFilters{margin-top:10px;gap:7px}
+ #pFilters select{flex:1 1 45%;min-width:0;height:40px}
+ #pauses input[type=search]{font-size:16px;min-width:0}
+ #pauses .pTabs button,#pauses .ptop button{min-height:40px}
+ #pauses .pActions button{min-height:40px}
+}

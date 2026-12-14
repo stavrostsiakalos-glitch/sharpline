@@ -1,0 +1,49 @@
+/* A single, device-local view. No changes to the normal fixture cards. */
+#tabs #viewPinned{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;
+  min-width:34px;flex:0 0 34px;padding:0;margin:0;font:600 10px var(--sans);color:var(--muted)
+}
+#viewPinned svg,#pinnedBoard svg{stroke:currentColor;stroke-linejoin:round;stroke-width:1.6;fill:none;flex:none}
+#tabs #viewPinned:hover,#tabs #viewPinned:focus-visible{color:var(--accent)}
+#viewPinned span:not(:empty){
+  position:absolute;top:3px;right:0;padding:1px 3px;background:var(--accent);color:var(--bg);
+  border-radius:10px;font:650 9px/1.15 var(--sans)
+}
+#pinnedBoard{
+  position:fixed;inset:0;width:min(660px,96vw);max-width:96vw;max-height:90vh;max-height:90dvh;
+  margin:auto;padding:16px;border:1px solid var(--line);border-radius:14px;
+  background:var(--panel);color:var(--text);font:500 14px/1.42 var(--sans);overflow:hidden
+}
+#pinnedBoard[open]{display:flex;flex-direction:column;gap:15px}
+#pinnedBoard::backdrop{background:#020c18ad;backdrop-filter:blur(4px)}
+#pinnedBoard .pin-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pinHeading{font:700 20px/1.22 var(--sans);margin:0 0 4px;letter-spacing:-.03em}
+#pinnedBoard .pin-heading button{flex:none;min-height:38px}
+#pinnedBoard .pin-list{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+#pinnedBoard p{margin:24px auto;text-align:center;color:var(--muted)}
+#pinnedBoard article{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--rail)}
+#pinnedBoard article+article{margin-top:8px}
+#pinnedBoard .pin-open,#pinnedBoard .pin-remove{background:transparent;border:none;color:inherit;cursor:pointer}
+#pinnedBoard .pin-open{
+  display:block;width:100%;border-radius:10px;text-align:left;padding:12px;overflow-wrap:anywhere;font:inherit
+}
+#pinnedBoard .pin-open:disabled{cursor:default;opacity:.83}
+#pinnedBoard .pin-open:enabled:is(:hover,:focus-visible){background:var(--accent-soft)}
+#pinnedBoard .pin-phase,#pinnedBoard .pin-label,#pinnedBoard small,#pinnedBoard .pin-market{
+  display:block;color:var(--muted);font:500 12px/1.45 var(--sans)
+}
+#pinnedBoard .pin-phase{padding-right:36px}
+#pinnedBoard .pin-phase.pin-live{color:var(--accent)}
+#pinnedBoard .pin-open strong{display:block;font:650 16px/1.33 var(--sans);padding-right:24px;margin:3px 0}
+#pinnedBoard .pin-label{padding-top:7px;margin-top:8px;border-top:1px solid var(--line2)}
+#pinnedBoard .pin-prices{display:block;font:500 16px/1.55 var(--mono)}
+#pinnedBoard .pin-prices b{color:var(--text);font-weight:650}
+#pinnedBoard .pin-remove{
+  position:absolute;right:1px;top:1px;width:42px;height:42px;display:grid;place-items:center;color:var(--accent)
+}
+#pinnedBoard .pin-remove svg{fill:currentColor}
+@media(max-width:480px){
+  #pinnedBoard{padding:11px;width:96vw}
+  #pinHeading{font-size:18px}
+  #tabs #viewPinned{flex-basis:32px;min-width:32px}
+}

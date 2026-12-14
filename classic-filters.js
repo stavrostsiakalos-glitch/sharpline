@@ -1,0 +1,260 @@
+// The original board controls keep their handlers. One drawer owns the inputs
+// on both layouts, including the selectors used by the market counters.
+(()=>{
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const t=(en,el)=>slEnglish?en:el,profiles=globalThis.filterProfiles;
+ const drawer=document.createElement('dialog'),panel=$('fpanel'),tools=document.querySelector('.board-tools');
+ drawer.id='cf-dialog';
+ drawer.setAttribute('aria-labelledby','cf-title');
+ const range=(id,label)=>`<div class="cf-price" id="cf-${id}">
+  <div><strong>${label}</strong><button type="button" data-price="${id}">1.60 – 3.00</button></div>
+  <div><input inputmode="decimal" id="cf-${id}-min" placeholder="${t('Min','Από')}" aria-label="${label} · ${t('minimum','ελάχιστη')}">
+  <span>–</span><input inputmode="decimal" id="cf-${id}-max" placeholder="${t('Max','Έως')}" aria-label="${label} · ${t('maximum','μέγιστη')}"></div>
+ </div>`;
+ drawer.innerHTML=`
+  <header><h2 id="cf-title">${t('Filters','Φίλτρα')}</h2><span id="cf-phase"></span>
+   <button id="cf-close" aria-label="${t('Close','Κλείσιμο')}" autofocus>×</button></header>
+  <div class="cf-body">
+   <div class="cf-row cf-presets"><select id="cf-preset" aria-label="${t('Saved filters','Αποθηκευμένα φίλτρα')}"></select>
+    <button id="cf-edit" aria-expanded="false" aria-controls="cf-save-form">${t('Save…','Αποθήκευση…')}</button></div>
+   <form id="cf-save-form" hidden><div class="cf-row"><input placeholder="${t('Preset name','Όνομα φίλτρου')}" aria-label="${t('Preset name','Όνομα φίλτρου')}" maxlength="48" required id="cf-name">
+    <button type="submit" id="cf-save"></button><button type="button" id="cf-delete">${t('Delete','Διαγραφή')}</button></div>
+    <small>${t('Saved on this device, with sport, tab and search.','Αποθηκεύεται στη συσκευή μαζί με το άθλημα, την καρτέλα και την αναζήτηση.')}</small></form>
+   <span role="status" id="cf-notice" hidden></span>
+   <section id="cf-scope"></section>
+   <section id="cf-drop">
+    <div class="cf-bounds" id="cf-bounds"><label>≤ <input id="cf-max-drop" aria-label="${t('Maximum drop %','Μέγιστη πτώση %')}" type="number" min="0" max="100" step="any" placeholder="100" inputmode="decimal"> %</label></div>
+    <div class="cf-steps">${[5,10,15,18,20].map(n=>`<button data-drop="${n}">${n}%</button>`).join('')}</div>
+   </section>
+   <section id="cf-prices">${range('before',t('Before drop','Πριν την πτώση'))}${range('card',t('Displayed odds','Στην κάρτα'))}
+    <span id="cf-error" role="alert" hidden></span></section>
+   <section id="cf-companies"><div id="cf-order" class="cf-row"></div></section>
+   <section id="cf-flags"></section>
+  </div>
+  <footer><button id="cf-reset">${t('Reset','Επαναφορά')}</button><button id="cf-show"></button></footer>`;
+ document.body.append(drawer);
+ const summary=document.createElement('button');
+ summary.id='cf-summary';summary.type='button';
+ summary.innerHTML='<span></span><b aria-hidden="true">›</b>';
+ const favorite=$('favorites-filter').parentElement;
+ $('cf-scope').append($('dropViews'),$('sport-filter'),$('drop-market-filter'));
+ $('cf-bounds').prepend($('quick-drop-label'));
+ $('quick-drop').inputMode='decimal';
+ $('cf-order').append($('drop-books'),$('drop-order'));
+ $('cf-companies').append(panel);
+ $('cf-flags').append($('imminent-label'),$('lower-label'),$('sudden-label'),$('includeLines'),favorite,$('quiet-label'),$('confirmed-label'));
+ tools.append(summary,$('market-retry'),$('worldTotal'));
+ tools.querySelector('.board-options').remove();
+ tools.querySelector('.quick-filters').remove();
+ $('worldTotal').hidden=true;
+ let panelState='',lastF=null,activeName='';
+ const allBooks=s=>!Array.isArray(s.books)&&!s.excludedBooks?.length;
+ function bookSummary(picker){
+  const n=picker.querySelectorAll('.fbk:checked').length,count=picker.querySelectorAll('.fbk').length;
+  $('cf-books-count').textContent=allBooks(pickerScope())?t('All','Όλες')+' · '+count:n+' / '+count;
+ }
+ const fmt=n=>Number(n).toFixed(2);
+ const span=(low,high)=>low&&high?fmt(low)+'–'+fmt(high):low?'≥ '+fmt(low):'≤ '+fmt(high);
+ function caption(){
+  const s=pickerScope(),drops=moveMode==='drops',parts=[sportOptionLabel(sportFilter)];
+  if(drops){
+   const m=$('dm-market');
+   if(!$('drop-market-filter').hidden && m.value)parts.push(m.selectedOptions[0]?.textContent?.replace(/ \([^()]+\)$/,''));
+   parts.push((F.dropBasis==='signal'?t('Step ','Σήμα '):t('Total ','Σύνολο '))+
+    (F.maxDrop!=null?F.minDrop+'–'+F.maxDrop:'≥'+F.minDrop)+'%');
+   if(F.cardOddsMin||F.cardOddsMax)parts.push(t('Card ','Κάρτα ')+span(F.cardOddsMin,F.cardOddsMax));
+  }
+  if(s.oddsMin>1||s.oddsMax)parts.push(t('Before ','Πριν ')+span(s.oddsMin>1?s.oddsMin:null,s.oddsMax));
+  if(drops&&minimumDropBooks()!==1)parts.push($('drop-books').selectedOptions[0]?.textContent);
+  if(!allBooks(s))parts.push(Array.isArray(s.books)&&s.books.length===1?bookName(s.books[0]):t('Selected books','Επιλεγμένες εταιρείες'));
+  if(nextHourActive())parts.push(t('Next hour','Επόμενη ώρα'));
+  if(F.lowerLeagues)parts.push(t('Lower leagues','Μικρές λίγκες'));
+  if($('sudden-only').checked)parts.push(t('Sudden','Απότομες'));
+  if(!worldOn()&&favoritesOnly)parts.push('★');
+  if(drops)parts.push(worldOn()?t('All leagues · 24h','Όλες οι λίγκες · 24ωρο'):t('My filters','Τα φίλτρα μου'));
+  return parts.filter(Boolean).join(' · ');
+ }
+ function setField(id,value,force){
+  const node=$(id);
+  if(force||document.activeElement!==node)node.value=value??'';
+ }
+ function sync(force=false){
+  const label=caption();
+  summary.firstChild.textContent=label;
+  summary.title=label;
+  summary.setAttribute('aria-label',t('Edit filters','Αλλαγή φίλτρων')+' · '+label);
+  if(!drawer.open)return;
+  const state=[sportFilter,filter,moveMode,worldOn()].join('|');
+  const fresh=force||lastF!==F||panelState!==state;
+  if(fresh){
+   panelState=state;lastF=F;
+   panel.hidden=false;
+   buildFilterPanel();
+   $('cf-error').hidden=true;
+  }
+  const scope=pickerScope(),drops=moveMode==='drops';
+  $('cf-phase').textContent=$('board-title').textContent;
+  $('cf-show').textContent=t('Show','Προβολή')+' · '+$('board-count').textContent;
+  $('cf-drop').hidden=$('cf-card').hidden=$('includeLines').hidden=$('cf-order').hidden=!drops;
+  favorite.hidden=worldOn();
+  $('quiet-label').hidden=worldOn()||filter==='signals';
+  $('imminent-label').hidden=filter==='live'||filter==='history';
+  setField('cf-before-min',scope.oddsMin>1?fmt(scope.oddsMin):'',fresh);
+  setField('cf-before-max',scope.oddsMax?fmt(scope.oddsMax):'',fresh);
+  setField('cf-card-min',F.cardOddsMin?fmt(F.cardOddsMin):'',fresh);
+  setField('cf-card-max',F.cardOddsMax?fmt(F.cardOddsMax):'',fresh);
+  setField('cf-max-drop',F.maxDrop,fresh);
+  for(const btn of drawer.querySelectorAll('[data-drop]'))btn.setAttribute('aria-pressed',String(+btn.dataset.drop===F.minDrop));
+  for(const btn of drawer.querySelectorAll('[data-price]')){
+   const selected=btn.dataset.price==='card'?F.cardOddsMin===1.6&&F.cardOddsMax===3:scope.oddsMin===1.6&&scope.oddsMax===3;
+   btn.setAttribute('aria-pressed',String(selected));
+   btn.textContent=selected?t('Clear ×','Καθαρισμός ×'):'1.60 – 3.00';
+  }
+ }
+ function refresh(){
+  lastDropQuery='';
+  document.querySelector('.board').scrollTop=0;
+  applyBoardPrefs();
+ }
+ function commitBounds(){
+  const scope=pickerScope(),max=$('cf-max-drop');
+  const odds=which=>profiles.range($('cf-'+which+'-min').value,$('cf-'+which+'-max').value);
+  const before=odds('before'),card=odds('card'),drops=moveMode==='drops';
+  const limit=max.value===''?null:max.valueAsNumber;
+  const invalid=drops&&(!max.validity.valid||limit!==null&&limit<F.minDrop);
+  const message=invalid?t('Maximum drop must be between the minimum and 100%.','Η μέγιστη πτώση πρέπει να είναι μεταξύ ελάχιστης και 100%.'):
+   !before||drops&&!card?t('Enter odds of at least 1.00, from low to high.','Γράψε αποδόσεις από 1,00 και πάνω, πρώτα τη μικρότερη.'):'';
+  $('cf-error').textContent=message;$('cf-error').hidden=!message;
+  if(message)return false;
+  const low=before.min??1,high=before.max??0;
+  if(scope.oddsMin===low&&scope.oddsMax===high&&(!drops||F.maxDrop===limit&&F.cardOddsMin===card.min&&F.cardOddsMax===card.max))return true;
+  Object.assign(scope,{oddsMin:low,oddsMax:high});
+  if(drops)Object.assign(F,{cardOddsMin:card.min,cardOddsMax:card.max,maxDrop:limit});
+  refresh();return true;
+ }
+ // Keep intermediate decimals intact while typing. Both fields in a pair are
+ // validated as a unit, and closing with the primary action commits both.
+ for(const input of drawer.querySelectorAll('.cf-price input,#cf-max-drop')){
+  input.onchange=commitBounds;
+  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(commitBounds())input.blur()}};
+ }
+ for(const button of drawer.querySelectorAll('[data-price]'))button.onclick=()=>{
+  const prefix='cf-'+button.dataset.price+'-',clear=button.getAttribute('aria-pressed')==='true';
+  $(prefix+'min').value=clear?'':'1.60';$(prefix+'max').value=clear?'':'3.00';commitBounds();
+ };
+ for(const button of drawer.querySelectorAll('[data-drop]'))button.onclick=()=>{
+  $('quick-drop').value=button.dataset.drop;
+  $('quick-drop').dispatchEvent(new Event('change'));
+  commitBounds();
+ };
+ function snapshot(){
+  return {phase:filter,sport:sportFilter,mode:moveMode,world:worldOn(),
+   rules:profiles.pick(F,worldOn()),search:searchText,favorites:favoritesOnly,
+   confirmed:confirmedOnly,hour:nextHourActive(),quiet:includeQuiet,lines:includeLineOnly,
+   books:minimumDropBooks(),sudden:$('sudden-only').checked,sort:$('drop-order').value};
+ }
+ function restore(p){
+  if(!phases.includes(p.phase)||!movementModes.includes(p.mode)||p.sport.startsWith(':'))return;
+  closeMatch();
+  Object.assign(boardPrefs.sportProfiles,readSettings('sl-board').sportProfiles);
+  filter=p.phase;sportFilter=p.sport;restoreSportProfile();
+  moveMode=p.mode;
+  if(moveMode==='drops'){
+   worldwide=!!p.world;
+   try{localStorage.setItem('sl-global-drops',worldwide?'on':'off')}catch{}
+  }
+  F={...F,...profiles.pick(p.rules,worldOn())};
+  searchText=p.search||'';
+  if(!worldOn()){
+   favoritesOnly=!!p.favorites;confirmedOnly=!!p.confirmed;includeQuiet=!!p.quiet;
+  }
+  if(moveMode==='drops'){includeLineOnly=!!p.lines;setDropBooks(p.books)}
+  if(!worldOn()&&filter==='pre')imminent=!!p.hour;
+  else sportTabs[filter]={...sportTabs[filter],[worldOn()?'nextHourWorld':'nextHour']:!!p.hour};
+  globalThis.classicSortPrefs.set(p.sudden,p.sort);
+  refresh();
+ }
+ const presets=$('cf-preset'),name=$('cf-name'),form=$('cf-save-form');
+ let saved=[],confirmDelete=false;
+ function note(message=''){
+  $('cf-notice').textContent=message;$('cf-notice').hidden=!message;
+ }
+ function loadNames(selected=''){
+  try{saved=profiles.list(localStorage)}catch{saved=[]}
+  presets.replaceChildren(new Option(t('Saved filters','Αποθηκευμένα φίλτρα'),''),
+    ...saved.map(r=>new Option(r.name,r.name)));
+  activeName=saved.some(r=>r.name===selected)?selected:'';
+  presets.value=activeName;
+ }
+ function buttons(){
+  const exists=saved.some(r=>r.name===profiles.nameOf(name.value));
+  $('cf-save').textContent=exists?t('Update','Ενημέρωση'):t('Save','Αποθήκευση');
+  $('cf-delete').hidden=!exists;
+  $('cf-delete').textContent=t('Delete','Διαγραφή');
+  confirmDelete=false;
+ }
+ function edit(open){
+  form.hidden=!open;
+  $('cf-edit').setAttribute('aria-expanded',String(open));
+  $('cf-edit').textContent=open?t('Cancel','Άκυρο'):t('Save…','Αποθήκευση…');
+  if(open){name.value=activeName;buttons();name.focus();name.select()}
+ }
+ function save(remove){
+  if(!profiles.nameOf(name.value)){name.focus();return}
+  if(!remove&&!commitBounds())return;
+  try{
+   const value=remove?null:snapshot();
+   const label=profiles.change(localStorage,name.value,value);
+   loadNames(remove?'':label);
+   edit(false);note(remove?t('Preset removed','Το φίλτρο διαγράφηκε'):t('Saved on this device','Αποθηκεύτηκε στη συσκευή'));
+  }catch{note(t('Storage unavailable','Δεν ήταν δυνατή η αποθήκευση'))}
+ }
+ form.onsubmit=e=>{e.preventDefault();save(false)};
+ $('cf-edit').onclick=()=>{note();edit(form.hidden)};
+ name.oninput=buttons;
+ $('cf-delete').onclick=()=>{
+  if(confirmDelete)save(true);
+  else{confirmDelete=true;$('cf-delete').textContent=t('Confirm','Σίγουρα;')}
+ };
+ presets.onchange=()=>{
+  note();edit(false);
+  const row=saved.find(r=>r.name===presets.value);
+  if(!row)return;
+  activeName=row.name;
+  restore(row.value);
+ };
+ $('cf-reset').onclick=()=>{
+  const p=snapshot();
+  const defaults={...FDEF,worldRules:{books:null,excludedBooks:[],oddsMin:1,oddsMax:0}};
+  restore({...p,rules:profiles.pick(defaults,worldOn()),search:'',favorites:false,confirmed:false,
+   hour:false,quiet:filter==='all',lines:false,books:1,sudden:false,sort:'recent'});
+  edit(false);note();loadNames();drawer.querySelector('.cf-body').scrollTop=0;
+ };
+ function open(){
+  if(drawer.open)return;
+  edit(false);note();
+  const value=JSON.stringify(snapshot());
+  loadNames(saved.find(r=>JSON.stringify(r.value)===value)?.name);
+  drawer.showModal();
+  sync(true);
+  drawer.querySelector('.cf-body').scrollTop=0;
+  $('filt').setAttribute('aria-expanded','true');
+ }
+ drawer.onclose=()=>{
+  panel.hidden=true;
+  $('filt').setAttribute('aria-expanded','false');
+ };
+ $('cf-close').onclick=()=>drawer.close();
+ drawer.onclick=e=>{
+  if(e.target===drawer && e.clientX<drawer.getBoundingClientRect().left)drawer.close();
+ };
+ $('cf-show').onclick=()=>{if(commitBounds())drawer.close()};
+ for(const btn of [$('filt'),summary]){
+  btn.onclick=open;
+  btn.setAttribute('aria-haspopup','dialog');
+  btn.setAttribute('aria-controls',drawer.id);
+ }
+ globalThis.classicFilters={sync,bookSummary};
+ sync();
+})();

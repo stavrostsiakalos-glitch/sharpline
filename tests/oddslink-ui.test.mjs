@@ -29,7 +29,7 @@ function setup(){
     clearTimeout(){},setTimeout(fn,delay){ctx.pending={fn,delay}},loadHistory(){}};
   vm.runInNewContext([
     read('alerts.js'),block(app,'const BOOKS =','const phases='),
-    block(app,'const BOOKLABEL=','const FDEF='),block(app,'function passMarket','function fmtKick'),
+    block(app,'const BOOKLABEL=','const FDEF='),'this.F={};',block(app,'const bookOn=','function fmtKick'),
     app.match(/const num=.*;/)[0],app.match(/const BOOKCOLOR=.*;/)[0],app.match(/const bookColor=.*;/)[0],
     block(app,'function compareCard','function timeago'),
     quality.slice(0,quality.indexOf('(() => {')),
@@ -90,7 +90,7 @@ test('100 hourly books retain their own prices and expiries and can be filtered 
   c.paged=async()=>[{...other,book:'PL_REGION_0',source_at:time(-1),seen_at:time(-1)}];
   c.sb.rpc=async()=>{requests++;return {data:hourly};};
   c.worldOn=()=>false;
-  c.bookOn=()=>true;
+  c.F.books=null;
   await c.openDesk(fixture);
   await settle();
   assert.equal(c.desk.rows.length,301);
@@ -106,7 +106,7 @@ test('100 hourly books retain their own prices and expiries and can be filtered 
   assert.doesNotMatch(quotes.innerHTML+market.innerHTML,/REGION 99/);
   assert.match(market.innerHTML,/99 στοιχηματικές · 100 πηγές/);
   assert.equal(c.pending.delay,24*60000);
-  c.bookOn=b=>b==='OL_REGION_0';
+  c.F.books=['OL_REGION_0'];
   await c.openDesk(fixture);
   assert.equal(c.desk.rows.length,298);
   assert.doesNotMatch(quotes.innerHTML+market.innerHTML,/PropLine|REGION 1/);
@@ -115,6 +115,11 @@ test('100 hourly books retain their own prices and expiries and can be filtered 
   c.worldOn=()=>true;
   await c.openDesk(fixture);
   assert.match(market.innerHTML,/99 στοιχηματικές · 100 πηγές/);
+  c.pickerScope().books=['OL_REGION_1'];
+  await c.openDesk(fixture);
+  assert.match(market.innerHTML,/1 στοιχηματική/);
+  assert.match(quotes.innerHTML,/REGION 1 · OddsLink/);
+  assert.doesNotMatch(quotes.innerHTML,/REGION 0 · OddsLink/);
   assert.equal(requests,1);
 });
 

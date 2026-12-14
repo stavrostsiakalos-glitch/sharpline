@@ -133,7 +133,7 @@ function renderCoverage(reset=true){
   heading([slText('Διοργάνωση'),slText('Στοιχηματική'),slText('Κατάσταση ροής'),slText('Αγώνες'),slText('Λήψη'),slText('Ώρα τιμής')]);
   set('aCaption',(now-asOf>12*60000?slText('Παλιό στιγμιότυπο')+' · ':'')+slText('Έλεγχος ανά 5′')+' · '+moment(scanned)+' · '+slText('Ώρα Ελλάδας')+
    (coverage.pinnacle?' · Pinnacle (PinnFeed) · '+slText('Τελευταία πτώση')+' '+moment(coverage.pinnacle):''));
-  set('aInfo',slText('Κάθε γραμμή αφορά μία λίγκα, εταιρεία και φάση. Καθυστέρηση μετά από 6′ live ή 15′ pre-match, 22′ για bet365 AU και 60′ για την PropLine. Η απουσία τιμών δεν αποδεικνύει αναστολή. Η PinnFeed δίνει μόνο πτώσεις.'));
+  set('aInfo',slText('Κάθε γραμμή αφορά μία λίγκα, εταιρεία και φάση. Καθυστέρηση μετά από 6′ live ή 15′ pre-match, 22′ για bet365 AU και 60′ για την PropLine. Η απουσία τιμών δεν σημαίνει ότι έκλεισε η αγορά. Η PinnFeed δίνει μόνο πτώσεις.'));
  }
  for(const r of list.slice(0,coverageLimit)){
   const tr=$('aBody').insertRow(),td=cell(tr,r.league||slText('Χωρίς όνομα διοργάνωσης')),sub=document.createElement('small');
@@ -227,7 +227,7 @@ function chart(){
  if(!prices.length)add('text',{x:(L+R)/2,y:(B+T)/2,'text-anchor':'middle',fill:'currentColor'},slText('Μόνο συμβάντα'));
  wrap.replaceChildren(svg);
 }
-const kindName={suspended:slText('Αναστολή'),reopened:slText('Άνοιξε ξανά'),price:slText('Απόδοση')};
+const kindName={suspended:slText('Έκλεισε'),reopened:slText('Άνοιξε ξανά'),price:slText('Απόδοση')};
 function traceTable(){
  $('aLog').replaceChildren();
  for(const r of plot.log.slice(-logLimit).reverse()){
@@ -241,7 +241,7 @@ function drawTrace(){
  const {log}=plot,values=log.filter(r=>r.price),first=values[0]?.price,last=values.at(-1)?.price;
  const change=last!=null&&values.length>1?((last/first-1)*100).toLocaleString(slLocale,{maximumFractionDigits:2,signDisplay:'exceptZero'})+'%':'—';
  const suspended=log.filter(r=>r.kind==='suspended').length,open=log.filter(r=>r.kind==='reopened').length;
- numbers('aPrices',[[slText('Πρώτη τιμή'),price(first)],[slText('Τελευταία τιμή'),price(last)],[slText('Μεταβολή'),change],[slText('Αναστολές / Επαναφορές'),suspended+' / '+open]]);
+ numbers('aPrices',[[slText('Πρώτη τιμή'),price(first)],[slText('Τελευταία τιμή'),price(last)],[slText('Μεταβολή'),change],[slText('Κλεισίματα / Νέα ανοίγματα'),suspended+' / '+open]]);
  $('aTrace').hidden=false;logLimit=80;chart();traceTable();$('aLog').closest('.scroll').scrollTop=0;
 }
 function noTrace(message){

@@ -43,7 +43,7 @@ function scanner(store=new Map()){
   });
   const run=s=>vm.runInContext(s,ctx);
   run([read('fixture-phase.js'),read('fixture-groups.js'),read('market-catalogue.js'),read('drop-market-filter.js'),
-    part('const BOOKS =','function beep'),part('function boardScope()','// Only race reads'),
+    part('const BOOKS =','function beep'),part('function boardScope(','// Only race reads'),
     app.slice(app.indexOf("document.getElementById('sport-filter').onchange=")),
     'events=[fixture];indexMatches();F.dropBasis="signal";saveBoardPrefs();movesBy={5:[{period:"set3",mtype:"aces",selection:"any"}]};'
   ].join('\n'));

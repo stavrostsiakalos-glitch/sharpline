@@ -148,11 +148,10 @@ const pricePaths=(()=>{
   collecting=true;requirePace=sudden;
   scanIds.clear();backlog.clear();preferred.clear();unavailable.clear();waitingFixtures.clear();
  }
- function meetsTotal(row,minimum,fixture){
-  if(row?.wide){
-   const pct=get(row)?.total;
-   return Number.isFinite(pct)&&pct<0&&-pct>=minimum-1e-9;
-  }
+ // The display range also needs paths for off-screen signals whose current
+ // quote may have entered the range. Share the existing bounded batch queue.
+ function trackPrice(row,minimum,fixture){
+  if(row?.wide)return true;
   const id=key(row);
   if(!id)return false;
   const entry=prices.get(id),record=cache.get(id);
@@ -169,7 +168,10 @@ const pricePaths=(()=>{
     }
    }
   }
-  if(!record||!entry||entry.failed||(requirePace&&entry.retryPace)||entry.version!==version(record))return false;
+  return !!record&&!!entry&&!entry.failed&&!(requirePace&&entry.retryPace)&&entry.version===version(record);
+ }
+ function meetsTotal(row,minimum,fixture){
+  if(!trackPrice(row,minimum,fixture))return false;
   const pct=get(row)?.total;
   return Number.isFinite(pct)&&pct<0&&-pct>=minimum-1e-9;
  }
@@ -375,6 +377,6 @@ const pricePaths=(()=>{
   return '<div class="path-caption"><span>'+escapeText(label)+'</span><span>'+escapeText(ref)+'</span>'+
    (step?'<span>'+escapeText(step)+'</span>':'')+'</div>';
  }
- return {key,primary,get,scanKeys:()=>scanIds,watch,compact,detail,signed,badge,paceTag,suddenCards,retryScan,beginTotals,finishTotals,meetsTotal,checkingTotal};
+ return {key,primary,get,scanKeys:()=>scanIds,watch,compact,detail,signed,badge,paceTag,suddenCards,retryScan,beginTotals,finishTotals,meetsTotal,checkingTotal,trackPrice};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=pricePaths;

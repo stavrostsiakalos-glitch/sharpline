@@ -9,6 +9,7 @@ function hourlyQuote(book){
   return typeof isOddsLinkBook==='function' ? isOddsLinkBook(book) : book==='PINNACLE_OL'||book?.startsWith('OL_');
 }
 function deskBookOn(book){
+  if(typeof pickerScope==='function')return bookOn(book,pickerScope());
   return (typeof worldOn==='function' && worldOn()) || typeof bookOn!=='function' || bookOn(book);
 }
 
@@ -264,9 +265,9 @@ async function loadHistory(expanded=false) {
       const shown=ticks.filter(t=>!desk.book || t.book===desk.book);
       const events=marks.filter(t=>!desk.book||t.book===desk.book);
       const points=shown.filter(t=>Number.isFinite(Number(t.odds)) && t.odds>1);
-      const label=kind=>kind==='suspended'?slText('Σε αναστολή αγοράς'):slText('Άνοιξε ξανά');
+      const label=kind=>kind==='suspended'?slText('Κλειστή'):slText('Άνοιξε ξανά');
       const log=[...shown,...events].sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts));
-      const key=!history?slText('Χωρίς δεδομένα αναστολών'):!events.length?'':`<span class="historyPaused">▼ ${slText('Αναστολή')}</span><span class="historyOpen">▲ ${slText('Επαναφορά αγοράς')}</span><span>${slText('Ώρες καταγραφής')}</span>`;
+      const key=!history?slText('Χωρίς στοιχεία για κλειστές αγορές'):!events.length?'':`<span class="historyPaused">▼ ${slText('Έκλεισε')}</span><span class="historyOpen">▲ ${slText('Επαναφορά αγοράς')}</span><span>${slText('Ώρες καταγραφής')}</span>`;
       function value(t){
         if(!t.kind)return num(t.odds);
         const price=t.prices?.[selection];
@@ -342,7 +343,7 @@ function paintTicks(canvas, ticks, start, end, changes=[]) {
     low.toFixed(2) + ` ${slText('έως')} ` + high.toFixed(2) + slText('. Οι ακριβείς αποδόσεις δίνονται στον πίνακα καταγραφών.'));
 
   if(changes.length){
-    const timeline=changes.map(v=>clockTime(v.ts)+' '+bookName(v.book)+' '+(v.kind==='suspended'?slText('Αναστολή'):slText('Άνοιξε ξανά'))).join(' · ');
+    const timeline=changes.map(v=>clockTime(v.ts)+' '+bookName(v.book)+' '+(v.kind==='suspended'?slText('Έκλεισε'):slText('Άνοιξε ξανά'))).join(' · ');
     canvas.setAttribute('aria-label',(points.length?canvas.getAttribute('aria-label')+' · ':'')+timeline);
   }
   // Cover the observed time range. A lone snapshot sits in the middle of the plot.
