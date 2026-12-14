@@ -91,6 +91,20 @@ All four scenarios use temporary objects and roll back. The request test
 isolates the parameter builder. The live scheduler is excluded. Test the
 Edge entrypoints under Deno separately before promoting them.
 
+Run the collector regressions on a disposable PostgreSQL 17 database. They
+use temporary tables, simulated HTTP replies and rollback-only transactions.
+
+```sh
+node tests/collector-request-identity.mjs | psql -v ON_ERROR_STOP=1
+node tests/propline-stream-pages.mjs | psql -v ON_ERROR_STOP=1
+```
+
+The collectors identify each job by `(req, sent)`. A private unlogged marker
+tracks the lifetime of the HTTP queue. If recovery clears that marker, the
+pollers mark unfulfilled jobs from the previous lifetime as `restart`. Those
+requests still count towards quota. Replies lost before staging cannot be
+recovered from the queue.
+
 ## Staging procedure
 
 1. Install the market migrations in order on a representative copy of the
@@ -98,10 +112,15 @@ Edge entrypoints under Deno separately before promoting them.
    Leave feed switches unset at first. No schedules are installed by these files.
 2. Stage the SQL adapters individually via the private `market_feed_switches`
    table, keyed by `5Dollar` or `PropLine`. The latter requires a separate worker
-   invoking `sharp.gr_market_tick()` under the database owner. The worker reads
-   only completed responses in the last five minutes, one page at a time.
+   invoking `sharp.gr_market_tick()` under the database owner. The primary poller
+   accepts replies within five minutes and stages complete fixtures in
+   `sharp.gr_market_queue`. The worker processes bounded pages in dispatch
+   order within each league. A committed queue survives a pg_net reset.
+   It retries a failed page from the last committed cursor. A partial
+   response cannot close missing fixtures. Existing quote expiry rules apply.
    Inspect `gr_jobs.market_cursor` against `received`, the processing delay,
-   `market_error` and `market_rows`. A partial job must not be counted complete.
+   `market_error`, `market_retry_at` and `market_rows`. A successful market job
+   has a completed cursor, a non-null `market_checked_at` and no error.
    Verify the worker keeps up with the largest competitions before enabling
    `PropLineRequests`. Check the provider's missing-markets and quota headers
    and test the original main-market results on each expanded response.
