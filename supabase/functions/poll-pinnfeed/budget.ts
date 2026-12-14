@@ -61,7 +61,9 @@ export function planBudget(budget:Budget|null,now:number,session?:Session):Plan 
   return {metadata,waitUntil:(current+step)*slot};
 }
 
-const dailyCodes=['daily_quota','full_board_quota','bandwidth_quota','daily_data_cap'];
+// The daily IP allowance is independent of the number of calls remaining.
+const dailyCodes=['daily_quota','full_board_quota','bandwidth_quota','daily_data_cap','ip_limit'];
+const temporaryCodes=['rate_limited','burst_brake'];
 const positive=(v:unknown)=>{
   const n=typeof v==='string' && /^\d+$/.test(v)?Number(v):v;
   return typeof n==='number' && Number.isSafeInteger(n) && n>0?n:0;
@@ -81,19 +83,26 @@ export function failureInfo(status:number,headers:Headers,raw:unknown,now:number
   }
   const body=(raw && typeof raw==='object'?raw:{}) as Record<string,unknown>;
   const e=body.error && typeof body.error==='object'?body.error as Record<string,unknown>:body;
-  const name=e.code??body.code;
-  const code=typeof name==='string' && (dailyCodes.includes(name)||name==='rate_limited')?name:'http_429';
+  const name=e.code??body.code??body.error;
+  const code=typeof name==='string' && (dailyCodes.includes(name)||temporaryCodes.includes(name))?name:'http_429';
   const after=headers.get('retry-after')?.trim();
   const headerTime=after && !/^\d+$/.test(after)?Date.parse(after):now+1000*positive(after);
   const reset=asTime(e.reset_at??body.reset_at);
   const retryMs=Math.max(positive(e.retryAfterMs??body.retryAfterMs),1000*positive(e.retry_after_seconds??body.retry_after_seconds));
   // The documented windows reset within a day. Reject impossible timestamps
   // instead of overflowing Date or locking a collector for years on malformed data.
-  const explicit=Math.max(now,...[headerTime,now+retryMs,reset].filter(t=>t>now && t<=now+day+60000));
-  const daily=dailyCodes.includes(code);
-  const until=daily?Math.max(nextDay(now),explicit):
-    explicit>now?explicit:now+600000;
+  const deadlines:[string,number][]=[
+    ['retry_after',headerTime],['retry_body',now+retryMs],['reset_at',reset]
+  ];
+  if(dailyCodes.includes(code))deadlines.push(['utc_midnight',nextDay(now)]);
+  let until=now,source='fallback';
+  for(const [label,time] of deadlines){
+    if(time>until && time<=now+day+60000){until=time;source=label;}
+  }
+  // Burst protection measures traffic over 15 minutes. A valid provider
+  // deadline takes precedence, even if it is shorter than that window.
+  if(until===now)until=now+(code==='burst_brake'?900000:600000);
   const used=positive(e.used??body.used),limit=positive(e.limit??body.limit);
   const usage=(code==='bandwidth_quota'||code==='daily_data_cap') && used && limit?{used,limit}:null;
-  return {code,until,usage};
+  return {code,until,usage,source};
 }
