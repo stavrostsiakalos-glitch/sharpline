@@ -55,11 +55,15 @@ const pricePaths=(()=>{
      (changed===cut&&end!==path.end))return path;
   const state=states.filter(x=>matches(r,{...x,selection:r.side})).sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts))[0];
   if(state&&(state.kind==='suspended'||Date.parse(state.ts)>Math.max(changed,Date.parse(q.seen_at)||0)))return path;
+  if(globalThis.sideIntegrity?.suspectQuote(q) ||
+     globalThis.sideIntegrity?.blocks(a,fixture.sport,path.end,end,changed,a.collectedAt||a.ts) ||
+     globalThis.sideIntegrity?.blocks(a,fixture.sport,path.first,end,changed,path.firstAt))return path;
   let low=path.end;
   for(const item of changes){
    const t=Date.parse(item.ts);
    if(!(t>cut&&t<=changed)||!matches(r,{...item,line:item.line_to})||item.baseline_stage!==r.stage||
       !matches(r,{...item,line:item.line_from}))continue;
+   if(globalThis.sideIntegrity?.blocks(a,fixture.sport,item.odds_from,item.odds_to,t,item.baseline_at))continue;
    if(Number(item.odds_to)>1)low=Math.min(low,Number(item.odds_to));
   }
   low=Math.min(low,end);
@@ -148,11 +152,10 @@ const pricePaths=(()=>{
   collecting=true;requirePace=sudden;
   scanIds.clear();backlog.clear();preferred.clear();unavailable.clear();waitingFixtures.clear();
  }
- function meetsTotal(row,minimum,fixture){
-  if(row?.wide){
-   const pct=get(row)?.total;
-   return Number.isFinite(pct)&&pct<0&&-pct>=minimum-1e-9;
-  }
+ // The display range also needs paths for off-screen signals whose current
+ // quote may have entered the range. Share the existing bounded batch queue.
+ function trackPrice(row,minimum,fixture){
+  if(row?.wide)return true;
   const id=key(row);
   if(!id)return false;
   const entry=prices.get(id),record=cache.get(id);
@@ -169,7 +172,10 @@ const pricePaths=(()=>{
     }
    }
   }
-  if(!record||!entry||entry.failed||(requirePace&&entry.retryPace)||entry.version!==version(record))return false;
+  return !!record&&!!entry&&!entry.failed&&!(requirePace&&entry.retryPace)&&entry.version===version(record);
+ }
+ function meetsTotal(row,minimum,fixture){
+  if(!trackPrice(row,minimum,fixture))return false;
   const pct=get(row)?.total;
   return Number.isFinite(pct)&&pct<0&&-pct>=minimum-1e-9;
  }
@@ -310,6 +316,7 @@ const pricePaths=(()=>{
   if(a?.wide){
    const first=+a.opening,previous=+a.of,end=+a.ot;
    if(a.stepOnly||![first,previous,end].every(Number.isFinite)||!(first>1&&previous>end&&end>1))return null;
+   if(globalThis.sideIntegrity?.blocks(a,eventById.get(a.sourceId)?.sport,first,end))return null;
    const total=100*(end/first-1);
    return {first,previous,end,total,step:100*(end/previous-1),middle:first!==previous,
      latestAt:a.observedAt,signal:end,signalTotal:total,pace:null};
@@ -320,6 +327,7 @@ const pricePaths=(()=>{
   const r=cache.get(k),source=eventById.get(a.sourceId);
   if(!r)return null;
   const p=measure(a,r,(b,m,s,l)=>selectionLine(b,m,s,l,source?.ext_key));
+  if(p&&globalThis.sideIntegrity?.blocks(a,source?.sport,p.first,p.end,Date.parse(a.collectedAt||a.ts),p.firstAt))return null;
   if(!p||frozen)return p;
   const saved=prices.get(k);
   return follow(p,r,a,saved?.quote,source,{ttl:quoteFreshMs(a.book),now:Date.now(),
@@ -375,6 +383,6 @@ const pricePaths=(()=>{
   return '<div class="path-caption"><span>'+escapeText(label)+'</span><span>'+escapeText(ref)+'</span>'+
    (step?'<span>'+escapeText(step)+'</span>':'')+'</div>';
  }
- return {key,primary,get,scanKeys:()=>scanIds,watch,compact,detail,signed,badge,paceTag,suddenCards,retryScan,beginTotals,finishTotals,meetsTotal,checkingTotal};
+ return {key,primary,get,scanKeys:()=>scanIds,watch,compact,detail,signed,badge,paceTag,suddenCards,retryScan,beginTotals,finishTotals,meetsTotal,checkingTotal,trackPrice};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=pricePaths;

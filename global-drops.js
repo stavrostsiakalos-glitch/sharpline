@@ -11,10 +11,6 @@ function expandedDropHistory(){
 function selectWorldMode(enabled){
   worldwide=enabled;
   try{localStorage.setItem('sl-global-drops',enabled?'on':'off')}catch{}
-  if(enabled){
-    document.getElementById('fpanel').hidden=true;
-    document.getElementById('filt').classList.remove('on');
-  }
   alertCache.clear();applyBoardPrefs();
 }
 function syncDropMode(){
@@ -24,7 +20,6 @@ function syncDropMode(){
   document.getElementById('worldDrops').setAttribute('aria-pressed',String(global));
   document.getElementById('customDrops').setAttribute('aria-pressed',String(!global));
   document.querySelector('.board-tools').classList.toggle('global-on',global);
-  if(global)document.getElementById('fpanel').hidden=true;
 }
 function countDropLeagues(list){
   if(!worldOn())return;

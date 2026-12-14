@@ -32,13 +32,24 @@
   if(active===undefined)try{active=localStorage.getItem(key)==='1'}catch{active=false}
   toggle.checked=active;
  }
+ // Named board profiles change both controls in one render.
+ globalThis.classicSortPrefs={set(sudden,sort){
+  const key=setting(),orderKey='sl-drop-order:'+sportFilter;
+  const value=sort==='largest'?'largest':'recent';
+  preferences.set(key,!!sudden);orders.set(orderKey,value);
+  try{
+   localStorage.setItem(key,sudden?'1':'0');
+   localStorage.setItem(orderKey,value);
+  }catch{}
+ }};
  function refresh(){
   renderRows();renderDetail();
  }
- function display(message='',failed=0){
-  const token=message+'|'+failed;
+ function display(message='',failed=0,pending=false){
+  const token=message+'|'+failed+'|'+pending;
   if(status.dataset.state===token)return;
   status.dataset.state=token;
+  status.dataset.pending=String(pending);
   status.hidden=!message&&!failed;
   status.textContent=message;
   if(failed){
@@ -48,12 +59,14 @@
    status.append(retry);
   }
  }
+ // Keep processing price batches without inserting a counter above the cards.
+ function scanning(){display('',0,true)}
  syncBoardControls=function(){
   baseControls();restore();
  };
  visible=function(){
   const tally=globalThis.dropMarketFilter?.counter?.(toggle.checked);
-  if(moveMode==='drops'&&F.dropBasis==='total'){
+  if(moveMode==='drops'&&(F.dropBasis==='total'||F.cardOddsMin||F.cardOddsMax)){
    pricePaths.beginTotals(toggle.checked);
    const fixtures=baseVisible(tally);
    const {waiting,failed}=pricePaths.finishTotals();
@@ -63,7 +76,7 @@
    };
    const matches=toggle.checked?fixtures.filter(e=>sudden(boardAlerts(e)[0])):fixtures;
    tally?.publish(waiting||failed,probe=>sudden(probe.marketLead));
-   if(waiting)display(slText('Έλεγχος συνολικής πτώσης')+'… '+waiting);
+   if(waiting)scanning();
    else if(failed)display(slText('Μερική ενημέρωση τιμών')+' · '+failed,failed);
    else display(!matches.length&&toggle.checked?slText('Δεν βρέθηκαν απότομες πτώσεις με αυτά τα φίλτρα.'):'');
    return matches;
@@ -75,7 +88,7 @@
     // Use the existing batched queue to resolve off-screen opening prices.
     // Every card stays visible while data arrives, even if a request fails.
     const {waiting,failed}=pricePaths.suddenCards(fixtures,e=>boardAlerts(e)[0]);
-    if(waiting)display(slText('Ταξινόμηση πτώσεων σε εξέλιξη')+'… '+(fixtures.length-waiting)+' / '+fixtures.length);
+    if(waiting)scanning();
     else if(failed)display(slText('Μερική ενημέρωση τιμών')+' · '+failed,failed);
     else display();
    }else{
@@ -91,7 +104,7 @@
   const hits=new Set(checked);
   tally?.publish(waiting||failed,probe=>hits.has(probe));
   const matches=tally?fixtures.filter(e=>hits.has(e)):checked;
-  if(waiting)display(slText('Έλεγχος ρυθμού')+'… '+(fixtures.length-waiting)+' / '+fixtures.length);
+  if(waiting)scanning();
   else if(failed)display(slText('Μερικός έλεγχος ρυθμού')+' · '+failed,failed);
   else display(matches.length?'':slText('Δεν βρέθηκαν απότομες πτώσεις με αυτά τα φίλτρα.'));
   return matches;

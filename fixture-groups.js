@@ -12,6 +12,12 @@ const fixtureGroups=(()=>{
     const normalized=clean(value).replace(/ı/g,'i');
     return leagues.get(normalized)||normalized;
   };
+  // 1xBet and MoviOdds label the Myanmar top division differently. Never
+  // alias "Premier League" to "National League" without the country and sport.
+  function competition(e){
+    const key=league(e.league);
+    return football.has(e.sport)&&key==='myanmar premier league'?'myanmar national league':key;
+  }
   // Match a specific competition to a known short code. Two numbered groups
   // must not match each other merely because their umbrella code is the same.
   const aliases=new Map([
@@ -29,26 +35,48 @@ const fixtureGroups=(()=>{
     if(!known(a)||!known(b))return false;
     return a===b || (football.has(sport) && (shortCode(a)===b || shortCode(b)===a));
   }
-  // Only normalize verified full strings within their competition. Never drop
-  // arbitrary numbers, reserve markers or age and gender qualifiers.
+  // Full-name aliases are competition-specific. FC is not a removable word:
+  // register the longer label only when it refers to the same club.
   const germanClubs=new Map([
     ['werder bremen','werder bremen'],['w bremen','werder bremen'],
     ['bayer leverkusen','bayer leverkusen'],['bayer 04 leverkusen','bayer leverkusen'],['leverkusen','bayer leverkusen']
   ]);
+  const clubsByCompetition=new Map([
+    ['ger',germanClubs],['germany bundesliga i',germanClubs],
+    ['myanmar national league',new Map([
+      ['yangon united','yangon united'],['yangon united fc','yangon united'],
+      ['shan united','shan united'],['shan united fc','shan united']
+    ])],
+    // Keep these full-name equivalents aligned with sharp.gr_name. A bare
+    // "City" or "United" elsewhere is not a unique club identifier.
+    ['england premier league',new Map([
+      ['man united','manchester united'],['man city','manchester city'],
+      ['wolves','wolverhampton'],['leeds united','leeds']
+    ])],
+    ['greece super league 1',new Map([
+      ['paok salonika','paok'],['paok thessaloniki','paok'],
+      ['aek athens','aek'],['aris salonika','aris thessaloniki'],
+      ['olympiakos','olympiacos'],['olympiacos piraeus','olympiacos']
+    ])]
+  ]);
   function clubKeys(e){
-    if(!football.has(e.sport)||!['ger','germany bundesliga i'].includes(league(e.league)))return null;
-    return germanClubs;
+    return football.has(e.sport)?clubsByCompetition.get(competition(e)):null;
+  }
+  function teamName(name,sport){
+    const text=clean(name);
+    // Whole words only. Preserve U21, II, (W), B and every other qualifier.
+    return football.has(sport)?text.replace(/ utd(?= |$)/g,' united'):text;
   }
   function identity(e){
     if(!e?.sport || typeof e.start_ts!=='string' || !/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(e.start_ts))return null;
-    const clubs=clubKeys(e), club=name=>{const key=clean(name);return clubs?.get(key)||key};
+    const clubs=clubKeys(e), club=name=>{const key=teamName(name,e.sport);return clubs?.get(key)||key};
     const kickoff=Date.parse(e.start_ts), home=club(e.home), away=club(e.away);
     if(!Number.isFinite(kickoff)||!known(home)||!known(away)||home===away)return null;
     return JSON.stringify([e.sport,kickoff,home,away]);
   }
   function sameFixture(a,b){
     const key=identity(a);
-    return key!==null && key===identity(b) && compatibleLeague(league(a.league),league(b.league),a.sport);
+    return key!==null && key===identity(b) && compatibleLeague(competition(a),competition(b),a.sport);
   }
 
   function index(events,pairedEvents,activeLive){
@@ -97,7 +125,7 @@ const fixtureGroups=(()=>{
         const xbet=sources.find(s=>s.ext_key.startsWith('1xbet:'));
         if(!asian||!xbet||![extra,asian,xbet].every(s=>{
           const clubs=clubKeys(s);
-          return s.status==='pre'&&!s.snapshotOnly&&clubs?.has(clean(s.home))&&clubs.has(clean(s.away))&&
+          return s.status==='pre'&&!s.snapshotOnly&&clubs?.has(teamName(s.home,s.sport))&&clubs.has(teamName(s.away,s.sport))&&
             sameFixture(s,extra)&&!pairedEvents.has(s.id);
         }))continue;
         for(const row of sources)members.delete(row.id);
@@ -120,8 +148,9 @@ const fixtureGroups=(()=>{
     const prefix=row=>row.ext_key?.split(':',1)[0];
     const fallback=row=>['ol','pl','five'].includes(prefix(row));
     function strictKey(row){
-      if(!football.has(row.sport)||!identity(row)||!known(clean(row.league)))return null;
-      return JSON.stringify([row.sport,Date.parse(row.start_ts),clean(row.league),clean(row.home),clean(row.away)]);
+      if(!football.has(row.sport))return null;
+      const key=identity(row),full=competition(row);
+      return key&&known(full)?JSON.stringify([key,full]):null;
     }
     for(const group of members.values()){
       for(const row of group){
@@ -138,7 +167,7 @@ const fixtureGroups=(()=>{
       const base=[...groups].find(group=>!extra.includes(group))||[];
       const rows=[...base,...extra.map(([row])=>row).sort((a,b)=>a.id-b.id)];
       if(new Set(rows.map(prefix)).size!==rows.length ||
-        rows.some(row=>row.status!=='pre'||row.snapshotOnly||!sameFixture(row,rows[0])||
+        rows.some((row,i)=>row.status!=='pre'||row.snapshotOnly||rows.slice(0,i).some(peer=>!sameFixture(row,peer))||
           !['is','1xbet','movi','ol','pl','five'].includes(prefix(row))))continue;
       // A paired base can expose multiple exact spellings. Attach it once.
       if([...groups].some(group=>members.get(group[0].id)!==group))continue;

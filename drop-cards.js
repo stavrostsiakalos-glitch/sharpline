@@ -49,12 +49,16 @@ function dropHighlights(e,groups){
   const minimum=typeof F!=='undefined'?Number(F.minDrop)||0:0;
   const catalogue=globalThis.marketCatalogue,best=new Map();
   for(const group of groups)for(const row of group.rows){
-    const pct=total?pricePaths.get(row)?.total:row.pct??100*(row.ot/row.of-1);
+    // Freeze the two endpoints with the same observation used for ranking.
+    // A later price can differ from the one recorded when the signal fired.
+    const path=total?pricePaths.get(row):null;
+    const pct=total?path?.total:row.pct??100*(row.ot/row.of-1);
     if(!Number.isFinite(pct)||pct>=0||-pct<minimum-1e-9)continue;
     const period=row.period==='H1'?'1H':row.period==='H2'?'2H':row.period;
     const family=catalogue?.family?.(row.mtype,period,e.sport)??catalogue?.key?.(row.mtype,e.sport)??row.mtype;
     const key=JSON.stringify([row.stage,period,family]);
-    if(!best.has(key)||pct<best.get(key).pct)best.set(key,{row,pct,group});
+    if(!best.has(key)||pct<best.get(key).pct)best.set(key,{row,pct,group,
+      before:total?path.first:row.of,after:total?path.end:row.ot});
   }
   const top=[...best.values()].sort((a,b)=>a.pct-b.pct).slice(0,3);
   if(!top.length||(top.length===1&&top[0].group===groups[0]))return '';
@@ -63,12 +67,14 @@ function dropHighlights(e,groups){
     (english?'Top '+top.length+' drops':'Οι '+top.length+' μεγαλύτερες πτώσεις');
   const basis=total?(english?'From opening':'Από την πρώτη τιμή'):(english?'At signal':'Στο σήμα');
   const mixed=top.some(item=>item.row.stage!==top[0].row.stage);
-  const items=top.map(({row,pct})=>{
+  const odds=value=>Number.isFinite(+value)&&+value>1?num(+value):'—';
+  const items=top.map(({row,pct,before,after})=>{
     const name=bookName(row.book),short=name.split(' · ')[0]||name;
     const stage=!mixed?'':row.stage==='live'?'Live · ':row.stage==='pre'?'Pre-match · ':
       (english?'Unknown stage · ':'Άγνωστη φάση · ');
-    return '<li><span>'+stage+escapeText(marketText(row,e))+
-      ' <span class="dh-book" title="'+escapeText(name)+'">· '+escapeText(short)+'</span></span>'+
+    return '<li><span class="dh-label"><span class="dh-market">'+stage+escapeText(marketText(row,e))+'</span>'+
+      ' <span class="dh-book" title="'+escapeText(name)+'">'+escapeText(short)+'</span></span>'+
+      '<span class="dh-odds">'+odds(before)+' → <strong>'+odds(after)+'</strong></span>'+
       '<b>'+escapeText(pricePaths.signed(pct))+'</b></li>';
   }).join('');
   return '<div class="drop-highlights"><div class="dh-title">'+title+' <span>'+basis+'</span></div>'+

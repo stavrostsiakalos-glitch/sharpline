@@ -77,6 +77,37 @@ test('18% total starts strict, keeps Eibar, and switching to signal restores Kov
   assert.equal(t.run('candidateFloor()'),0);
   assert.equal(t.calls.length,1);
 });
+test('Total scans silently keep verified matches on screen, with retry available after a failed scan',async()=>{
+  const data=input();
+  data.paths[12].first=2.2;
+  const t=harness(data),status=t.el('pace-status');
+  const pending=()=>{
+    assert.equal(t.run('pricePaths.checkingTotal()'),true);
+    assert.equal(status.dataset.pending,'true');
+    assert.equal(status.hidden,true);
+    assert.equal(status.textContent,'');
+  };
+  pending();
+  t.run('searchText="Eibar";renderRows()');
+  await t.drain();
+  assert.deepEqual(t.show(),[3]);
+  data.failure=true;
+  t.run('searchText="";renderRows()');
+  pending();
+  assert.deepEqual(t.show(),[3]);
+  await t.drain();
+  assert.equal(status.hidden,false);
+  assert.notEqual(status.dataset.pending,'true');
+  assert.deepEqual(t.show(),[3]);
+  data.failure=false;
+  status.button.onclick();
+  pending();
+  await t.drain();
+  assert.deepEqual(t.show(),[2,3]);
+  assert.equal(t.run('pricePaths.checkingTotal()'),false);
+  assert.notEqual(status.dataset.pending,'true');
+  assert.equal(status.hidden,true);
+});
 test('Cumulative drops include smaller steps, apply the exact boundary and exclude missing or mismatched first prices',async()=>{
   const d=input();d.signals=[];d.paths[13].first=2.45/.82;
   const t=harness(d);await t.drain();assert.deepEqual(t.show(),[3]);
@@ -150,4 +181,81 @@ test('Live menu counters use verified totals, re-evaluate 15% vs 10%, and inters
  t.run('searchText="";setDropBooks(2);renderRows()');
  assert.equal(count('HALF_WINNER'),'1');assert.equal(count('TOT'),'0');
  assert.equal(t.calls.length,1);
+});
+
+test('Card odds compare both inclusive bounds to the displayed two decimals in worldwide and personal Drops',async()=>{
+  const prices=[1.594,1.596,2.004,2.006];
+  const ev=prices.map((_,i)=>fixture(i+1,'Home '+i,'Away '+i));
+  const moves=prices.map((end,i)=>move(i+1,i+1,'CROWN',3,end));
+  const paths=Object.fromEntries(moves.map(m=>[m.id,path(m,3)]));
+  for(const scope of [true,false]){
+    const t=harness({moves,ev,paths,signals:[],quotes:[]});
+    t.run(`worldwide=${scope};F.cardOddsMin=1.60;F.cardOddsMax=2;alertCache.clear();renderRows()`);
+    await t.drain();
+    assert.deepEqual(t.show(),[2,3]);
+    t.run('F.cardOddsMax=null;renderRows()');
+    assert.deepEqual(t.show(),[2,3,4]);
+    t.run('F.cardOddsMin=null;F.cardOddsMax=2;renderRows()');
+    assert.deepEqual(t.show(),[1,2,3]);
+    t.run('F.cardOddsMax=null;renderRows()');
+    assert.deepEqual(t.show(),[1,2,3,4]);
+  }
+});
+
+test('A later quote can enter or leave the card range without changing the historical signal price',async()=>{
+  const ev=[fixture(1,'First','Opponent'),fixture(2,'Second','Visitor')];
+  const moves=[move(1,1,'CROWN',3,1.80),move(2,2,'NOVA88',3,2.10)];
+  const paths=Object.fromEntries(moves.map(m=>[m.id,path(m,3)]));
+  const quotes=[quote(moves[0],2.20),quote(moves[1],1.90)];
+  for(const dropBasis of ['total','signal']){
+    // Load each mode from a cold cache. The signal outside the range must
+    // still be checked in case its latest price now meets the bounds.
+    const store=new Map([['sl-filters',JSON.stringify({dropBasis,cardOddsMin:1.70,cardOddsMax:2})]]);
+    const t=harness({ev,moves,paths,signals:[],quotes},store);
+    await t.drain();
+    assert.deepEqual(t.show(),[2]);
+    assert.equal(t.run('pricePaths.get(boardAlerts(events[1])[0]).end'),1.90);
+    assert.equal(t.run('detailAlerts(events[1])[0].ot'),2.10);
+  }
+});
+
+test('Signal Drops without an opening path fall back to the recorded end, independent of the previous price filter',async()=>{
+  const d=input();d.signals=[];d.paths={};
+  const t=harness(d);
+  t.run('F.cardOddsMin=1.63;F.cardOddsMax=1.63');
+  t.basis('signal');
+  await t.drain();
+  assert.deepEqual(t.show(),[2]);
+  t.run('F.oddsMin=2.1;alertCache.clear();renderRows()');
+  assert.deepEqual(t.show(),[]);
+  t.run('worldwide=true;alertCache.clear();renderRows()');
+  assert.deepEqual(t.show(),[2]);
+});
+
+test('The odds range selects each bookmaker before confirmations, card leads and market counts',async()=>{
+  const ev=[fixture(1,'Home','Away')];
+  const moves=[move(1,1,'CROWN',3,2.10,{ts:time(-1),period:'1H'}),
+    move(2,1,'NOVA88',3,1.80,{period:'1H'}),
+    move(3,1,'CROWN',2,1.40,{mtype:'TOT',selection:'OVER',line_from:1.5,line_to:1.5})];
+  const paths=Object.fromEntries(moves.map(m=>[m.id,path(m,m.odds_from)]));
+  const t=harness({ev,moves,paths,signals:[],quotes:[]},new Map(),true);
+  const count=key=>t.el('dm-market').options.find(o=>o.value===key).text.match(/\(([^()]*)\)$/)?.[1];
+  t.run('sportFilter="futbol";F.cardOddsMin=1.60;F.cardOddsMax=2;dropMarketFilter.sync();renderRows()');
+  await t.drain();
+  for(const basis of ['total','signal']){
+    t.basis(basis);
+    t.run('F.cardOddsMax=2;setDropBooks(1);renderRows()');
+    await t.drain();
+    assert.deepEqual(t.show(),[1]);
+    assert.equal(t.run('detailAlerts(events[0],{summary:true})[0].book'),'NOVA88');
+    assert.equal(t.run('detailAlerts(events[0])[0].evidence.length'),2);
+    assert.equal(t.run('marketDrops(events[0],boardAlerts(events[0])).length'),1);
+    assert.equal(count('HALF_WINNER'),'1');assert.equal(count('TOT'),'0');assert.equal(count(''),'1');
+    t.run('setDropBooks(2);renderRows()');
+    assert.deepEqual(t.show(),[]);
+    assert.equal(count('HALF_WINNER'),'0');assert.equal(count(''),'0');
+    t.run('F.cardOddsMax=2.10;renderRows()');
+    assert.deepEqual(t.show(),[1]);
+    assert.equal(count('HALF_WINNER'),'1');assert.equal(count(''),'1');
+  }
 });

@@ -43,7 +43,7 @@ function scanner(store=new Map()){
   });
   const run=s=>vm.runInContext(s,ctx);
   run([read('fixture-phase.js'),read('fixture-groups.js'),read('market-catalogue.js'),read('drop-market-filter.js'),
-    part('const BOOKS =','function beep'),part('function boardScope()','// Only race reads'),
+    part('const BOOKS =','function beep'),part('function boardScope(','// Only race reads'),
     app.slice(app.indexOf("document.getElementById('sport-filter').onchange=")),
     'events=[fixture];indexMatches();F.dropBasis="signal";saveBoardPrefs();movesBy={5:[{period:"set3",mtype:"aces",selection:"any"}]};'
   ].join('\n'));
@@ -259,7 +259,21 @@ test('The main market menu folds native keys, keeps unverified codes accessible 
  assert.equal(t.api.matches({...drop,mtype:'12|1-1',period:'1-1',selection:'HOME'}),false);
  assert.equal(t.api.matches({...drop,mtype:'12|2-1',period:'2-1',selection:'HOME'}),true);
  assert.equal(t.run("marketText({mtype:'G2854',period:'UNSPECIFIED',selection:'T3830',line:0.75},fixture)"),
-   'Άγνωστη περίοδος · Ασιατικό χάντικαπ · Φιλοξενούμενη +0.75');
+   'Ασιατικό χάντικαπ · Φιλοξενούμενη +0.75');
+});
+
+test('Missing periods have no prefix or extra separator in market captions, while real periods stay distinct',()=>{
+ const t=scanner();
+ const caption=period=>t.run(`marketText({mtype:'both_teams_to_score',selection:'NO',period:${JSON.stringify(period)}},fixture)`);
+ assert.equal(caption('UNSPECIFIED'),'Να σκοράρουν και οι δύο · Όχι');
+ t.ctx.slEnglish=true;
+ for(const period of ['UNSPECIFIED',null,undefined,''])assert.equal(caption(period),'Both teams to score · No');
+ assert.equal(caption('FT'),'Match · Both teams to score · No');
+ assert.equal(caption('1H'),'1st half · Both teams to score · No');
+ assert.equal(caption('2H'),'2nd half · Both teams to score · No');
+ t.ctx.slEnglish=false;
+ t.run(part("function incidentMarket(","function reportedPrices("));
+ assert.equal(t.run("incidentMarket({mtype:'TOT',period:'UNSPECIFIED',line:2.5},fixture)"),'Σύνολο γκολ · 2.5');
 });
 
 test('Half Time Winner is directly selectable, stays on the first half for a pick, and persists',()=>{
