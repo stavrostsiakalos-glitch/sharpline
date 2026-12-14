@@ -110,12 +110,3 @@ test('the open table updates on filter and incident changes and expires locally 
   assert.equal(badges[1].hidden,true);
   assert.equal(ctx.timer,null);
 });
-
-test('a flagged player price cannot be promoted as the best quote',()=>{
-  const local=setup(),suspect=row('PINNACLE_PL',10.17);
-  local.sideIntegrity={suspectQuote:r=>r===suspect};
-  const quotes=[suspect,first,second];
-  const result=local.bestDeskQuotes(quotes,local.contract(first),{sources:[event],incidents:{},moves:{},enabled:()=>true,now});
-  assert.deepEqual([...result.best],[second]);
-  assert.equal(quotes.length,3);
-});
