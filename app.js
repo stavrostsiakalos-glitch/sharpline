@@ -342,6 +342,7 @@ function filterBoardAlerts(e,withLines,minimum,log=false,allMarkets=false){
   // Supplemental quotes have their own refresh cycle and must stay out of alertCache.
   const candidates=extra?.length?[...existing,...extra].sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts)):existing;
   const result=candidates.filter(a=>{
+    if(a.wide && globalThis.sideIntegrity?.blocks(a,e.sport))return false;
     if(near&&a.stage!=='pre')return false;
     if(filter==='pre' && a.stage!=='pre')return false;
     if(!withinSelection(a.fixtureSnapshot||e))return false;
@@ -531,7 +532,8 @@ function observationRows(e){
   }));
 }
 function observedAlerts(e){
-  const rows=observationRows(e);
+  const raw=observationRows(e);
+  const rows=globalThis.sideIntegrity?.inspect(raw,e.sport)??raw;
   const accept=(r,minDrop)=>passSig({book:r.book,mtype:r.mtype,line:r.lt,
     stage:r.stage,period:r.period,odds_from:r.of,odds_to:r.ot,pct:r.pct,lineChanged:r.lf!==r.lt},e.sport,minDrop);
   return groupPriceMoves(rows,3,{acceptMove:r=>accept(r,candidateFloor()),acceptSyncMove:r=>accept(r,0),syncFloorPct:1}).filter(a=>!a.archiveContext);
@@ -567,6 +569,8 @@ function buildAlerts(e){
   }
   const all=new Map();
   for(const a of [...shelfAlerts(e),...observed,...history,...incidentAlerts(e)]){
+    if(globalThis.sideIntegrity?.blocks(a,e.sport) ||
+       a.evidence?.some(r=>globalThis.sideIntegrity?.blocks(r,e.sport)))continue;
     const category=a.type==='synchronized' || a.type==='reversal' || a.incident || a.type==='logged'?a.type:'change';
     const key=JSON.stringify([a.sourceId,a.rawId??a.id,category]);
     const old=all.get(key);
@@ -895,6 +899,7 @@ function movementSequence(e,lead){
     byObservation.set(key,row);
   }
   for(const r of observationRows(e)){
+    if(globalThis.sideIntegrity?.blocks(r,e.sport))continue;
     if(globalThis.dropMarketFilter?.matches(r)===false)continue;
     if(r.archiveContext || r.stage!==lead.stage || r.lf!==r.lt || !r.period || !r.book || !r.selection ||
       (['1X2','HTFT'].includes(r.mtype)?r.lt!==null:!Number.isFinite(r.lt)))continue;
@@ -952,7 +957,7 @@ function renderLeadQuote(e,alert=detailAlerts(e,{summary:true})[0]){
     .sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts) || Number(b.id)-Number(a.id))[0];
   const earliest=Math.max(firstObservation,state?Date.parse(state.ts):0);
   const quote=desk.id===e.id && phase && state?.kind!=='suspended' && !alert.lineChanged && alert.type!=='reversal' && desk.rows.find(r=>
-    r.seen_at && r.event_id===alert.sourceId && r.book===alert.book && r.phase===phase && r.period===alert.period && r.mtype===alert.mtype &&
+    r.seen_at && r.event_id===alert.sourceId && r.book===alert.book && !globalThis.sideIntegrity?.suspectQuote(r) && r.phase===phase && r.period===alert.period && r.mtype===alert.mtype &&
     r.selection===alert.selection && r.line===alert.line && Number.isFinite(Number(r.odds)) && Number(r.odds)>1 &&
     Date.parse(r.source_at || r.seen_at)>=earliest && Date.parse(r.source_at || r.seen_at)<=Date.now()+5000);
   target.hidden=!quote;
@@ -974,6 +979,7 @@ function renderDetail(refresh=false){
     pad.innerHTML=`<button id="back-board" class="fbtn">${slText('← Αγώνες')}</button>
        <div class="dhead"><div><div class="dlg">${escapeText(sportNames[e.sport]||e.sport)} · ${escapeText(e.league)} <button id="pin-league" class="pin-league" aria-label="${slText('Αγαπημένη διοργάνωση')}"></button> <button type="button" class="league-edit" id="edit-league" aria-haspopup="dialog"></button></div>
        <h2 class="dteams">${sportIcon(e.sport)}${escapeText(e.home)} — ${escapeText(e.away)}</h2></div><div class="dsc" id="phase"></div></div>
+       <div id="side-warning" class="amore" role="status" hidden></div>
        <section id="lead-move" aria-label="${slText('Τελευταία κίνηση')}"></section>
        <details id="soft-watch" hidden><summary></summary><div class="soft-watch-body" aria-live="polite"></div></details>
        <details id="move-timeline" hidden><summary></summary><div class="mtl-body"></div></details>
@@ -1004,6 +1010,9 @@ function renderDetail(refresh=false){
   showScores(e); // Preview only reads the score already recorded by the feeds.
   const selectedAlerts=detailAlerts(e);
   const primary=detailAlerts(e,{summary:true})[0];
+  const warning=document.getElementById('side-warning');
+  warning.hidden=!sourcesFor(e).some(x=>globalThis.sideIntegrity?.hasSwap(x.id));
+  warning.textContent=warning.hidden?'':'Pinnacle · PropLine — '+slText('Πιθανή αντιστροφή αποδόσεων μεταξύ των παικτών. Η κίνηση δεν μετράει ως πτώση.');
   const legacy=primary?[primary,...selectedAlerts]:selectedAlerts;
   linePaths.detail(e,primary?.wide?[]:legacy.filter(row=>row.wide!==true));
   const lead=document.getElementById('lead-move');lead.hidden=!primary;lead.innerHTML=leadMove(primary,e);renderLeadQuote(e,primary);

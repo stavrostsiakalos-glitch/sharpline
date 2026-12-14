@@ -79,7 +79,7 @@ function bestDeskQuotes(rows,key,{sources,incidents,moves,enabled,now=Date.now()
     const {book,event_id,stage,period,mtype,line,selection}=row;
     const fixture=fixtures.get(event_id);
     const identity=bookmakerIdentity(book), price=quoteNumber(row.odds);
-    if(!identity || hourlyQuote(book) || BOOKS[book]?.comparisonOnly || !enabled(book) || !(price>1 && price<1000) ||
+    if(globalThis.sideIntegrity?.suspectQuote(row) || !identity || hourlyQuote(book) || BOOKS[book]?.comparisonOnly || !enabled(book) || !(price>1 && price<1000) ||
        !period || !mtype || !selection || contract(row)!==key ||
        (line!=null && !Number.isFinite(quoteNumber(line))) ||
        (line==null && ['HDP','TOT'].includes(mtype)) ||

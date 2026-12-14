@@ -9,6 +9,7 @@
   const slEnglish = lang === 'en';
   const slLocale = slEnglish ? 'en-GB' : 'el-GR';
   const en = {
+  "Πιθανή αντιστροφή αποδόσεων μεταξύ των παικτών. Η κίνηση δεν μετράει ως πτώση.": "The players’ odds may have been swapped. This move is excluded from drops.",
   "Κατάσταση πηγών": "Feed status",
   "Στοιχεία σήματος και πηγές": "Signal details & sources",
   "Ώρα πηγής": "Source time",
