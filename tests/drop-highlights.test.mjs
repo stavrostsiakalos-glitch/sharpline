@@ -18,7 +18,7 @@ function preview(alerts,{total=false,minimum=0,english=true,catalogue=true}={}){
     bookmakerCount:books=>new Set(books).size,isOddsLinkBook:()=>false,worldOn:()=>false,
     eventById:new Map(),scoreAtMove:()=>'',shownTime:String,hhmm:String,athens:{today:()=>true},
     sline:n=>(n>0?'+':'')+n,num:n=>n.toFixed(2),alertLine:r=>'<lead>'+r.book+'</lead>',
-    pricePaths:{get:r=>r.total==null?null:{total:r.total},signed:paths.signed,
+    pricePaths:{get:r=>r.total==null?null:{total:r.total,first:r.first,end:r.end},signed:paths.signed,
       badge:()=>'',paceTag:()=>'',compact:(_,html)=>html}};
   return vm.runInNewContext([
     catalogue?read('market-catalogue.js'):'',
@@ -29,6 +29,8 @@ function preview(alerts,{total=false,minimum=0,english=true,catalogue=true}={}){
 }
 const section=card=>card.summary.split('class="drop-highlights"')[1]||'';
 const drops=card=>[...section(card).matchAll(/<b>([^<>]+)<\/b>/g)].map(m=>m[1]);
+const prices=card=>[...section(card).matchAll(/<span class="dh-odds">([^<]+) → <strong>([^<]+)<\/strong><\/span>/g)]
+  .map(([,before,after])=>[before,after]);
 
 test('Top three rank by family without replacing the recent lead or moving any expanded contracts',()=>{
   const rows=[
@@ -46,6 +48,7 @@ test('Top three rank by family without replacing the recent lead or moving any e
   assert.equal(card.books,7);
   assert.equal(card.leadBooks,1);
   assert.deepEqual(drops(card),['-35.0%','-30.0%','-27.0%']);
+  assert.deepEqual(prices(card),[['4.00','2.60'],['4.00','2.80'],['4.00','2.92']]);
   assert.match(section(card),/Top 3 drops.*At signal.*Book 5.*Under 2.5.*Book 2.*\+0.75.*Book 4/);
   assert.doesNotMatch(section(card),/Book (1|3|6|7)/);
   assert.match(card.extra,/<details class="drop-extra"><summary><span>\+6 /);
@@ -68,6 +71,7 @@ test('Every eligible book competes, including a stronger book in a non-leading c
   const rows=[quote(0,-14),quote(1,-20,{line:2.5}),quote(2,-38,{line:2.5})];
   const card=preview(rows,{english:false});
   assert.deepEqual(drops(card),['-38.0%']);
+  assert.deepEqual(prices(card),[['4.00','2.48']]);
   assert.match(section(card),/Μεγαλύτερη πτώση.*Στο σήμα.*Over 2.5.*Book 2/);
   assert.equal(card.markets,2);
   assert.equal((card.extra.match(/class="book-drop"/g)||[]).length,2);
@@ -83,8 +87,23 @@ test('Totals use the verified path, preserve precision at the threshold and neve
     quote(4,-35,{total:3,mtype:'1X2',line:null})];
   const card=preview(rows,{total:true,minimum:20});
   assert.deepEqual(drops(card),['-31.0%','-20.0%']);
+  assert.deepEqual(prices(card),[['—','—'],['—','—']]);
   assert.match(section(card),/Top 2 drops.*From opening.*-0.5.*Book 1.*Book 0/);
   assert.deepEqual(drops(preview(rows,{minimum:20})),['-49.0%','-41.0%','-35.0%']);
+});
+
+test('Each highlighted price pair follows its own metric, even after prices move beyond the original signal',()=>{
+  const rows=[
+    quote(1,-12,{of:2.5,ot:2.2,first:2.63,end:2,total:100*(2/2.63-1)}),
+    quote(2,-16,{mtype:'HDP',line:-2.5,of:2,ot:1.68,first:2.9,end:2.3,total:100*(2.3/2.9-1)}),
+    quote(3,-20,{mtype:'1X2',line:null,of:3,ot:2.4,first:2.5,end:2.08,total:100*(2.08/2.5-1)})
+  ];
+  const total=preview(rows,{total:true});
+  assert.deepEqual(drops(total),['-24.0%','-20.7%','-16.8%']);
+  assert.deepEqual(prices(total),[['2.63','2.00'],['2.90','2.30'],['2.50','2.08']]);
+  const signal=preview(rows);
+  assert.deepEqual(drops(signal),['-20.0%','-16.0%','-12.0%']);
+  assert.deepEqual(prices(signal),[['3.00','2.40'],['2.00','1.68'],['2.50','2.20']]);
 });
 
 test('Highlight markup escapes feed text, works without the catalogue and ignores expired book observations',()=>{

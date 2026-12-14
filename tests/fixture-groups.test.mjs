@@ -136,3 +136,63 @@ test('La Liga and SPA join only the identical team pair at the same kickoff',()=
  for(const change of [{league:'Spain La Liga 2'},{home:'Real Madrid B'},{start_ts:'2031-12-11T00:00:00Z'}])
    assert.equal(index([a,{...b,...change}]).members.size,2);
 });
+
+const yangon=Object.freeze({...xbet,id:78,home:'Yangon United',away:'Shan United',league:'Myanmar. Premier League',
+  start_ts:'2026-12-14T09:00:00Z'});
+const shan=Object.freeze({...movi,id:79,home:'Yangon United FC',away:'Shan Utd',league:'Myanmar National League',
+  start_ts:'2026-12-14T11:00:00+02:00'});
+
+test('Yangon and Shan have one card across league labels, retaining both original source IDs',()=>{
+  assert.ok(fixtureGroups.sameFixture(yangon,shan));
+  for(const rows of [[yangon,shan],[shan,yangon]]){
+    const {canonicalIds,members}=index(rows);
+    assert.equal(members.size,1);
+    assert.equal(canonicalIds.get(78),78);
+    assert.equal(canonicalIds.get(79),78);
+    assert.deepEqual(members.get(78),[yangon,shan]);
+    assert.strictEqual(members.get(78)[1],shan);
+  }
+  const asian={...yangon,id:80,ext_key:'is:80',away:'Shan Utd FC'};
+  assert.equal(index([asian,shan,yangon]).members.size,1);
+  const pl={...shan,id:81,ext_key:'pl:81',home:'Yangon Utd FC',away:'Shan United FC'};
+  assert.deepEqual(index([pl,shan,yangon]).members.get(78),[yangon,shan,pl]);
+});
+
+test('Yangon aliases never flatten category, country, kickoff or ambiguous source identities',()=>{
+  for(const change of [
+    {home:'Yangon United U21'},{home:'Yangon United (W)'},{home:'Yangon United II'},
+    {away:'Shan Utd FC B'},{away:'Shan Utd Reserves'},{league:'Myanmar National League 2'},
+    {league:'Myanmar Premier League Women'},{league:'Myanmar Cup'},{league:'Premier League'},
+    {league:'Thailand Premier League'},{start_ts:'2026-12-14T09:00:01Z'},
+    {home:'Shan Utd',away:'Yangon Utd'},{away:'Shan Uniteds'},{home:'Yangon'}
+  ]){
+    const other={...shan,...change};
+    assert.equal(fixtureGroups.sameFixture(other,yangon),false,JSON.stringify(change));
+    assert.equal(index([other,yangon]).members.size,2,JSON.stringify(change));
+  }
+  for(const e of [shan,yangon]){
+    const duplicate={...e,id:82,ext_key:e.ext_key+'-2',home:'Yangon Utd',away:'Shan United FC'};
+    assert.equal(index([yangon,shan,duplicate]).members.size,3);
+  }
+  // FC is not removed outside verified competition mappings.
+  assert.equal(index([yangon,shan].map(e=>({...e,league:'Myanmar Cup'}))).members.size,2);
+  assert.equal(index([yangon,shan].map(e=>({...e,sport:'basket'}))).members.size,2);
+});
+
+test('Only whole-word Utd and known club spellings expand; an unverified FC or qualifier stays separate',()=>{
+  const a={...xbet,league:'England Premier League',home:'Man Utd.',away:'Man City'};
+  const b={...movi,league:a.league,home:'Manchester United',away:'Manchester City'};
+  assert.equal(index([a,b]).members.size,1);
+  const third={...b,id:90,ext_key:'five:90',home:'Manchester Utd'};
+  assert.equal(index([third,a,b]).members.size,1);
+  const junior={...a,league:'England U21',home:'Leeds Utd U21',away:'Club B'};
+  assert.equal(index([junior,{...junior,id:91,ext_key:'movi:91',home:'Leeds United U21'}]).members.size,1);
+  for(const home of ['Man United FC','Man Utd2','Man Utd U21','Man Utd (W)','Manchester City']){
+    assert.equal(index([{...a,home},b]).members.size,2,home);
+  }
+  assert.equal(index([a,b].map(e=>({...e,league:'USA Premier League'}))).members.size,2);
+  const g={...xbet,league:'Greece. Super League 1',home:'Olympiakos',away:'PAOK Salonika'};
+  const h={...movi,league:'Greece Super League 1',home:'Olympiacos Piraeus',away:'PAOK'};
+  assert.equal(index([h,g]).members.size,1);
+  assert.equal(index([h,{...g,away:'PAOK B'}]).members.size,2);
+});

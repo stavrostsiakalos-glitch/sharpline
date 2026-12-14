@@ -1,5 +1,6 @@
 /* Keep the selected price path above a compact, noninteractive comparison. */
 #rows .drop-highlights{
+  container-type:inline-size;
   margin:2px 13px 10px;padding-top:7px;border-top:1px solid var(--line2);
   color:var(--text);font:530 11.5px/1.4 var(--sans);font-variant-numeric:tabular-nums
 }
@@ -8,14 +9,25 @@
   font-weight:640;font-size:11px;color:var(--muted);margin-bottom:3px
 }
 #rows .drop-highlights .dh-title span{font-weight:500}
-#rows .drop-highlights ol{display:grid;gap:4px;padding:0;margin:0;list-style:none}
+#rows .drop-highlights ol{display:grid;gap:6px;padding:0;margin:0;list-style:none}
 #rows .drop-highlights li{
-  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;
+  display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;gap:0 8px;
   align-items:baseline;overflow-wrap:anywhere
 }
+#rows .drop-highlights .dh-label{display:contents}
+#rows .drop-highlights .dh-market{grid-column:1/-1}
 #rows .drop-highlights .dh-book{color:var(--muted);font-weight:480}
-#rows .drop-highlights b{color:var(--accent);white-space:nowrap;font:600 12px/1.4 var(--mono);letter-spacing:-.03em}
+#rows .drop-highlights .dh-odds,#rows .drop-highlights b{
+  white-space:nowrap;font:500 12px/1.4 var(--mono);letter-spacing:-.03em;color:var(--muted)
+}
+#rows .drop-highlights .dh-odds strong{color:var(--text);font-weight:650}
+#rows .drop-highlights b{min-width:6ch;text-align:right;color:var(--accent);font-weight:600}
 @media(max-width:420px){
   #rows .drop-highlights{margin-inline:11px}
-  #rows .drop-highlights li{gap:5px}
+  #rows .drop-highlights li{column-gap:6px}
+}
+@container (min-width:410px){
+  #rows .drop-highlights ol{gap:4px}
+  #rows .drop-highlights .dh-label{display:block}
+  #rows .drop-highlights .dh-book::before{content:"· "}
 }

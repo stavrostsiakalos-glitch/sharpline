@@ -32,7 +32,7 @@ test('Sudden only checks cards beyond the first page, intersects the hour filter
  const items=Array.from({length:105},(_,i)=>game(i+1,i<103?gradual:sudden,i!==103));
  const t=harness(items);
  assert.equal(t.env.shown.length,105);assert.equal(t.toggle.checked,false);assert.equal(t.calls.length,0);
- t.enable();assert.equal(t.status.hidden,false);await t.drain();
+ t.enable();assert.equal(t.status.hidden,true);assert.equal(t.status.dataset.pending,'true');await t.drain();
  assert.deepEqual(t.env.shown,[104,105]);assert.deepEqual(t.calls.map(c=>c.length),[32,32,32,9]);
  assert.equal(t.status.hidden,true);
  t.env.nextHour=true;t.env.renderRows();await t.drain();assert.deepEqual(t.env.shown,[105]);

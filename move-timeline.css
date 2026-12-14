@@ -1,0 +1,15 @@
+#move-timeline {color:var(--muted);font:500 12px/1.5 var(--sans)}
+#move-timeline summary {width:fit-content;padding:9px 0;cursor:pointer;font-weight:550}
+#move-timeline summary:is(:focus-visible,:hover),#move-timeline[open] summary {color:var(--accent)}
+#move-timeline .mtl-body {border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px;overflow-wrap:anywhere}
+#move-timeline select {width:100%;min-height:40px;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--text);font:inherit;text-overflow:ellipsis}
+#move-timeline ol {padding:0;margin:8px 0;max-height:42dvh;overflow:auto;list-style:none}
+#move-timeline li {padding:8px 0;border-bottom:1px solid var(--line2)}
+#move-timeline li>div {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 9px}
+#move-timeline strong {color:var(--text);font-weight:550}
+#move-timeline b {margin-left:auto;font:600 13px/1.5 var(--mono)}
+#move-timeline time {font-variant-numeric:tabular-nums}
+#move-timeline small {display:block;text-align:right;font-size:12px}
+#move-timeline .mtl-down {color:var(--accent)}
+#move-timeline :is(.mtl-up,.mtl-stale,.mtl-paused,.mtl-rebound) {color:var(--warn)}
+#move-timeline p {font-size:11px;margin:0}
