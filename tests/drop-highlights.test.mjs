@@ -115,3 +115,42 @@ test('Highlight markup escapes feed text, works without the catalogue and ignore
   assert.match(section(card),/&lt;bad&gt; 0.*&lt;script&gt;.*&quot;&gt;&lt;img/);
   assert.doesNotMatch(section(card),/<bad>|<img|<script>|Book 800/);
 });
+
+test('A 15-book market shows the largest drop, breaking ties by time, with 14 other distinct brands',()=>{
+  const rows=Array.from({length:15},(_,i)=>quote(i,[4,7].includes(i)?-35:-18));
+  rows.push(quote(30,-45,{book:'Book 4'})); // stale price from the same brand
+  const original=structuredClone(rows);
+  const card=preview(rows);
+  assert.deepEqual(rows,original);
+  assert.equal(card.leadBooks,15);
+  assert.equal(card.markets,1);
+  assert.match(card.summary,/Book 4.*4\.00 → <b>2\.60/);
+  assert.equal((card.summary.match(/class="book-drop"/g)||[]).length,1);
+  assert.match(card.extra,/^<details class="book-more" data-market="[^"]+"><summary><span>\+14 /);
+  assert.equal((card.extra.match(/class="book-drop"/g)||[]).length,14);
+  assert.doesNotMatch(card.extra,/title="Book 4"/);
+  assert.ok(card.extra.indexOf('Book 0')<card.extra.indexOf('Book 7'));
+  const two=preview(rows.slice(0,2));
+  assert.equal(two.extra,'');
+  assert.equal((two.summary.match(/class="book-drop"/g)||[]).length,2);
+});
+
+test('Bookmaker previews follow the drop basis, keep earlier books separate from confirmations and retain market identity',()=>{
+  const rows=[quote(0,-30,{total:-17}),quote(10,-21,{total:-19}),quote(900,-20,{total:-37})];
+  const signal=preview(rows),total=preview(rows,{total:true});
+  assert.match(signal.summary,/title="Book 0"/);
+  assert.match(total.summary,/title="Book 900"/);
+  assert.match(total.summary,/bd-count">2 .*10′/);
+  assert.match(total.extra,/\+2 /);
+  const key=card=>card.extra.match(/data-market="([^"]+)"/)[1];
+  assert.equal(key(signal),key(total));
+  assert.equal(key(signal),key(preview([...rows,quote(-2,-40)])));
+  const live=rows.map((r,i)=>({...r,ts:quote(i+2,-25).ts,stage:'live',line:3.5}));
+  assert.notEqual(key(signal),key(preview(live)));
+  const mixed=preview([...rows,...live]);
+  assert.equal((mixed.extra.match(/class="book-more"/g)||[]).length,2);
+  assert.match(mixed.extra,/class="drop-extra".*class="book-more"/);
+  const unsafe=preview(rows.map(r=>({...r,subject:'"><img src=x>'})));
+  assert.doesNotMatch(unsafe.extra,/<img/);
+  assert.match(unsafe.extra,/&lt;img/);
+});
