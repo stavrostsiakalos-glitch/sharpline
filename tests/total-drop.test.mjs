@@ -267,6 +267,30 @@ test('Signal Drops without an opening path fall back to the recorded end, indepe
   assert.deepEqual(t.show(),[2]);
 });
 
+test('An earlier pre-match drop keeps its own total and price filters without adding a match or a confirmation',async()=>{
+  const ev=[fixture(1,'Al Safa','Arar',{league:'Saudi Arabia. Division 2',ext_key:'1xbet:1'}),
+    fixture(2,'Al Safa','Arar FC',{league:'Saudi Arabia Division 2',ext_key:'movi:2'})];
+  const moves=[move(1,1,'1XBET',2.44,2.31),move(2,2,'BET365_MOVI',2.35,2.15,{ts:time(-17)})];
+  const paths={1:path(moves[0],2.843),2:path(moves[1],2.75)};
+  const t=harness({ev,moves,paths,signals:[],quotes:[]},new Map(),true);
+  t.run('sportFilter="futbol";F.minDrop=15;F.cardOddsMin=1.60;F.cardOddsMax=3;setDropBooks(1);dropMarketFilter.sync();renderRows()');
+  await t.drain();
+  const view=()=>t.run('marketDrops(events[0],boardAlerts(events[0]))[0]');
+  assert.deepEqual(t.show(),[1]);
+  assert.equal(view().lead.book,'1XBET');
+  assert.equal(view().rows.length,1);
+  assert.equal(view().earlier[0].book,'BET365_MOVI');
+  assert.equal(t.run('detailAlerts(events[0],{summary:true})[0].books.length'),1);
+  assert.match(t.el('dm-market').options.find(o=>o.value==='').text,/\(1\)$/);
+  t.run('F.cardOddsMin=2.20;renderRows()');
+  assert.equal(view().earlier.length,0);
+  t.run('F.cardOddsMin=1.60;setDropBooks(2);renderRows()');
+  assert.deepEqual(t.show(),[]);
+  t.run('setDropBooks(1);F.minDrop=20;renderRows()');
+  assert.equal(view().lead.book,'BET365_MOVI');
+  assert.equal(view().earlier.length,0);
+});
+
 test('The odds range selects each bookmaker before confirmations, card leads and market counts',async()=>{
   const ev=[fixture(1,'Home','Away')];
   const moves=[move(1,1,'CROWN',3,2.10,{ts:time(-1),period:'1H'}),

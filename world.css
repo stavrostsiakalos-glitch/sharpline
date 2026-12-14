@@ -229,5 +229,6 @@
  .bd-prices b{font-size:15px}
  .drop-extra summary{min-height:41px}
  .book-drop{column-gap:4px}
+ .bd-name time{padding-left:6px}
  #rows .book-drop .pattern-tags{grid-column:1/-1}
 }

@@ -39,11 +39,25 @@ const dropGroups=(()=>{
      const key=items[end++].book;
      counts.set(key,(counts.get(key)||0)+1);
     }
-    if(counts.size>=minimum){
+    if(counts.size>=Math.max(1,minimum)){
+     // Exactly one is decided by the newest window, never by scanning
+     // backwards to a time before a second bookmaker followed.
+     if(minimum===0&&counts.size!==1)break;
      const byBook=new Map();
      for(let i=start;i<end;i++)if(!byBook.has(items[i].book))byBook.set(items[i].book,items[i].observation);
      const rows=[...byBook.values()];
-     result.push({lead:rows[0],rows,stamp:first.stamp});
+     // Display other books on 1+ pre-match cards only. Keep the qualifying
+     // window separate for confirmations, highlights and match details.
+     const earlier=[];
+     if(minimum===1&&first.observation.stage==='pre'){
+      for(let i=end;i<items.length;i++){
+       const {book,observation}=items[i];
+       if(byBook.has(book))continue;
+       byBook.set(book,observation);
+       earlier.push(observation);
+      }
+     }
+     result.push({lead:rows[0],rows,earlier,stamp:first.stamp});
      break;
     }
     const n=counts.get(first.book)-1;
