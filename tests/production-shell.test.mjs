@@ -17,6 +17,6 @@ test('the live board keeps statistics, league controls and the existing live sco
 test('all local board assets resolve and the card filters load with their dependencies',()=>{
   for(const name of scripts.concat([...html.matchAll(/href="\.\/([^"]+\.css)"/g)].map(m=>m[1])))
     assert.ok(read(name).length,name);
-  const deps=['side-integrity.js','app.js','sudden-filter.js','classic-filters.js','pinned-board.js'];
+  const deps=['price-path.js','app.js','sudden-filter.js','classic-filters.js','pinned-board.js'];
   assert.deepEqual(scripts.filter(name=>deps.includes(name)),deps);
 });

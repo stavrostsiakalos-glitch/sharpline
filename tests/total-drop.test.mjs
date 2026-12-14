@@ -161,6 +161,41 @@ test('A drop with only one source is visible at 18% and a new book never supplie
   }
 });
 
+test('Pinnacle tennis drops sound once on arrival with or without a matching opposite move',async()=>{
+  for(const dropBasis of ['total','signal'])for(const mirrored of [true,false]){
+    const ev=[fixture(1,'Player A','Player B',{sport:'tennis',ext_key:'pl:tennis:1'}),
+      fixture(2,'Player C','Player D',{sport:'tennis',ext_key:'pl:tennis:2'})];
+    const timing={ts:time(-1),baseline_at:time(-2)};
+    const existing=move(10,1,'PINNACLE_PL',2.5,1.85,timing);
+    const drop=move(20,2,'PINNACLE_PL',2.9,1.35,{...timing,selection:'HOME'});
+    const incoming=[drop];
+    if(mirrored)incoming.push(move(21,2,'PINNACLE_PL',1.35,2.9,timing));
+    const data={ev,moves:[existing],incoming,signals:[],quotes:[],paths:{10:path(existing,2.5),20:path(drop,2.9)}};
+    const t=harness(data,new Map([['sl-filters',JSON.stringify({dropBasis})]]));
+    assert.equal(t.run('F.dropBasis'),dropBasis);
+    let sounds=0;
+    Object.assign(t.ctx,{beep:()=>sounds++,snapshotFailures:0,boardScope:()=>'pre',renderRows(notify=false){
+      const list=t.ctx.visible();
+      t.ctx.results=Array.from(list,e=>e.id);
+      t.ctx.pingNew(list,notify);
+    }});
+    t.run(slice('let lastSoundScope','const BOOKCOLOR='));
+    t.run('soundOn=true;renderRows(true)');
+    await t.drain();
+    assert.deepEqual(t.show(),[1]);
+    assert.equal(sounds,0,'loading the existing board must be silent');
+    assert.equal(t.run('minimumDropBooks()'),1);
+    t.run('movesBy[2]=data.incoming;alertCache.clear();renderRows(true)');
+    await t.drain();
+    assert.deepEqual(t.show(),[1,2]);
+    assert.equal(t.run('boardAlerts(events[1])[0].ot'),1.35);
+    assert.equal(sounds,1,`${dropBasis} mirrored=${mirrored}`);
+    t.run('renderRows();renderRows(true)');
+    await t.drain();
+    assert.equal(sounds,1,'replaying the same observations must not sound again');
+  }
+});
+
 test('Live menu counters use verified totals, re-evaluate 15% vs 10%, and intersect search and minimum books',async()=>{
  const ev=[fixture(1,'Team A','Team B'),fixture(2,'Team C','Team D')];
  const moves=[move(1,1,'CROWN',2,1.66,{period:'1H'}),move(2,2,'NOVA88',2,1.76,{period:'1H'}),
