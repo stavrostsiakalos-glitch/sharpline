@@ -121,6 +121,31 @@ test('Direct Live shortcut opens pre-match without leaking started matches when 
  assert.equal(ctx.boardAlerts({...e,start_ts:new Date(Date.now()+300000).toISOString()}).length,1);
  ctx.filter='live';assert.equal(ctx.nextHourActive(),false);
 });
+test('Next hour beside search uses the current view and stays in sync with the filter drawer',()=>{
+ const ctx=check(),nodes=new Map();
+ const element=()=>({firstChild:{},parentElement:{},append(){},prepend(){},remove(){},
+  setAttribute(k,v){this[k]=v},querySelectorAll:()=>[],querySelector:()=>element()});
+ const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)};
+ ctx.document={body:element(),createElement:element,getElementById:get,querySelector:element};
+ Object.assign(ctx,{slEnglish:true,sportOptionLabel:()=>'All sports',pickerScope:()=>({}),
+  applyBoardPrefs(){ctx.classicFilters.sync()},searchText:'new division'});
+ vm.runInNewContext(source('classic-filters.js'),ctx);
+ const button=get('cf-next-hour');
+ assert.equal(button.hidden,false);
+ assert.equal(button['aria-pressed'],'false');
+ button.onclick();
+ assert.equal(ctx.sportTabs.pre.nextHourWorld,true);
+ assert.equal(button['aria-pressed'],'true');
+ assert.equal(ctx.boardAlerts(e).length,0);
+ ctx.changeHourFilter(false);
+ assert.equal(button['aria-pressed'],'false');
+ assert.equal(ctx.boardAlerts(e).length,1);
+ assert.equal(ctx.searchText,'new division');
+ for(const phase of ['live','history','pre']){
+  ctx.filter=phase;ctx.classicFilters.sync();
+  assert.equal(button.hidden,phase!=='pre');
+ }
+});
 test('Next hour is retained per view on save and restore',()=>{
  const ctx=check();
  const {filter}=ctx;

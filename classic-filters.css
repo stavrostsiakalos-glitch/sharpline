@@ -2,6 +2,12 @@
 .board .board-tools{display:flex;align-items:stretch;flex-direction:column;gap:7px;padding:10px 12px}
 .board-tools .move-stack,.board-tools .board-heading{margin:0;width:100%}
 .board-tools #worldTotal[hidden],#cf-dialog [hidden]{display:none!important}
+#cf-quick{display:flex;align-items:stretch;min-width:0}
+#cf-quick #match-search{flex:1 1 0;width:auto;text-overflow:ellipsis}
+#cf-next-hour:not([hidden]){display:flex;align-items:center;justify-content:center;flex:none;gap:5px;margin-left:7px;padding:0 10px;min-height:35px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:600 12px/1.2 var(--sans);white-space:nowrap;cursor:pointer}
+#cf-quick #cf-next-hour[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-line)}
+#cf-next-hour[aria-pressed=false] path:last-child,#cf-next-hour[aria-pressed=true] path:first-of-type{display:none}
+#cf-quick #cf-next-hour:hover{border-color:var(--accent)}
 .board-tools #cf-summary{display:flex;align-items:center;justify-content:space-between;gap:5px;background:none;color:var(--accent);border:0;padding:1px 2px;min-height:26px;font:570 12px/1.4 var(--sans);cursor:pointer}
 #cf-summary span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cf-summary b{font:500 19px/1 var(--sans)}
@@ -23,7 +29,7 @@
 #cf-dialog input::-webkit-inner-spin-button{appearance:none}
 #cf-dialog button,#cf-dialog select,#cf-dialog summary{cursor:pointer}
 #cf-dialog button[aria-pressed=true],#cf-dialog button[aria-expanded=true],#cf-dialog .dm-active,#cf-dialog .fchip.on{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
-#cf-dialog :focus-visible,#cf-summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#cf-dialog :focus-visible,#cf-summary:focus-visible,#cf-next-hour:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #cf-dialog #cf-close{margin-left:auto;padding:0;min-width:36px;min-height:36px;background:none;border:0;color:var(--muted);font:400 25px/1 var(--sans)}
 .cf-row,#cf-dialog #dropViews,.cf-steps{display:flex;gap:7px;align-items:center}
 .cf-row>select,.cf-row>input,#cf-dialog #dropViews button,.cf-steps button{flex:1 1 0}
