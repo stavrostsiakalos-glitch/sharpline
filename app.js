@@ -714,7 +714,7 @@ function paintRows(notify,keepPosition){
     return;
   }
   scheduleArchive();fetchDropHeads();loadLineHeads();
-  const arrivalFrame=globalThis.boardArrivals?.capture(boardScope(true));
+  const arrivalFrame=globalThis.pauseView?.active?null:globalThis.boardArrivals?.capture(boardScope(true));
   const focusedCard=document.activeElement?.closest?.('#rows .mcard')?.dataset.id;
   const focusedPin=document.activeElement?.dataset.pinId;
   const focusedExtra=document.activeElement?.closest?.('.drop-extra')?.parentElement?.boardKey;
@@ -1286,6 +1286,7 @@ window.addEventListener('hashchange',async ()=>{
 });
 document.getElementById('tabs').addEventListener('click',e=>{
   const button=e.target.closest('button[data-f]');
+  if(button&&globalThis.pauseView?.navigate(button.dataset.f))return;
   if(!button || button.dataset.f===filter) return;
   closeMatch();filter=button.dataset.f;restoreTabOptions();
   document.querySelector('.board').scrollTop=0;

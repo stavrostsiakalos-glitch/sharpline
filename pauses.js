@@ -81,7 +81,11 @@ function evidence(r,moves){
  return {quotes,shifts};
 }
 if(typeof module!=='undefined'&&module.exports){module.exports={elapsed,state,status,group,market,reopening,duration,evidence};return}
-const $=id=>document.getElementById(id),dlg=$('pauses'),list=$('pList'),filters=$('pFilters');
+const $=id=>document.getElementById(id),screen=$('pauses'),list=$('pList'),filters=$('pFilters');
+const boardPane=$('pBoard'),detail=$('pDetail'),baseScreen=$('dropScreen'),toggle=$('pToggle');
+const comparisons=globalThis.pauseComparisons.create({read,sb,evidence});
+let selected=null,panels=new Map(),renderVersion=0,returnScroll=0,expanded=false,returnUrl='';
+
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const day=new Intl.DateTimeFormat(slLocale,{timeZone:'Europe/Athens',day:'2-digit',month:'2-digit'});
 const when=v=>day.format(ms(v))+' '+time(v);
@@ -96,11 +100,14 @@ function select(id,title,options){
  for(const [key,text] of options)s.add(new Option(text,key));
  return s;
 }
-const tabs=document.createElement('div');tabs.className='pTabs';filters.before(tabs);
+const tabs=$('pTabs');
 const recent=button(tabs,'',t('Reopened','Άνοιξαν ξανά'),()=>switchView(true));
 const overview=button(tabs,'',t('Overview','Επισκόπηση'),()=>switchView(false));
-const refresh=button(dlg.querySelector('.ptop'),'pReload',t('↻ Refresh','↻ Ανανέωση'),()=>{dlg.scrollTop=0;load()});
-refresh.after($('pClose'));
+const refresh=$('pReload');
+refresh.title=t('Refresh','Ανανέωση');
+refresh.setAttribute('aria-label',refresh.title);
+refresh.onclick=()=>{boardPane.scrollTop=0;comparisons.clear();board=[];load()};
+$('pClose').textContent='← '+t('Drops','Πτώσεις');
 const marketOptions=[['',t('All markets','Όλες οι αγορές')]];
 for(const period of ['FT','1H'])for(const type of ['1X2','TOT','HDP']){
  const label=type==='HDP'?'Asian handicap':type==='TOT'?'Over / Under':'1X2';
@@ -112,7 +119,7 @@ const pMin=select('pMin',slText('Διάρκεια κλεισίματος'),[
 const extra=el(filters,'details','pExtra');
 el(extra,'summary','',t('More filters','Περισσότερα φίλτρα'));
 for(const id of ['pOnly','pFull','pDrop','pStar'])extra.append($(id).parentElement);
-const coverage=dlg.querySelector(':scope > details');
+const coverage=$('pInfo');
 el(coverage,'p','',t('Reopened shows explicit market returns. If the starting quote time is unavailable, both times are labelled as observations. Comparisons require the same selection, line and bookmaker with a baseline in the preceding hour. The main line can move while an individual line is still suspended.',
  'Οι επαναφορές αφορούν ρητό άνοιγμα αγοράς. Όπου λείπει ο χρόνος κλεισίματος της πηγής, εμφανίζονται οι ώρες παρατήρησης. Η σύγκριση απαιτεί ίδια επιλογή, γραμμή και εταιρεία με τιμή στο προηγούμενο 60λεπτο. Η κύρια γραμμή μπορεί να αλλάξει ενώ η συγκεκριμένη γραμμή παραμένει κλειστή.'));
 let isRecent=true,eventId=null,board=[],rows=[],before=null,stamp,seq=0,limit=40,busy=false,failed=false;
@@ -148,67 +155,116 @@ async function readReopens(cursor,summary,until){
  return {rows:items.map(r=>reopening(r,starts,meta.get(r.event_id))).filter(Boolean),
   before:page.length>PAGE?items.at(-1):null};
 }
-async function comparisons(r,panel,btn){
- btn.disabled=true;panel.hidden=false;panel.replaceChildren();
- el(panel,'div','pMuted',t('Checking prices…','Έλεγχος αποδόσεων…'));
- try{
-  const moves=await read(sb.from('line_moves')
-   .select('event_id,archive_fixture_id,stage,baseline_stage,book,period,mtype,selection,line_from,line_to,odds_from,odds_to,baseline_at,observed_at,quote_at')
-   .eq('event_id',r.event_id).eq('stage',r.stage).eq('book',r.book).eq('period',r.period).eq('mtype',r.mtype)
-   .gte('ts',r.started).lte('ts',new Date(ms(r.ts||r.ended||r.seen)+600000).toISOString())
-   .order('ts',{ascending:false}).order('id',{ascending:false}).limit(501));
-  const {quotes,shifts}=evidence(r,moves);
-  panel.replaceChildren();
-  for(const m of quotes){
-   const diff=m.odds_to/m.odds_from-1;
-   el(panel,'div','pMuted',side(m.selection)+' · '+t('Before','Πριν')+' '+time(m.baseline_at)+' → '+t('Reopened','Άνοιγμα')+' '+time(r.ended));
-   el(panel,'div',diff<0?'pGreen':'pPrice',price(m.odds_from)+' → '+price(m.odds_to)+'  '+(diff>0?'+':'')+pct(diff));
+// One comparison per market. Always keep the return quote visible, including
+// when there was no trustworthy baseline or the historical read failed.
+const teamNames=r=>r.home&&r.away?(sportEmoji[r.sport]?sportEmoji[r.sport]+' ':'')+r.home+' — '+r.away:'#'+r.event_id;
+const signedLine=(r,n)=>r.mtype==='HDP'&&n>0?'+'+n:String(n);
+const canCompare=r=>!r.observedOnly&&(r.ended||state(r,now())==='active'&&r.mtype!=='1X2');
+function paintPrices(r,container,result,full=false){
+ container.replaceChildren();
+ const seen=result?.quotes||[],shifts=result?.shifts||[];
+ const sides=(lines[r.mtype]||[]).filter(k=>r.ended&&valid(r.prices?.[k]));
+ const pending=canCompare(r)&&!result;
+ if(sides.length){
+  const head=el(container,'div','pPrices pLabels');
+  el(head,'span','',t('Pick','Σημείο'));
+  el(head,'span','',t('Before','Πριν'));
+  el(head,'span','');
+  el(head,'span','',t('Reopened','Άνοιγμα'));
+  el(head,'span','',t('Change','Μεταβολή'));
+  for(const k of sides){
+   const m=seen.find(v=>v.selection===k);
+   const line=el(container,'div','pPrices');
+   el(line,'span','pPick',side(k));
+   el(line,'span','pBefore',m?price(m.odds_from):pending?'…':'—');
+   el(line,'span','pArrow',m?'→':'');
+   el(line,'strong','pAfter',price(r.prices[k]));
+   const diff=m?m.odds_to/m.odds_from-1:null;
+   el(line,'span',diff<0?'pGreen':diff>0?'pRise':'pFlat',m?(diff>0?'+':'')+pct(diff):'—');
+   if(m&&full)el(container,'div','pTime',t('Last recorded before close','Καταγραφή πριν κλείσει')+' · '+when(m.baseline_at));
   }
-  for(const m of shifts){
-   const value=n=>r.mtype==='HDP'&&n>0?'+'+n:n;
-   el(panel,'div','pMuted',t('Main line · ','Κύρια γραμμή · ')+time(m.observed_at));
-   el(panel,'div','pPrice',(r.mtype==='HDP'?slText('AH γηπεδούχου'):'O/U')+'  '+value(m.line_from)+' → '+value(m.line_to));
+ }
+ for(const m of shifts){
+  const shift=el(container,'div','pShift');
+  el(shift,'span','pMeta',t('Main line','Κύρια γραμμή')+' · '+time(m.observed_at));
+  el(shift,'b','',(r.mtype==='HDP'?'AH':'O/U')+'  '+signedLine(r,m.line_from)+' → '+signedLine(r,m.line_to));
+ }
+ let message='';
+ if(result?.failed)message=t('Comparison unavailable. Use refresh to retry.','Η σύγκριση απέτυχε. Πάτησε ανανέωση.');
+ else if(result?.partial)message=t('Incomplete price history','Ελλιπές ιστορικό τιμών');
+ else if(!r.ended)message=state(r,now())==='active'?t('Waiting for reopening','Αναμονή για άνοιγμα'):t('Reopening unconfirmed','Δεν έχει επιβεβαιωθεί άνοιγμα');
+ else if(!pending&&!seen.length)message=t('No verified pre-close price','Χωρίς επιβεβαιωμένη τιμή πριν κλείσει');
+ if(message)el(container,'div','pMissing',message);
+}
+function historyButton(parent,r){
+ if(!eventId)button(parent,'pMatch',t('Match history','Ιστορικό αγώνα')+' ›',()=>openMatch(r.event_id));
+}
+function selectRow(r){
+ if(selected!==r&&panels.has(selected))panels.get(selected).card.classList.remove('sel');
+ selected=r;
+ detail.replaceChildren();detail.scrollTop=0;
+ if(!r){
+  if(!busy)el(detail,'p','pEmpty',t('No markets to display','Δεν υπάρχουν αγορές για προβολή'));
+  return;
+ }
+ const ref=panels.get(r);
+ ref.card.classList.add('sel');
+ const pad=el(detail,'div','dpad');
+ el(pad,'div','pMeta',[(r.stage==='live'?'Live':'Pre-match'),r.league,bookName(r.book)].filter(Boolean).join(' · '));
+ el(pad,'h2','dteams',teamNames(r));
+ const box=el(pad,'section','pBox');
+ el(box,'h3','',market(r));
+ el(box,'div','pDuration',status(r,now())).pause=r;
+ const observed=r.observedOnly?t('Observed · ','Παρατήρηση · '):'';
+ el(box,'div','pMeta',observed+when(r.started)+(r.ended?' → '+when(r.ended):''));
+ ref.large=el(box,'div','pComparison');
+ paintPrices(r,ref.large,ref.result,true);
+ if(r.movement){
+  const m=r.movement;
+  el(box,'div','pMeta',t('Largest prior drop','Μεγαλύτερη προηγούμενη πτώση')+' · '+time(m.at)+' · '+side(m.side)+'  '+price(m.old)+' → '+price(m.new)+'  ↓ '+pct(1-m.new/m.old));
+ }
+ historyButton(box,r);
+ const siblings=[...panels.keys()].filter(x=>x!==r&&x.event_id===r.event_id);
+ if(siblings.length){
+  const section=el(pad,'div','pOthers');
+  el(section,'h3','',t('More from this match','Άλλες καταγραφές του αγώνα'));
+  for(const item of siblings){
+   const other=button(section,'pSibling','',()=>{
+    selectRow(item);
+    panels.get(item).card.scrollIntoView({block:'nearest'});
+   });
+   el(other,'span','',market(item)+' · '+bookName(item.book));
+   el(other,'span','pMeta',when(item.started)+' · '+status(item,now()));
   }
-  if(r.ended&&!quotes.length)el(panel,'div','pMuted',t('No verified pre-close price for comparison.','Δεν βρέθηκε επιβεβαιωμένη τιμή πριν κλείσει για σύγκριση.'));
-  if(!r.ended&&!shifts.length)el(panel,'div','pMuted',t('No confirmed main line change.','Δεν βρέθηκε επιβεβαιωμένη αλλαγή κύριας γραμμής.'));
-  if(moves.length>500)el(panel,'div','pMuted',t('Latest 501 changes checked.','Ελέγχθηκαν οι τελευταίες 501 αλλαγές.'));
-  btn.hidden=true;
- }catch{
-  panel.textContent=slText('Η ανανέωση απέτυχε.');btn.disabled=false;
  }
 }
 function card(r){
  const life=state(r,now()),c=el(list,'article','pCard '+life);
+ const hit=button(c,'pHit','',()=>{
+  if(!eventId&&window.matchMedia?.('(max-width:820px)').matches)openMatch(r.event_id);
+  else selectRow(r);
+ });
+ hit.setAttribute('aria-label',teamNames(r)+' · '+market(r)+' · '+bookName(r.book));
  const meta=el(c,'div','pLine pMeta');
  el(meta,'span','',r.stage==='pre'?'Pre-match'+(r.start_ts?' · '+time(r.start_ts).slice(0,5):''):'Live'+(r.score?' · '+r.score:''));
  el(meta,'span','',bookName(r.book));
- el(c,'h3','pName',r.home&&r.away?(sportEmoji[r.sport]||'')+' '+r.home+' — '+r.away:'#'+r.event_id);
- if(r.league)el(c,'div','pMeta',r.league);
- const heading=el(c,'div','pLine pMarket');
+ el(c,'h3','mteams',teamNames(r));
+ if(r.league)el(c,'div','mmeta',r.league);
+ const heading=el(c,'div','pMarket');
  el(heading,'strong','',market(r));
  const badge=el(heading,'span','pBadge',status(r,now()));
  if(life==='active')badge.pause=r;
  el(c,'div','pMeta',(r.observedOnly?t('Observed · ','Παρατήρηση · '):'')+when(r.started)+(r.ended?' → '+
   (day.format(ms(r.started))===day.format(ms(r.ended))?time(r.ended):when(r.ended)):''));
- if(r.ended&&r.prices){
-  const keys=(lines[r.mtype]||[]).filter(k=>valid(r.prices[k]));
-  if(keys.length){
-   const prices=el(c,'div','pQuotes');el(prices,'span','pMeta',t('At reopening','Στο άνοιγμα'));
-   for(const k of keys){
-    const quote=el(prices,'span','pSide',side(k)+' ');el(quote,'b','',price(r.prices[k]));
-   }
-  }
+ const panel=el(c,'div','pComparison');
+ panels.set(r,{card:c,panel});
+ paintPrices(r,panel,null);
+ if(r.movement){
+  const m=r.movement;
+  el(c,'div','pPrior',t('Largest prior drop','Μεγαλύτερη προηγούμενη πτώση')+' · '+time(m.at)+' · '+side(m.side)+'  '+price(m.old)+' → '+price(m.new)+'  ↓ '+pct(1-m.new/m.old));
  }
- const m=r.movement;
- if(m)el(c,'div','pMuted',t('Largest prior drop','Μεγαλύτερη προηγούμενη πτώση')+' · '+time(m.at)+' · '+side(m.side)+'  '+price(m.old)+' → '+price(m.new)+'  ↓ '+pct(1-m.new/m.old));
  if(r.full_seen)el(c,'div','pWarn',t('All monitored markets suspended','Όλες οι παρακολουθούμενες αγορές έκλεισαν')+' · '+time(r.full_seen));
- const panel=el(c,'div','pComparison');panel.hidden=true;
- const actions=el(c,'div','pLine pActions');
- if(!r.observedOnly&&(r.ended||life==='active'&&r.mtype!=='1X2')){
-  const btn=button(actions,'pCompare',r.ended?t('Compare before / after','Σύγκριση πριν / μετά'):t('Check main line','Έλεγχος κύριας γραμμής'),()=>comparisons(r,panel,btn));
- }
- if(!eventId)button(actions,'pMatch',t('Match history ↗','Ιστορικό αγώνα ↗'),()=>openMatch(r.event_id));
- if(!actions.childElementCount)actions.remove();
+ historyButton(c,r);
 }
 function matches(r,q,at){
  return (!$('pStage').value||$('pStage').value===r.stage)&&(!$('pBook').value||$('pBook').value===r.book)&&
@@ -216,19 +272,42 @@ function matches(r,q,at){
   (isRecent||((!$('pOnly').checked||state(r,at)==='active')&&(!$('pFull').checked||r.had_full)&&(!$('pDrop').checked||r.peak>=.1)))&&
   (!$('pStar').checked||r.league&&favorites.has(leagueKey(r)))&&norm([r.home,r.away,r.league,bookName(r.book),market(r)].join(' ')).includes(q);
 }
+function summary(){
+ const current=s=>s.selectedOptions?.[0]?.textContent;
+ const opts=[$('pStage'),pMarket,$('pBook'),pMin].filter((s,i)=>i===0||i===1||s.value).map(current);
+ if($('pStar').checked)opts.push('★');
+ if(!isRecent)for(const id of ['pOnly','pFull','pDrop'])if($(id).checked)opts.push($(id).parentElement.textContent.trim());
+ toggle.textContent=opts.filter(Boolean).join(' · ');toggle.title=toggle.textContent;
+}
 function render(){
- const q=norm($('pQuery').value.trim()),at=now();
+ const q=norm($('pQuery').value.trim()),at=now(),version=++renderVersion;
  const items=eventId?rows.slice().sort((a,b)=>sortTime(b)-sortTime(a)):rows.filter(r=>matches(r,q,at));
  if(!eventId&&!isRecent)items.sort(order);
- list.replaceChildren();
- for(const r of items.slice(0,limit))card(r);
+ list.replaceChildren();panels=new Map();
+ const visible=items.slice(0,limit);
+ for(const r of visible)card(r);
+ selectRow(panels.has(selected)?selected:visible[0]);
+ comparisons.load(visible,(r,result)=>{
+  if(version!==renderVersion||screen.hidden)return;
+  const entry=panels.get(r);if(!entry)return;
+  entry.result=result;
+  paintPrices(r,entry.panel,result);
+  if(selected===r)paintPrices(r,entry.large,result,true);
+ });
  $('pMore').hidden=busy||(!before&&limit>=items.length);
  $('pMore').textContent=limit<items.length?t('Show more','Περισσότερα'):t('Load older records','Παλαιότερες καταγραφές');
  const note=eventId?t('All bookmakers and stages','Όλες οι εταιρείες και φάσεις'):isRecent?
   t('Matching markets on loaded pages','Αγορές που ταιριάζουν στις φορτωμένες σελίδες'):
   t('One recent market per match, bookmaker and stage. Open history for all.','Μία πρόσφατη αγορά ανά αγώνα, εταιρεία και φάση. Όλες στο ιστορικό.');
- $('pMsg').textContent=(failed?slText('Η ανανέωση απέτυχε.')+' ':'')+
-  (busy?slText('Φόρτωση κλειστών αγορών…'):items.length+' · '+note+(stamp?' · '+time(stamp):''));
+ $('pCount').textContent=busy&&!items.length?'…':items.length+(before&&items.length?'+':'');
+ $('pCount').title=note;
+ $('pNote').textContent=note+(stamp?' · '+time(stamp):'');
+ const msg=$('pMsg');
+ msg.hidden=!busy&&!failed&&!!items.length;
+ msg.textContent=failed?slText('Η ανανέωση απέτυχε.'):busy?slText('Φόρτωση κλειστών αγορών…'):
+  before?t('No matches on loaded pages. Try older records.','Δεν βρέθηκαν αγορές στις φορτωμένες σελίδες. Δοκίμασε παλαιότερες καταγραφές.'):
+  t('No markets match these filters.','Δεν βρέθηκαν αγορές με αυτά τα φίλτρα.');
+ summary();
 }
 function updateBooks(){
  const entries=new Set([...board,...rows].map(r=>r.book)),box=$('pBook'),prev=box.value;
@@ -237,10 +316,26 @@ function updateBooks(){
  for(const b of [...entries].sort((a,b)=>bookName(a).localeCompare(bookName(b))))box.add(new Option(bookName(b),b));
  box.value=prev;
 }
+function setTabs(stage){
+ for(const button of document.querySelectorAll('#tabs button[data-f]')){
+  const active=button.dataset.f===stage;
+  button.classList.toggle('on',active);button.setAttribute('aria-pressed',String(active));
+ }
+}
 function layout(){
- tabs.hidden=filters.hidden=!!eventId;$('pBack').hidden=!eventId;
+ const historyMode=!!eventId;
+ tabs.hidden=$('pSearch').hidden=toggle.hidden=historyMode;
+ filters.hidden=historyMode||!expanded;
+ toggle.setAttribute('aria-expanded',String(!filters.hidden));
+ $('pBack').hidden=!historyMode;
  recent.setAttribute('aria-pressed',String(isRecent));overview.setAttribute('aria-pressed',String(!isRecent));
  for(const id of ['pOnly','pFull','pDrop'])$(id).parentElement.hidden=isRecent;
+ const trigger=$('filt');
+ trigger.setAttribute('aria-controls','pFilters');
+ trigger.setAttribute('aria-expanded',String(!filters.hidden));
+ trigger.removeAttribute('aria-haspopup');
+ trigger.title=t('Market filters','Φίλτρα αγορών');
+ setTabs(historyMode?'':$('pStage').value);
 }
 async function load(more=false){
  const n=++seq,requestEvent=eventId;
@@ -255,7 +350,7 @@ async function load(more=false){
     if(!requestEvent&&isRecent)return {rows:[]};
     throw error;
    });
-   if(n!==seq||!dlg.open)return;
+   if(n!==seq||screen.hidden)return;
    if(!Array.isArray(data.rows))throw Error('Invalid data');
    stamp=data.stamp;
    if(requestEvent){
@@ -268,53 +363,110 @@ async function load(more=false){
   }
   if(!requestEvent&&isRecent){
    const page=await readReopens(before,board,anchor);
-   if(n!==seq||!dlg.open)return;
+   if(n!==seq||screen.hidden)return;
    rows=rows.concat(page.rows);before=page.before;stamp=new Date(anchor).toISOString();
    updateBooks();
   }
   if(more)limit+=PAGE;
  }catch{if(n===seq)failed=true}
  finally{
-  if(n===seq&&dlg.open){busy=false;refresh.disabled=false;render()}
+  if(n===seq&&!screen.hidden){busy=false;refresh.disabled=false;render()}
  }
 }
 function openMatch(id){
- saved={rows,before,stamp,anchor,limit,scroll:dlg.scrollTop};
- eventId=id;dlg.scrollTop=0;load();
+ saved={rows,before,stamp,anchor,limit,selected,scroll:boardPane.scrollTop};
+ eventId=id;boardPane.scrollTop=0;load();
+}
+function back(){
+ ++seq;eventId=null;failed=busy=refresh.disabled=false;
+ ({rows,before,stamp,anchor,limit,selected}=saved);
+ layout();render();boardPane.scrollTop=saved.scroll;saved=null;
 }
 function switchView(next){
  if(isRecent===next)return;
- isRecent=next;dlg.scrollTop=0;load();
+ isRecent=next;boardPane.scrollTop=0;load();
 }
-$('viewPauses').onclick=()=>{eventId=null;saved=null;board=[];dlg.showModal();dlg.scrollTop=0;load()};
-$('pBack').onclick=()=>{
- ++seq;eventId=null;failed=busy=refresh.disabled=false;
- ({rows,before,stamp,anchor,limit}=saved);layout();render();dlg.scrollTop=saved.scroll;saved=null;
-};
-$('pClose').onclick=()=>dlg.close();
-dlg.addEventListener('close',()=>{++seq});
+function toggleFilters(){
+ if(eventId){back();expanded=true}
+ else expanded=!expanded;
+ layout();boardPane.scrollTop=0;
+}
+function open(fromLink=false){
+ if(!screen.hidden)return;
+ returnScroll=baseScreen.querySelector('.board').scrollTop;
+ returnUrl=location.pathname+location.search+(fromLink?'':location.hash);
+ if(!fromLink)history.pushState({...history.state,slPauses:true},'','#suspensions');
+ eventId=null;saved=null;board=[];selected=null;expanded=false;
+ $('pStage').value=['pre','live'].includes(filter)?filter:'';
+ baseScreen.hidden=true;screen.hidden=false;
+ boardPane.scrollTop=0;
+ $('pClose').textContent='← '+(document.querySelector('.move-modes [aria-pressed=true]')?.textContent.trim().replace(/^↘\s*/,'')||t('Drops','Πτώσεις'));
+ $('pClose').focus({preventScroll:true});
+ comparisons.clear();load();
+}
+function leave(restoreUrl=true){
+ if(screen.hidden)return;
+ ++seq;++renderVersion;comparisons.cancel();
+ screen.hidden=true;baseScreen.hidden=false;
+ const trigger=$('filt');
+ trigger.setAttribute('aria-controls','cf-dialog');trigger.setAttribute('aria-expanded','false');
+ trigger.setAttribute('aria-haspopup','dialog');
+ trigger.title=slText('Φίλτρα σημάτων ·')+' '+sportOptionLabel(sportFilter);
+ setTabs(filter);
+ if(restoreUrl&&location.hash==='#suspensions'){
+  const state={...history.state};delete state.slPauses;
+  history.replaceState(state,'',returnUrl);
+ }
+ baseScreen.querySelector('.board').scrollTop=returnScroll;
+ $('viewPauses').focus({preventScroll:true});
+}
+function navigate(next){
+ if(screen.hidden)return false;
+ if(next==='pre'||next==='live'){
+  if(eventId)back();
+  if($('pStage').value!==next){
+   $('pStage').value=next;
+   boardPane.scrollTop=0;load();
+  }
+  return true;
+ }
+ leave();return false;
+}
+$('viewPauses').onclick=()=>open();
+$('pBack').onclick=back;
+$('pClose').onclick=()=>leave();
+toggle.onclick=toggleFilters;
 $('pMore').onclick=()=>{
  const q=norm($('pQuery').value.trim()),at=now();
  if(limit<(eventId?rows:rows.filter(r=>matches(r,q,at))).length){limit+=PAGE;render()}
  else if(before&&!busy)load(true);
 };
+$('pQuery').oninput=()=>{limit=PAGE;render()};
 filters.oninput=e=>{
  if(isRecent&&['pStage','pBook','pMarket'].includes(e.target.id))load();
- else{limit=PAGE;render()}
+ else{limit=PAGE;layout();render()}
 };
-// Update visible timers without re-reading thousands of transitions or
-// replacing expanded comparisons when the user is inspecting a match.
+globalThis.pauseView={get active(){return !screen.hidden},toggleFilters,navigate};
+window.addEventListener('hashchange',()=>{
+ if(location.hash==='#suspensions')open(true);
+ else if(!screen.hidden)leave(false);
+});
+window.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||screen.hidden||document.querySelector('dialog[open]'))return;
+ if(eventId)back();
+ else if(expanded)toggleFilters();
+ else leave();
+});
+// Keep timers local. A stale signal cannot keep a market marked as closed.
 setInterval(()=>{
- if(!dlg.open||document.hidden)return;
+ if(screen.hidden||document.hidden)return;
  for(const badge of list.querySelectorAll('.active .pBadge')){
   if(!badge.pause)continue;
   const at=now();badge.textContent=status(badge.pause,at);
-  if(state(badge.pause,at)!=='active'){
-   if(!eventId&&($('pOnly').checked||pMin.value)){render();break}
-   const c=badge.closest('.pCard');c.classList.replace('active','unknown');
-   c.querySelector('.pCompare')?.remove();
-  }
+  if(state(badge.pause,at)!=='active'){render();break}
  }
+ const duration=detail.querySelector('.pDuration');
+ if(duration?.pause)duration.textContent=status(duration.pause,now());
 },1000);
-if(location.hash==='#suspensions')$('viewPauses').click();
+if(location.hash==='#suspensions')open(true);
 })();

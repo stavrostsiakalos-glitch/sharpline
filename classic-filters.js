@@ -232,6 +232,7 @@
   edit(false);note();loadNames();drawer.querySelector('.cf-body').scrollTop=0;
  };
  function open(){
+  if(globalThis.pauseView?.active){globalThis.pauseView.toggleFilters();return}
   if(drawer.open)return;
   edit(false);note();
   const value=JSON.stringify(snapshot());
@@ -252,6 +253,7 @@
  $('cf-show').onclick=()=>{if(commitBounds())drawer.close()};
  for(const btn of [$('filt'),summary]){
   btn.onclick=open;
+  if(btn===$('filt')&&globalThis.pauseView?.active)continue;
   btn.setAttribute('aria-haspopup','dialog');
   btn.setAttribute('aria-controls',drawer.id);
  }

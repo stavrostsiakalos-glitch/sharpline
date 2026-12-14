@@ -57,10 +57,10 @@
   </header>
   <div class="fpanel" id="fpanel" hidden></div>
   <div id="board-warning" role="status" hidden><span id="board-warning-label"></span><button type="button" id="board-retry" class="fbtn">Νέα προσπάθεια</button></div>
-  <div class="split">
+  <div class="split" id="dropScreen">
     <div class="board">
       <div class="board-tools">
-        <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span><button type="button" id="viewWorld" aria-haspopup="dialog">Διοργανώσεις</button><button type="button" id="viewPauses">Κλειστές αγορές</button><button id="viewStats" type="button">Αναλύσεις ↗</button></div>
+        <div class="board-heading"><h1 id="board-title">Πριν από την έναρξη</h1><span id="board-count" aria-live="polite"></span><button type="button" id="viewWorld" aria-haspopup="dialog">Διοργανώσεις</button><button type="button" id="viewPauses" aria-controls="pauses">Κλειστές αγορές</button><button id="viewStats" type="button">Αναλύσεις ↗</button></div>
         <div class="move-stack"><div class="move-modes" role="group" aria-label="Είδος κίνησης">
           <button type="button" data-mode="drops" aria-pressed="true">↘ Πτώσεις</button>
           <button type="button" data-mode="patterns" aria-pressed="false">Ασυνήθιστα</button>
@@ -125,6 +125,39 @@
     </div>
     <div class="detail"><div class="dpad" id="dpad"></div></div>
   </div>
+  <section class="split" id="pauses" aria-labelledby="pauseHeading" hidden>
+    <div class="board" id="pBoard">
+      <div class="pTools">
+        <div class="board-heading">
+          <h1 id="pauseHeading">Κλειστές αγορές</h1><span id="pCount"></span>
+          <button type="button" class="fbtn" id="pClose"></button>
+        </div>
+        <div class="pTabs" id="pTabs"></div>
+        <div id="pSearch">
+          <input type="search" id="pQuery" placeholder="Ομάδα ή διοργάνωση…" aria-label="Αναζήτηση">
+          <button type="button" id="pReload">↻</button>
+        </div>
+        <button type="button" id="pToggle" aria-expanded="false" aria-controls="pFilters"></button>
+        <div id="pFilters" hidden>
+          <select id="pStage" aria-label="Φάση"><option value="pre">Pre-match</option><option value="live">Live</option><option value="">Όλα</option></select>
+          <select id="pBook" aria-label="Εταιρεία"><option value="">Όλες οι εταιρείες</option></select>
+          <label><input type="checkbox" id="pOnly"> Ακόμα κλειστές</label>
+          <label><input type="checkbox" id="pFull"> Έκλεισαν όλες οι αγορές το τελευταίο 24ωρο</label>
+          <label><input type="checkbox" id="pDrop"> Προηγήθηκε πτώση ≥10%</label>
+          <label><input type="checkbox" id="pStar"> ★ Αγαπημένες λίγκες</label>
+        </div>
+        <button type="button" id="pBack" hidden>← Όλοι οι αγώνες</button>
+        <p id="pMsg" role="status" hidden></p>
+      </div>
+      <div id="pList"></div>
+      <button id="pMore" hidden>Περισσότερα</button>
+      <p id="pNote"></p>
+      <details id="pInfo"><summary>Κάλυψη και χρόνοι</summary>
+      <p>Ώρα Ελλάδας. Η διάρκεια μετρά από το κλείσιμο μέχρι να ανοίξει ξανά η ίδια γραμμή στην ίδια εταιρεία, με βάση τους χρόνους της πηγής. Χωρίς πρόσφατη ενημέρωση το χρονόμετρο σταματά. Η ένδειξη «Όλες οι παρακολουθούμενες αγορές έκλεισαν» αφορά μόνο τις αγορές που παρακολουθούμε στη συγκεκριμένη εταιρεία. Χρειάζεται μία πρόσφατη καταγραφή που να καλύπτει τουλάχιστον δύο είδη αγορών και να τις δείχνει όλες κλειστές.</p>
+      <p>Η πτώση αφορά τη μεγαλύτερη καταγεγραμμένη κίνηση στην ίδια γραμμή στα 60′ πριν το κλείσιμο. Η τιμή της κίνησης μπορεί να διαφέρει από την τελευταία τιμή πριν κλείσει η αγορά. Αν λείπουν στοιχεία από το feed, δεν σημαίνει ότι έκλεισε η αγορά. Εμφανίζονται μόνο εταιρείες που αναφέρουν ρητά αλλαγή κατάστασης.</p></details>
+    </div>
+    <div class="detail" id="pDetail"></div>
+  </section>
 </div>
 <dialog id="feedInfo" aria-labelledby="feed-title">
   <div class="feed-heading"><h2 id="feed-title">Κατάσταση πηγών</h2><form method="dialog"><button class="fbtn" aria-label="Κλείσιμο" autofocus>✕</button></form></div>
@@ -218,25 +251,6 @@
 <p>Τα αποτελέσματα MoviOdds έρχονται σε παρτίδες. Αγώνες χωρίς ασφαλή ταυτοποίηση ή τελικό σκορ μένουν σε εκκρεμότητα. Το σκορ στο τένις και το πινγκ πονγκ είναι σε σετ.</p></details>
 <button id="again">Ανανέωση</button> <button id="lock">Αφαίρεση κωδικού</button>
 </div></section></dialog>
-<dialog id="pauses" aria-labelledby="pauseHeading">
-<div class="ptop"><div><small>SHARPLINE &nbsp; / &nbsp; 24 ΩΡΕΣ</small><h2 id="pauseHeading">Κλειστές αγορές</h2></div><button id="pClose" aria-label="Κλείσιμο">✕</button></div>
-<div id="pFilters">
-<input type="search" id="pQuery" placeholder="Ομάδα ή διοργάνωση…" aria-label="Αναζήτηση">
-<select id="pStage" aria-label="Φάση"><option value="pre">Pre-match</option><option value="live">Live</option><option value="">Όλα</option></select>
-<select id="pBook" aria-label="Εταιρεία"><option value="">Όλες οι εταιρείες</option></select>
-<label><input type="checkbox" id="pOnly"> Ακόμα κλειστές</label>
-<label><input type="checkbox" id="pFull"> Έκλεισαν όλες οι αγορές το τελευταίο 24ωρο</label>
-<label><input type="checkbox" id="pDrop"> Προηγήθηκε πτώση ≥10%</label>
-<label><input type="checkbox" id="pStar"> ★ Αγαπημένες λίγκες</label>
-</div>
-<button id="pBack" hidden>← Όλοι οι αγώνες</button>
-<p id="pMsg" role="status"></p>
-<div id="pList"></div>
-<button id="pMore" hidden>Περισσότερα</button>
-<details><summary>Κάλυψη και χρόνοι</summary>
-<p>Ώρα Ελλάδας. Η διάρκεια μετρά από το κλείσιμο μέχρι να ανοίξει ξανά η ίδια γραμμή στην ίδια εταιρεία, με βάση τους χρόνους της πηγής. Χωρίς πρόσφατη ενημέρωση το χρονόμετρο σταματά. Η ένδειξη «Όλες οι παρακολουθούμενες αγορές έκλεισαν» αφορά μόνο τις αγορές που παρακολουθούμε στη συγκεκριμένη εταιρεία. Χρειάζεται μία πρόσφατη καταγραφή που να καλύπτει τουλάχιστον δύο είδη αγορών και να τις δείχνει όλες κλειστές.</p>
-<p>Η πτώση αφορά τη μεγαλύτερη καταγεγραμμένη κίνηση στην ίδια γραμμή στα 60′ πριν το κλείσιμο. Η τιμή της κίνησης μπορεί να διαφέρει από την τελευταία τιμή πριν κλείσει η αγορά. Αν λείπουν στοιχεία από το feed, δεν σημαίνει ότι έκλεισε η αγορά. Εμφανίζονται μόνο εταιρείες που αναφέρουν ρητά αλλαγή κατάστασης.</p></details>
-</dialog>
 <dialog id="world" aria-labelledby="wTitle">
   <div class="wHead"><div><h2 id="wTitle">Διοργανώσεις</h2><small id="wStamp">Ώρα Ελλάδας</small></div>
     <button id="wRefresh" aria-label="Ανανέωση">↻</button><button id="wClose" aria-label="Κλείσιμο">✕</button></div>
@@ -335,6 +349,7 @@
 <script src="./price-cards.js"></script>
 <script src="./sudden-filter.js"></script>
 <script src="./analytics.js"></script>
+<script src="./pause-comparisons.js"></script>
 <script src="./pauses.js"></script>
 <script src="./league-manager.js"></script>
 <script src="./world.js"></script>
