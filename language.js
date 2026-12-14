@@ -35,6 +35,7 @@
   "3+ εταιρείες": "3+ bookmakers",
   "ακόμη αγορά με πτώση": "more market with a drop",
   "ακόμη αγορές με πτώση": "more markets with drops",
+  "ακόμη στοιχηματικές": "more bookmakers",
   "Λιγότερα": "Show less",
   "Ιστορικό γραμμής": "Line history",
   "Τελευταία αλλαγή γραμμής": "Latest line change",

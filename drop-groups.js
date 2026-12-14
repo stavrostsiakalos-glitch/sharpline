@@ -26,7 +26,7 @@ const dropGroups=(()=>{
     markets.get(key).push({stamp,book,observation});
    }
   }
-  for(const items of markets.values()){
+  for(const [key,items] of markets){
    items.sort((a,b)=>b.stamp-a.stamp);
    const duration=minutes(items[0].observation.stage)*60000;
    // Find the newest qualifying span, even when a later isolated move exists.
@@ -57,7 +57,7 @@ const dropGroups=(()=>{
        earlier.push(observation);
       }
      }
-     result.push({lead:rows[0],rows,earlier,stamp:first.stamp});
+     result.push({lead:rows[0],rows,earlier,stamp:first.stamp,marketKey:typeof key==='string'?key:null});
      break;
     }
     const n=counts.get(first.book)-1;

@@ -674,6 +674,10 @@ function attachQuietAction(el){
 }
 function syncRowNodes(el,entries){
   const existing=new Map([...el.children].map(node=>[node.boardKey,node]));
+  const focused=document.activeElement;
+  const panel=focused?.closest?.('#rows details');
+  const focusedRow=panel?.closest('.match-row')?.boardKey;
+  let restoreFocus=null;
   let previous=null;
   for(const [key,markup] of entries){
     let node=existing.get(key);
@@ -684,15 +688,31 @@ function syncRowNodes(el,entries){
       if(node){
         const extra=replacement.querySelector('.drop-extra');
         if(extra&&node.querySelector('.drop-extra[open]'))extra.open=true;
+        // A price update can change the order of markets, or which one leads.
+        // Restore only the same market on the same match, never by position.
+        const open=new Map([...node.querySelectorAll('.book-more[open]')].map(d=>
+          [d.dataset.market,d.querySelector('.book-list').scrollTop]));
         node.replaceWith(replacement);
+        if(open.size)for(const d of replacement.querySelectorAll('.book-more')){
+          if(!open.has(d.dataset.market))continue;
+          d.open=true;
+          d.querySelector('.book-list').scrollTop=open.get(d.dataset.market);
+        }
       }
       node=replacement;
     }
     const place=previous?previous.nextElementSibling:el.firstElementChild;
     if(node!==place)el.insertBefore(node,place);
+    if(key===focusedRow){
+      const target=panel.dataset.market?
+        [...node.querySelectorAll('.book-more')].find(d=>d.dataset.market===panel.dataset.market):
+        node.querySelector('.drop-extra');
+      restoreFocus=target?.querySelector(focused.classList.contains('book-list')?'.book-list':'summary');
+    }
     previous=node;
   }
   while(previous?previous.nextElementSibling:el.firstElementChild)(previous?previous.nextElementSibling:el.firstElementChild).remove();
+  restoreFocus?.focus({preventScroll:true});
 }
 function renderRows(notify=false,keepPosition=notify){
   globalThis.pinnedBoard?.sync();
@@ -718,7 +738,6 @@ function paintRows(notify,keepPosition){
   const arrivalFrame=globalThis.pauseView?.active?null:globalThis.boardArrivals?.capture(boardScope(true));
   const focusedCard=document.activeElement?.closest?.('#rows .mcard')?.dataset.id;
   const focusedPin=document.activeElement?.dataset.pinId;
-  const focusedExtra=document.activeElement?.closest?.('.drop-extra')?.parentElement?.boardKey;
   const list=visible().map(e=>{
     const lead=boardAlerts(e)[0], quiet=lead?null:historicFixture(e,filter==='pre'?'pre':null);
     return {e,signal:!!lead,ts:Date.parse(lead?.ts||quiet?.ts)||0};
@@ -800,7 +819,6 @@ function paintRows(notify,keepPosition){
       if(card && (key.key==='Enter'||key.key===' ')){key.preventDefault();card.click();}
     });
   }
-  if(focusedExtra)el.querySelector(`.mcard[data-id="${focusedExtra}"] ~ .drop-extra summary`)?.focus({preventScroll:true});
   if(focusedPin)el.querySelector(`.match-pin[data-pin-id="${focusedPin}"]`)?.focus({preventScroll:true});
   if(focusedCard && !document.body.classList.contains('match-open'))el.querySelector(`.mcard[data-id="${focusedCard}"]`)?.focus({preventScroll:true});
 
