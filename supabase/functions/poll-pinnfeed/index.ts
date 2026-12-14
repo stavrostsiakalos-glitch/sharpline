@@ -35,10 +35,16 @@ async function observe(result:Response,route:Route,session:Session) {
   const stamp=new Date(now).toISOString();
   const request={at:stamp,route,status:result.status,code,reason,bytes,
     ...(fault?.usage?{provider_bytes:fault.usage}:{})};
+  // Retain the effective deadline after normal polling resumes. Only fixed
+  // labels and timestamps are persisted, even for an unrecognized 429.
+  const retry=result.status===429 && fault ? {
+    retry_at:new Date(blockedUntil).toISOString(),
+    retry_source:blockedUntil===fault.until?fault.source:exhausted?'daily_budget':plan.stop
+  } : {};
   const pace=result.ok && !blockedUntil && plan.waitUntil?new Date(plan.waitUntil).toISOString():null;
   const {error}=await db.from('pinnfeed_poll').update({
     last_request:request,traffic:session.traffic,
-    ...(code?{last_failure:request}:{}),
+    ...(code?{last_failure:{...request,...retry}}:{}),
     ...(budget?{daily_budget:{...budget,at:stamp}}:{}),
     pace_until:pace,...(blockedUntil?{next_at:new Date(blockedUntil).toISOString()}:{})
   }).eq('singleton',true);

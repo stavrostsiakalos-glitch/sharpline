@@ -120,7 +120,64 @@ test('Nested PinnFeed bandwidth errors report numeric provider bytes and respect
   }
 });
 
-test('All documented 429 shapes are supported. Temporary throttling uses the longest explicit retry',async()=>{
+test('IP limits use the UTC reset even when calls remain and keep only safe diagnostics',async()=>{
+  for(const body of [{error:{code:'ip_limit',message:'private'}},{code:'ip_limit'},{error:'ip_limit'}]){
+    const r=await dispatch({status:429,body,head:headers({'x-ratelimit-remaining':'795','Retry-After':'60'})});
+    assert.equal(r.state.last_request.code,'ip_limit');
+    assert.equal(r.state.last_failure.reason,'ip_limit');
+    assert.equal(r.state.last_failure.retry_source,'utc_midnight');
+    assert.equal(r.state.last_failure.retry_at,new Date(reset).toISOString());
+    assert.equal(r.state.next_at,r.state.last_failure.retry_at);
+    assert.equal(r.state.daily_budget.remaining,795);
+    assert.equal(r.calls.length,1);
+    assert.doesNotMatch(JSON.stringify(r.state),/private|TEST_ONLY/);
+  }
+  const delayed=await dispatch({status:429,body:{error:{code:'ip_limit',reset_at:new Date(reset).toISOString()}},
+    head:new Headers({'Retry-After':'86401'})});
+  assert.equal(delayed.state.next_at,new Date(reset+1000).toISOString());
+  assert.equal(delayed.state.last_failure.retry_source,'retry_after');
+});
+
+test('A reset at midnight with an explicit retry can match either an IP limit or an unclassified 429',()=>{
+  const at=Date.parse('2026-12-14T05:30:09.035Z');
+  for(const code of ['ip_limit','http_429']){
+    const raw=code==='ip_limit'?{error:{code,reset_at:'2026-12-15T00:00:00Z'}}:{};
+    const info=failureInfo(429,new Headers({'Retry-After':'66591'}),raw,at);
+    assert.equal(info.code,code);
+    assert.equal(info.source,'retry_after');
+    assert.equal(new Date(info.until).toISOString(),'2026-12-15T00:00:00.035Z');
+  }
+});
+
+test('Burst throttles honor explicit waits, otherwise allow the 15 minute window to clear',async()=>{
+  for(const [retry,seconds,source] of [['75',75,'retry_after'],[null,900,'fallback'],['invalid',900,'fallback']]){
+    const r=await dispatch({status:429,head:headers({'Retry-After':retry}),body:{error:{code:'burst_brake'}}});
+    assert.equal(r.state.last_request.code,'burst_brake');
+    assert.equal(r.state.last_failure.retry_source,source);
+    assert.equal(r.state.next_at,new Date(now+seconds*1000).toISOString());
+    assert.equal(r.calls.length,1);
+  }
+  const r=await dispatch({route:'events',status:429,head:new Headers(),body:{code:'burst_brake',retry_after_seconds:230}});
+  assert.equal(r.body.inserted,1);
+  assert.equal(r.body.metadata.reason,'burst_brake');
+  assert.equal(r.state.last_failure.route,'events');
+  assert.equal(r.state.last_failure.retry_source,'retry_body');
+  assert.equal(r.state.next_at,new Date(now+230000).toISOString());
+});
+
+test('Unknown 429s retain a safe deadline without inferring an IP or quota error',async()=>{
+  const r=await dispatch({status:429,head:new Headers(),body:{error:'private',reset_at:reset/1000}});
+  assert.equal(r.state.last_failure.code,'http_429');
+  assert.equal(r.state.last_failure.retry_source,'reset_at');
+  assert.equal(r.state.next_at,new Date(reset).toISOString());
+  assert.doesNotMatch(JSON.stringify(r.state),/private/);
+  const zero=await dispatch({status:429,head:headers({'x-ratelimit-remaining':'0','Retry-After':'5'}),body:{code:'burst_brake'}});
+  assert.equal(zero.state.last_failure.retry_source,'daily_budget');
+  assert.equal(zero.state.last_failure.retry_at,new Date(reset).toISOString());
+  assert.equal(zero.state.next_at,zero.state.last_failure.retry_at);
+});
+
+test('Temporary throttling uses the longest explicit retry',async()=>{
   for(const code of ['daily_quota','full_board_quota']){
     const r=await dispatch({status:429,body:{error:{code,reset_at:reset/1000}},head:new Headers()});
     assert.equal(r.state.next_at,new Date(reset).toISOString());
