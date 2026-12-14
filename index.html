@@ -67,7 +67,14 @@
         </div>
         <div id="dropViews" hidden><button type="button" id="worldDrops" aria-pressed="true" title="Πτώσεις σε όλες τις λίγκες με βάση το άθλημα, την αναζήτηση και το ελάχιστο ποσοστό">🌐 Όλες οι λίγκες · 24ωρο</button><button type="button" id="customDrops" aria-pressed="false">Τα φίλτρα μου</button><button type="button" id="includeLines" aria-pressed="false" title="Συμπερίληψη και αγώνων με αλλαγή γραμμής χωρίς πτώση απόδοσης">+ Χωρίς πτώση</button></div></div>
         <label class="sr-only" for="match-search">Αναζήτηση ομάδας, παίκτη ή διοργάνωσης</label>
-        <input title="Για πολλαπλή αναζήτηση βάλε | ανάμεσα στα ονόματα" id="match-search" type="search" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
+        <div id="cf-quick">
+          <input title="Για πολλαπλή αναζήτηση βάλε | ανάμεσα στα ονόματα" id="match-search" type="search" placeholder="Ομάδα, παίκτης ή διοργάνωση…" autocomplete="off">
+          <button id="cf-next-hour" type="button" aria-pressed="false" aria-controls="rows" title="Μόνο αγώνες που ξεκινούν στα επόμενα 60 λεπτά" hidden>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="10" cy="10" r="8"/><path d="M10 5.5V10l3 2"/><path d="m6 10 2.7 2.7L14 7.4"/>
+            </svg>Επόμενη ώρα
+          </button>
+        </div>
         <div class="board-options"><select id="sport-filter" aria-label="Άθλημα" title="Τα φίλτρα αποθηκεύονται χωριστά για κάθε άθλημα"><option value="">Όλα τα αθλήματα</option><option value="table_tennis">🏓 Πινγκ πονγκ</option></select>
         <div id="drop-timing">
           <div id="quick-drop-label" role="group" aria-label="Ελάχιστη πτώση">

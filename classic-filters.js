@@ -37,6 +37,8 @@
  const summary=document.createElement('button');
  summary.id='cf-summary';summary.type='button';
  summary.innerHTML='<span></span><b aria-hidden="true">›</b>';
+ const hour=$('cf-next-hour');
+ hour.onclick=()=>changeHourFilter(!nextHourActive());
  const favorite=$('favorites-filter').parentElement;
  $('cf-scope').append($('dropViews'),$('sport-filter'),$('drop-market-filter'));
  $('cf-bounds').prepend($('quick-drop-label'));
@@ -80,6 +82,8 @@
   if(force||document.activeElement!==node)node.value=value??'';
  }
  function sync(force=false){
+  hour.hidden=filter==='live'||filter==='history';
+  hour.setAttribute('aria-pressed',String(nextHourActive()));
   const label=caption();
   summary.firstChild.textContent=label;
   summary.title=label;
@@ -99,7 +103,7 @@
   $('cf-drop').hidden=$('cf-card').hidden=$('includeLines').hidden=$('cf-order').hidden=!drops;
   favorite.hidden=worldOn();
   $('quiet-label').hidden=worldOn()||filter==='signals';
-  $('imminent-label').hidden=filter==='live'||filter==='history';
+  $('imminent-label').hidden=hour.hidden;
   setField('cf-before-min',scope.oddsMin>1?fmt(scope.oddsMin):'',fresh);
   setField('cf-before-max',scope.oddsMax?fmt(scope.oddsMax):'',fresh);
   setField('cf-card-min',F.cardOddsMin?fmt(F.cardOddsMin):'',fresh);
