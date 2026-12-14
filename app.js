@@ -60,6 +60,11 @@ function selectionLabel(sel,fixture={}) {
   if(fixture.sport==='esports') return (home?fixture.home:fixture.away) || (home?slText('Ομάδα 1'):slText('Ομάδα 2'));
   return home?slText('Γηπεδούχος'):slText('Φιλοξενούμενη');
 }
+// Keep the native period for matching and filters. Only show a known period in the caption.
+function marketPeriodText(period){
+  if(!period||period==='UNSPECIFIED')return '';
+  return globalThis.marketCatalogue?.periodLabel(period)??PERIOD[period]??period;
+}
 function marketText(row,fixture={}) {
   const detail=row.wide===true?(globalThis.wideDropRows?.description?.(row)??[row.subject,row.variant].filter(Boolean).join(' · ')):'';
   if(row.mtype==='HTFT') return [MKT.HTFT,row.selection,detail].filter(Boolean).join(' · ');
@@ -76,8 +81,7 @@ function marketText(row,fixture={}) {
   const name=market==='1X2'&&['1H','H1','2H','H2'].includes(row.period)?'1X2':
     cat?.unknown(row.mtype,sport)?slText('Μη ταυτοποιημένη αγορά'):
     cat?.label(market,sport)??marketLabel(market,sport);
-  const period=cat?.periodLabel(row.period)??PERIOD[row.period]??row.period;
-  return [period,name,pick,detail].filter(Boolean).join(' · ');
+  return [marketPeriodText(row.period),name,pick,detail].filter(Boolean).join(' · ');
 }
 
 const phases=['pre','live','history','signals','all'], movementModes=['drops','patterns','any'];
@@ -613,7 +617,7 @@ function miniTrend(a){
 }
 function incidentMarket(a,e){
   const line=a.line==null?'':a.mtype==='HDP'?`${slText('Γραμμή γηπεδούχου')} `+sline(a.line):String(a.line);
-  return [PERIOD[a.period]||a.period,marketLabel(a.mtype,e.sport),line].filter(Boolean).join(' · ');
+  return [marketPeriodText(a.period),marketLabel(a.mtype,e.sport),line].filter(Boolean).join(' · ');
 }
 function reportedPrices(a,e){
   if(a.type!=='reopened' || !a.prices || typeof a.prices!=='object')return '';

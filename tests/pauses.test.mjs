@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import cycles from '../pauses.js';
 const a={event_id:1,stage:'pre',start_ts:'2026-12-12T06:00Z',started:'2026-12-12T05:23:50Z',ended:'2026-12-12T05:25:24Z'};
+test('A missing period is never labelled as full match on a closed market',()=>{
+ for(const period of ['UNSPECIFIED',null,undefined,''])assert.equal(cycles.market({period,mtype:'TOT',line:2.5}),'Σύνολο 2.5');
+ assert.equal(cycles.market({period:'FT',mtype:'1X2'}),'Αγώνας · 1X2');
+ assert.equal(cycles.market({period:'1H',mtype:'1X2'}),'1ο ημ. · 1X2');
+});
 test('observed duration from source timestamps, including across midnight',()=>{
  assert.equal(cycles.status(a,0),'Κλειστή για 1′ 34″ → Άνοιξε ξανά');
  assert.equal(cycles.elapsed('2026-12-11T23:50Z',Date.parse('2026-12-12T00:07Z')),'17′');

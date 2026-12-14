@@ -35,7 +35,10 @@ const price=n=>Number(n).toLocaleString(slLocale,{minimumFractionDigits:2,maximu
 const pct=n=>(100*n).toFixed(1).replace('.',slEnglish?'.':',')+'%';
 const side=k=>({HOME:'1',AWAY:'2',DRAW:slText('Χ'),OVER:'Over',UNDER:'Under'}[k]||k);
 function market(r){
- return (r.period==='1H'?slText('1ο ημ.'):slText('Αγώνας'))+' · '+(r.mtype==='HDP'?`${slText('AH γηπεδούχου')} `+(r.line>0?'+':'')+r.line:r.mtype==='TOT'?`${slText('Σύνολο')} `+r.line:r.mtype);
+ const period=r.period==='1H'?slText('1ο ημ.'):r.period==='FT'?slText('Αγώνας'):
+  !r.period||r.period==='UNSPECIFIED'?'':globalThis.marketCatalogue?.periodLabel(r.period)??r.period;
+ const name=r.mtype==='HDP'?`${slText('AH γηπεδούχου')} `+(r.line>0?'+':'')+r.line:r.mtype==='TOT'?`${slText('Σύνολο')} `+r.line:r.mtype;
+ return [period,name].filter(Boolean).join(' · ');
 }
 const lines={HDP:['HOME','AWAY'],TOT:['OVER','UNDER'],'1X2':['HOME','DRAW','AWAY']};
 const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>1;
