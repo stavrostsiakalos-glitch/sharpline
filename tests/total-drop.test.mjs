@@ -77,6 +77,37 @@ test('18% total starts strict, keeps Eibar, and switching to signal restores Kov
   assert.equal(t.run('candidateFloor()'),0);
   assert.equal(t.calls.length,1);
 });
+test('Total scans silently keep verified matches on screen, with retry available after a failed scan',async()=>{
+  const data=input();
+  data.paths[12].first=2.2;
+  const t=harness(data),status=t.el('pace-status');
+  const pending=()=>{
+    assert.equal(t.run('pricePaths.checkingTotal()'),true);
+    assert.equal(status.dataset.pending,'true');
+    assert.equal(status.hidden,true);
+    assert.equal(status.textContent,'');
+  };
+  pending();
+  t.run('searchText="Eibar";renderRows()');
+  await t.drain();
+  assert.deepEqual(t.show(),[3]);
+  data.failure=true;
+  t.run('searchText="";renderRows()');
+  pending();
+  assert.deepEqual(t.show(),[3]);
+  await t.drain();
+  assert.equal(status.hidden,false);
+  assert.notEqual(status.dataset.pending,'true');
+  assert.deepEqual(t.show(),[3]);
+  data.failure=false;
+  status.button.onclick();
+  pending();
+  await t.drain();
+  assert.deepEqual(t.show(),[2,3]);
+  assert.equal(t.run('pricePaths.checkingTotal()'),false);
+  assert.notEqual(status.dataset.pending,'true');
+  assert.equal(status.hidden,true);
+});
 test('Cumulative drops include smaller steps, apply the exact boundary and exclude missing or mismatched first prices',async()=>{
   const d=input();d.signals=[];d.paths[13].first=2.45/.82;
   const t=harness(d);await t.drain();assert.deepEqual(t.show(),[3]);

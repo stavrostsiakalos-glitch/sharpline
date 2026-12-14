@@ -733,7 +733,8 @@ function paintRows(notify,keepPosition){
     Number(b.signal)-Number(a.signal) || b.ts-a.ts || Date.parse(a.e.start_ts)-Date.parse(b.e.start_ts) || a.e.id-b.e.id).map(x=>x.e);
   arrivalFrame?.track(list);
   countDropLeagues(list);pingNew(list,notify&&!snapshotFailures);
-  document.getElementById('board-count').textContent=list.length+(list.length===1?` ${slText('αγώνας')}`:` ${slText('αγώνες')}`);
+  const awaitingFirst=!list.length && document.getElementById('pace-status').dataset.pending==='true';
+  document.getElementById('board-count').textContent=awaitingFirst?'—':list.length+(list.length===1?` ${slText('αγώνας')}`:` ${slText('αγώνες')}`);
   const el=document.getElementById('rows');
   const scoped=filter==='pre' || filter==='live';
   const monitored=scoped?boardMatches.filter(e=>withinSelection(e) && (filter==='pre'?upcomingMatch(e):activeLive(e))).length:0;
@@ -747,6 +748,11 @@ function paintRows(notify,keepPosition){
   if(showTransient)cur=transientMatch;
   if(!list.length){
     if(!showTransient&&!verifying)document.body.classList.remove('match-open');
+    if(awaitingFirst){
+      syncRowNodes(el,[['pending',`<div class="scan-pending" role="status"><span class="sr-only">${slText('Φόρτωση…')}</span></div>`]]);
+      arrivalFrame?.restore();
+      return;
+    }
     syncRowNodes(el,[['notice',scoped?monitorNotice(monitored):`<div class="empty"><strong>${slText('Δεν βρέθηκαν αγώνες με αυτά τα φίλτρα.')}</strong></div>`]]);
     attachQuietAction(el);arrivalFrame?.restore();
     return;
