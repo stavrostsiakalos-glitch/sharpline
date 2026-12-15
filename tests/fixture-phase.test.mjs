@@ -41,6 +41,7 @@ function board(){
    sportFilter:'',favoritesOnly:false,leagueScope:{search:()=>true},searchText:'',
    worldOn:()=>env.world,world:true,buildAlerts:e=>e.alerts,hotEvents:new Map(),
    historicFixture:()=>({stage:'pre'}),boardMatches:[]};
+ env.sportAllowed=s=>!env.sportFilter||env.sportFilter===s;
  vm.runInNewContext(read('fixture-phase.js')+'\n'+app.slice(app.indexOf('function boardAlerts'),app.indexOf('function beep')),env);
  return env;
 }

@@ -203,7 +203,7 @@ test('Live menu counters use verified totals, re-evaluate 15% vs 10%, and inters
  const paths=Object.fromEntries(moves.map(m=>[m.id,path(m,2)]));
  const t=harness({moves,ev,paths,signals:[],quotes:[]},new Map(),true);
  const count=key=>t.el('dm-market').options.find(o=>o.value===key).text.match(/\(([^()]*)\)$/)?.[1];
- t.run('sportFilter="futbol"; F.minDrop=15;dropMarketFilter.sync();renderRows()');
+ t.run('setSportSelection(["futbol"]); F.minDrop=15;dropMarketFilter.sync();renderRows()');
  assert.equal(count('HALF_WINNER'),'…');
  await t.drain();
  assert.equal(count('HALF_WINNER'),'1');assert.equal(count('TOT'),'1');assert.equal(count(''),'2');
@@ -273,7 +273,7 @@ test('An earlier pre-match drop keeps its own total and price filters without ad
   const moves=[move(1,1,'1XBET',2.44,2.31),move(2,2,'BET365_MOVI',2.35,2.15,{ts:time(-17)})];
   const paths={1:path(moves[0],2.843),2:path(moves[1],2.75)};
   const t=harness({ev,moves,paths,signals:[],quotes:[]},new Map(),true);
-  t.run('sportFilter="futbol";F.minDrop=15;F.cardOddsMin=1.60;F.cardOddsMax=3;setDropBooks(1);dropMarketFilter.sync();renderRows()');
+  t.run('setSportSelection(["futbol"]);F.minDrop=15;F.cardOddsMin=1.60;F.cardOddsMax=3;setDropBooks(1);dropMarketFilter.sync();renderRows()');
   await t.drain();
   const view=()=>t.run('marketDrops(events[0],boardAlerts(events[0]))[0]');
   assert.deepEqual(t.show(),[1]);
@@ -299,7 +299,7 @@ test('The odds range selects each bookmaker before confirmations, card leads and
   const paths=Object.fromEntries(moves.map(m=>[m.id,path(m,m.odds_from)]));
   const t=harness({ev,moves,paths,signals:[],quotes:[]},new Map(),true);
   const count=key=>t.el('dm-market').options.find(o=>o.value===key).text.match(/\(([^()]*)\)$/)?.[1];
-  t.run('sportFilter="futbol";F.cardOddsMin=1.60;F.cardOddsMax=2;dropMarketFilter.sync();renderRows()');
+  t.run('setSportSelection(["futbol"]);F.cardOddsMin=1.60;F.cardOddsMax=2;dropMarketFilter.sync();renderRows()');
   await t.drain();
   for(const basis of ['total','signal']){
     t.basis(basis);

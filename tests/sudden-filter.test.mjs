@@ -22,6 +22,7 @@ function harness(list,store=new Map()){
    if(env.failure)return {error:Error('test')};
    return {data:Object.fromEntries(p_ids.map(i=>[i,record(i,list.find(x=>x.id===i)?.pace)]))};
   }},paged:async()=>env.quotes||[]};
+ env.sportScope=()=>env.sportFilter;
  vm.runInNewContext(js('price-path.js')+'\n'+js('sudden-filter.js'),env);
  env.renderRows();
  const drain=async()=>{let n=0;while(tasks.length){assert.ok(++n<24);await tasks.shift()()}};

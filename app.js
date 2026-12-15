@@ -95,11 +95,25 @@ function readSettings(key) {
 const boardPrefs=readSettings('sl-board');
 let filter=phases.includes(boardPrefs.phase)?boardPrefs.phase:'pre';
 let searchText=typeof boardPrefs.search==='string'?boardPrefs.search:'';
-let sportFilter=typeof boardPrefs.sport==='string'?boardPrefs.sport.replace(/^:+/,''):'';
+// Empty selection means all sports. Keep the single-sport key for the market
+// catalogue and RPCs that accept exactly one sport.
+function normalizeSports(values){
+  return [...new Set((Array.isArray(values)?values:[]).filter(s=>typeof s==='string'&&s.trim()&&!s.startsWith(':')))].sort();
+}
+let selectedSports=normalizeSports(Array.isArray(boardPrefs.sports)?boardPrefs.sports:
+  typeof boardPrefs.sport==='string'?[boardPrefs.sport.replace(/^:+/,'')]:[]);
+let sportFilter=selectedSports.length===1?selectedSports[0]:'';
+function setSportSelection(values){
+  selectedSports=normalizeSports(values);
+  sportFilter=selectedSports.length===1?selectedSports[0]:'';
+}
+const sportAllowed=sport=>!selectedSports.length||selectedSports.includes(sport);
+const sportScope=()=>selectedSports.length>1?'group:'+JSON.stringify(selectedSports):sportFilter;
 let favoritesOnly=boardPrefs.favoritesOnly===true;
 let confirmedOnly, imminent, moveMode, includeQuiet, sportTabs, F;
 const sportKey=sport=>'sport:'+sport;
 const allSportsKey=sportKey('');
+const activeSportKey=()=>selectedSports.length>1?'sports:'+JSON.stringify(selectedSports):sportKey(sportFilter);
 // Decode saved keys, skipping the all-sports profile and malformed legacy entries.
 function savedSportNames(profiles){
   return Object.keys(profiles).filter(k=>k.startsWith(allSportsKey))
@@ -112,7 +126,7 @@ if(!boardPrefs.sportProfiles?.[allSportsKey]){
   if(sportFilter)boardPrefs.sportProfiles[sportKey(sportFilter)]=legacy;
 }
 function restoreSportProfile(){
-  const saved=boardPrefs.sportProfiles[sportKey(sportFilter)];
+  const saved=boardPrefs.sportProfiles[activeSportKey()];
   const profile=saved||boardPrefs.sportProfiles[allSportsKey];
   F={...FDEF,...profile.filters,lowerLeagues:saved?.filters?.lowerLeagues===true};
   F.worldRules={books:null,excludedBooks:[],oddsMin:1,oddsMax:0,...F.worldRules};
@@ -141,9 +155,9 @@ function restoreTabOptions(){
   includeQuiet=typeof tab?.quiet==='boolean'?tab.quiet:filter==='all';
 }
 function saveBoardPrefs(){
-  Object.assign(boardPrefs,{phase:filter,search:searchText,sport:sportFilter,favoritesOnly});
+  Object.assign(boardPrefs,{phase:filter,search:searchText,sport:sportFilter,sports:[...selectedSports],favoritesOnly});
   sportTabs[filter]={...sportTabs[filter],mode:moveMode,quiet:includeQuiet,includeLineOnly};
-  const key=sportKey(sportFilter);
+  const key=activeSportKey();
   const latest=readSettings('sl-board').sportProfiles;
   boardPrefs.sportProfiles={...boardPrefs.sportProfiles,...latest,
     [key]:{filters:F,confirmedOnly,imminent,tabs:{...latest?.[key]?.tabs,...sportTabs}}};
@@ -281,6 +295,8 @@ Object.assign(sportNames,{
 Object.assign(sportEmoji,{american_football:'🏈',badminton:'🏸',rugby_union:'🏉',rugby_league:'🏉',boxing:'🥊',mma:'🥋',
  bandy:'🏑',snooker:'🎱',floorball:'🏑',darts:'🎯',australian_rules:'🏉',gaelic_sports:'🏐'});
 const sportOptionLabel=sport=>sport?(sportEmoji[sport]||'🏅')+' '+(sportNames[sport]||sport):slText('Όλα τα αθλήματα');
+const sportSelectionLabel=()=>selectedSports.length?selectedSports.map(sportOptionLabel).join(', '):sportOptionLabel('');
+const sportSelectionSummary=()=>selectedSports.length>2?selectedSports.length+' '+(slEnglish?'sports':'αθλήματα'):sportSelectionLabel();
 const sportIcon=sport=>`<span aria-hidden="true" class="sport-icon">${sportEmoji[sport]||'🏅'}</span>`;
 const leagueLists=leagueScope.lists;
 const leagueKey=leagueScope.key,favorites=leagueLists.favorites;
@@ -418,7 +434,7 @@ function changeHourFilter(enabled){
   applyBoardPrefs();
 }
 function withinSelection(e) {
-  if(sportFilter && e.sport!==sportFilter) return false;
+  if(!sportAllowed(e.sport)) return false;
   const fav=!worldOn()&&favoritesOnly, query=searchText.trim();
   if(!fav&&!F.lowerLeagues&&!query)return true;
   const members=e.id!=null&&typeof sourcesFor==='function'?sourcesFor(e):null;
@@ -1081,10 +1097,10 @@ function syncBoardControls(){
   dropBooks.value=String(minimumDropBooks());
   document.getElementById('favorites-filter').checked=favoritesOnly;
   const sports=document.getElementById('sport-filter');
-  if(sportFilter && ![...sports.options].some(o=>o.value===sportFilter))
-    sports.add(new Option(sportOptionLabel(sportFilter),sportFilter));
+  for(const sport of selectedSports)if(![...sports.options].some(o=>o.value===sport))
+    sports.add(new Option(sportOptionLabel(sport),sport));
   sports.value=sportFilter;
-  document.getElementById('filt').title=`${slText('Φίλτρα σημάτων ·')} `+sportOptionLabel(sportFilter);
+  document.getElementById('filt').title=`${slText('Φίλτρα σημάτων ·')} `+sportSelectionLabel();
   document.getElementById('drop-basis').value=F.dropBasis;
   document.getElementById('quick-drop').value=F.minDrop;
   document.getElementById('quick-drop-label').hidden=moveMode!=='drops';
@@ -1104,7 +1120,7 @@ function updateBoard(refreshDesk=false) {
 }
 function boardScope(forScroll=false){
   // Match the exact board settings without copying search text or personal lists into the snapshot.
-  const settings=JSON.stringify([filter,sportFilter,searchText,moveMode,worldOn(),F,minimumDropBooks(),
+  const settings=JSON.stringify([filter,sportScope(),searchText,moveMode,worldOn(),F,minimumDropBooks(),
     confirmedOnly,includeQuiet,includeLineOnly,nextHourActive(),favoritesOnly,forScroll?null:[...pinnedIds],
     (favoritesOnly||F.lowerLeagues)&&leagueLists.snapshot(),document.getElementById('sudden-only').checked,
     document.getElementById('drop-order').value]);
@@ -1259,7 +1275,7 @@ async function load(){
     document.getElementById('st-steams').textContent=sg.length;
     const sportList=document.getElementById('sport-filter');
     const savedSports=savedSportNames(boardPrefs.sportProfiles);
-    const types=[...new Set(['futbol','basket','table_tennis',sportFilter,...events.map(e=>e.sport),...savedSports].filter(Boolean))];
+    const types=[...new Set(['futbol','basket','table_tennis',...selectedSports,...events.map(e=>e.sport),...savedSports].filter(Boolean))];
     sportList.replaceChildren(...['',...types].map(sport=>new Option(sportOptionLabel(sport),sport)));
     sportList.value=sportFilter;
     if(linkedMatch!=null && linkedMatch===target)await resolveMatchLink();
@@ -1612,10 +1628,14 @@ document.getElementById('drop-books').onchange=e=>{
 document.getElementById('only-confirmed').onchange=e=>{confirmedOnly=e.target.checked;applyBoardPrefs();};
 document.getElementById('quiet').onchange=e=>{includeQuiet=e.target.checked;applyBoardPrefs();};
 document.getElementById('favorites-filter').onchange=e=>{favoritesOnly=e.target.checked;applyBoardPrefs();};
-document.getElementById('sport-filter').onchange=e=>{
+function changeSports(values){
+  const next=normalizeSports(values);
+  if(JSON.stringify(next)===JSON.stringify(selectedSports))return;
+  saveBoardPrefs();
   Object.assign(boardPrefs.sportProfiles,readSettings('sl-board').sportProfiles);
-  sportFilter=e.target.value;
+  setSportSelection(next);
   restoreSportProfile();
   alertCache.clear();
   applyBoardPrefs();
-};
+}
+document.getElementById('sport-filter').onchange=e=>changeSports(e.target.value?[e.target.value]:[]);

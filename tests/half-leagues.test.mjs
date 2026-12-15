@@ -42,14 +42,14 @@ test('Lower Leagues is optional, local to each sport and reversible after reload
  let run=board(storage);
  const match=l=>run("withinSelection({sport:'futbol',league:"+JSON.stringify(l)+"})");
  assert.ok(match('New competition'));
- run("sportFilter='futbol';restoreSportProfile();F.lowerLeagues=true;F.minDrop=18;saveBoardPrefs()");
+ run("setSportSelection(['futbol']);restoreSportProfile();F.lowerLeagues=true;F.minDrop=18;saveBoardPrefs()");
  run=board(storage);
  assert.equal(run('F.minDrop'),18);
  for(const l of ['Colombia Torneo BetPlay','Chile Primera B','Ecuador LigaPro Serie B','Thailand Division 2','Spain Tercera Group 14','England Championship']) assert.ok(match(l),l);
  for(const l of ['Ecuador LigaPro Serie A','Colombia Primera A','New competition','Croatia U19 League','UAE Reserve League']) assert.ok(!match(l),l);
- run("sportFilter='basket';restoreSportProfile()");
+ run("setSportSelection(['basket']);restoreSportProfile()");
  assert.equal(run('F.lowerLeagues'),false);
- run("sportFilter='futbol';restoreSportProfile();F.lowerLeagues=false;saveBoardPrefs()");
+ run("setSportSelection(['futbol']);restoreSportProfile();F.lowerLeagues=false;saveBoardPrefs()");
  run=board(storage);
  assert.ok(match('New competition'));
  assert.equal(run('F.minDrop'),18);

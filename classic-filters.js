@@ -20,7 +20,7 @@
     <button id="cf-edit" aria-expanded="false" aria-controls="cf-save-form">${t('Save…','Αποθήκευση…')}</button></div>
    <form id="cf-save-form" hidden><div class="cf-row"><input placeholder="${t('Preset name','Όνομα φίλτρου')}" aria-label="${t('Preset name','Όνομα φίλτρου')}" maxlength="48" required id="cf-name">
     <button type="submit" id="cf-save"></button><button type="button" id="cf-delete">${t('Delete','Διαγραφή')}</button></div>
-    <small>${t('Saved on this device, with sport, tab and search.','Αποθηκεύεται στη συσκευή μαζί με το άθλημα, την καρτέλα και την αναζήτηση.')}</small></form>
+    <small>${t('Saved on this device, with sports, tab and search.','Αποθηκεύεται στη συσκευή μαζί με τα αθλήματα, την καρτέλα και την αναζήτηση.')}</small></form>
    <span role="status" id="cf-notice" hidden></span>
    <section id="cf-scope"></section>
    <section id="cf-drop">
@@ -40,7 +40,48 @@
  const hour=$('cf-next-hour');
  hour.onclick=()=>changeHourFilter(!nextHourActive());
  const favorite=$('favorites-filter').parentElement;
- $('cf-scope').append($('dropViews'),$('sport-filter'),$('drop-market-filter'));
+ // Keep the catalogue select as an internal source for existing market
+ // population code. A native details control provides tap-friendly checkboxes.
+ const sportSource=$('sport-filter'),sportPicker=document.createElement('details');
+ sportSource.hidden=true;
+ sportPicker.id='cf-sports';
+ sportPicker.className='cf-fold';
+ sportPicker.innerHTML=`<summary><span id="cf-sports-label"></span></summary>
+  <div class="cf-sport-list"><button id="cf-all-sports" type="button"></button>
+  <div id="cf-sport-options" role="group" aria-label="${t('Select sports','Επιλογή αθλημάτων')}"></div>
+  <small id="cf-sport-help"></small></div>`;
+ $('cf-scope').append($('dropViews'),sportSource,sportPicker,$('drop-market-filter'));
+ let sportOptionsKey='';
+ function syncSports(){
+  const known=[...new Set([...sportSource.options].map(o=>o.value).filter(Boolean).concat(selectedSports))]
+    .sort((a,b)=>(sportNames[a]||a).localeCompare(sportNames[b]||b,slLocale)||a.localeCompare(b));
+  const key=JSON.stringify(known);
+  if(key!==sportOptionsKey){
+   const list=$('cf-sport-options'),existing=new Map([...list.children].map(node=>[node.dataset.sport,node]));
+   for(const sport of known){
+    let label=existing.get(sport);
+    if(!label){
+     label=document.createElement('label');label.dataset.sport=sport;
+     const box=document.createElement('input');box.type='checkbox';box.value=sport;
+     const name=document.createElement('span');name.textContent=sportOptionLabel(sport);
+     box.onchange=()=>changeSports(box.checked?[...selectedSports,sport]:selectedSports.filter(s=>s!==sport));
+     label.append(box,name);
+    }
+    list.append(label);existing.delete(sport);
+   }
+   for(const label of existing.values())label.remove();
+   sportOptionsKey=key;
+  }
+  $('cf-sports-label').textContent=sportSelectionSummary();
+  $('cf-sports-label').title=sportSelectionLabel();
+  $('cf-all-sports').textContent=sportOptionLabel('');
+  $('cf-all-sports').setAttribute('aria-pressed',String(!selectedSports.length));
+  for(const box of $('cf-sport-options').querySelectorAll('input'))box.checked=selectedSports.includes(box.value);
+  $('cf-sport-help').textContent=selectedSports.length>1?
+   t('Shared filters for this selection. Select one sport for its own market menu.','Κοινά φίλτρα για τον συνδυασμό. Για επιμέρους αγορές επίλεξε ένα άθλημα.'):
+   t('Choose any sports, or All sports.','Επίλεξε όσα αθλήματα θέλεις ή Όλα τα αθλήματα.');
+ }
+ $('cf-all-sports').onclick=()=>changeSports([]);
  $('cf-bounds').prepend($('quick-drop-label'));
  $('quick-drop').inputMode='decimal';
  $('cf-order').append($('drop-books'),$('drop-order'));
@@ -59,7 +100,7 @@
  const fmt=n=>Number(n).toFixed(2);
  const span=(low,high)=>low&&high?fmt(low)+'–'+fmt(high):low?'≥ '+fmt(low):'≤ '+fmt(high);
  function caption(){
-  const s=pickerScope(),drops=moveMode==='drops',parts=[sportOptionLabel(sportFilter)];
+  const s=pickerScope(),drops=moveMode==='drops',parts=[sportSelectionSummary()];
   if(drops){
    const m=$('dm-market');
    if(!$('drop-market-filter').hidden && m.value)parts.push(m.selectedOptions[0]?.textContent?.replace(/ \([^()]+\)$/,''));
@@ -89,7 +130,8 @@
   summary.title=label;
   summary.setAttribute('aria-label',t('Edit filters','Αλλαγή φίλτρων')+' · '+label);
   if(!drawer.open)return;
-  const state=[sportFilter,filter,moveMode,worldOn()].join('|');
+  syncSports();
+  const state=[sportScope(),filter,moveMode,worldOn()].join('|');
   const fresh=force||lastF!==F||panelState!==state;
   if(fresh){
    panelState=state;lastF=F;
@@ -153,7 +195,7 @@
   commitBounds();
  };
  function snapshot(){
-  return {phase:filter,sport:sportFilter,mode:moveMode,world:worldOn(),
+  return {phase:filter,sport:sportFilter,sports:[...selectedSports],mode:moveMode,world:worldOn(),
    rules:profiles.pick(F,worldOn()),search:searchText,favorites:favoritesOnly,
    confirmed:confirmedOnly,hour:nextHourActive(),quiet:includeQuiet,lines:includeLineOnly,
    books:minimumDropBooks(),sudden:$('sudden-only').checked,sort:$('drop-order').value};
@@ -162,7 +204,7 @@
   if(!phases.includes(p.phase)||!movementModes.includes(p.mode)||p.sport.startsWith(':'))return;
   closeMatch();
   Object.assign(boardPrefs.sportProfiles,readSettings('sl-board').sportProfiles);
-  filter=p.phase;sportFilter=p.sport;restoreSportProfile();
+  filter=p.phase;setSportSelection(Array.isArray(p.sports)?p.sports:p.sport?[p.sport]:[]);restoreSportProfile();
   moveMode=p.mode;
   if(moveMode==='drops'){
    worldwide=!!p.world;
@@ -239,6 +281,7 @@
   if(globalThis.pauseView?.active){globalThis.pauseView.toggleFilters();return}
   if(drawer.open)return;
   edit(false);note();
+  sportPicker.open=false;
   const value=JSON.stringify(snapshot());
   loadNames(saved.find(r=>JSON.stringify(r.value)===value)?.name);
   drawer.showModal();

@@ -44,7 +44,7 @@ function scanner(store=new Map()){
   const run=s=>vm.runInContext(s,ctx);
   run([read('fixture-phase.js'),read('fixture-groups.js'),read('market-catalogue.js'),read('drop-market-filter.js'),
     part('const BOOKS =','function beep'),part('function boardScope(','// Only race reads'),
-    app.slice(app.indexOf("document.getElementById('sport-filter').onchange=")),
+    app.slice(app.indexOf('function changeSports(values)')),
     'events=[fixture];indexMatches();F.dropBasis="signal";saveBoardPrefs();movesBy={5:[{period:"set3",mtype:"aces",selection:"any"}]};'
   ].join('\n'));
   const api=ctx.dropMarketFilter;
@@ -332,4 +332,32 @@ test('Count cards, not books or lines. The active option uses the exact pick and
  tally.publish();
  assert.equal(labels().TOT,'≥1');
  assert.equal(labels().CRD,'…');
+});
+
+test('Multiple sports show their union, keep group profiles separate, and survive reload',()=>{
+  const store=new Map(),t=scanner(store);
+  t.sport('futbol');t.run('F.minDrop=20');t.choose('OVER15');
+  t.run('changeSports(["futbol","new_sport","new_sport"])');
+  assert.deepEqual(t.ids(),[5,700]);
+  assert.equal(t.api.active(),false);
+  assert.equal(t.el('drop-market-filter').hidden,true);
+  assert.equal(t.run('sportFilter'),'');
+  assert.equal(t.run('F.minDrop'),3);
+  const groupScope=t.run('boardScope()');
+  t.run('F.minDrop=11;saveBoardPrefs()');
+  t.run('changeSports(["basket","futbol"])');
+  assert.deepEqual(t.ids(),[5]);
+  t.run('changeSports(["new_sport","futbol"])');
+  assert.deepEqual(t.ids(),[5,700]);
+  assert.equal(t.run('F.minDrop'),11);
+  assert.notEqual(t.run('boardScope()'),groupScope);
+  const reopened=scanner(store);
+  assert.deepEqual(Array.from(reopened.run('selectedSports')),['futbol','new_sport']);
+  assert.deepEqual(reopened.ids(),[5,700]);
+  reopened.sport('futbol');
+  assert.equal(reopened.run('F.minDrop'),20);
+  assert.equal(reopened.api.criteria().quick,'OVER15');
+  reopened.sport('');
+  assert.deepEqual(reopened.ids(),[5,700]);
+  assert.equal(reopened.run('F.minDrop'),3);
 });
