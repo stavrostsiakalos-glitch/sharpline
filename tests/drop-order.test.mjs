@@ -14,6 +14,7 @@ function setup(list,storage=new Map()){
   visible:()=>list.filter(e=>!e.hidden),boardAlerts:e=>e.alerts,syncBoardControls(){},renderDetail(){},
   slText:t=>t,renderRows:()=>env.listPage(env.visible()),
   pricePaths:{get:a=>a.path,suddenCards:xs=>({matches:xs.filter(x=>x.fast),waiting:0,failed:0})}};
+ env.sportScope=()=>env.sportFilter;
  vm.runInNewContext(read('global-drops.js')+'\n'+read('sudden-filter.js'),env);
  const order=el('drop-order');
  return {env,order,toggle:el('sudden-only'),sort(){order.value='largest';order.onchange();return env.renderRows()}};

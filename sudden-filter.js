@@ -9,13 +9,13 @@
  function restoreOrder(){
   if(!order)return;
   order.hidden=moveMode!=='drops';
-  const key='sl-drop-order:'+sportFilter;
+  const key='sl-drop-order:'+sportScope();
   let value=orders.get(key);
   if(!value)try{value=localStorage.getItem(key)}catch{}
   order.value=value==='largest'?'largest':'recent';
  }
  if(order)order.onchange=()=>{
-  const key='sl-drop-order:'+sportFilter;
+  const key='sl-drop-order:'+sportScope();
   orders.set(key,order.value);
   try{localStorage.setItem(key,order.value)}catch{}
   const board=document.querySelector('.board');
@@ -23,7 +23,7 @@
   refresh();
  };
  const baseVisible=visible,baseControls=syncBoardControls;
- const setting=()=> 'sl-sudden-only:'+sportFilter;
+ const setting=()=> 'sl-sudden-only:'+sportScope();
  const preferences=new Map();
  function restore(){
   restoreOrder();
@@ -34,7 +34,7 @@
  }
  // Named board profiles change both controls in one render.
  globalThis.classicSortPrefs={set(sudden,sort){
-  const key=setting(),orderKey='sl-drop-order:'+sportFilter;
+  const key=setting(),orderKey='sl-drop-order:'+sportScope();
   const value=sort==='largest'?'largest':'recent';
   preferences.set(key,!!sudden);orders.set(orderKey,value);
   try{

@@ -75,7 +75,7 @@
  function forEvent(e,existing=[],allMarkets=false){
   // A sport-specific result cannot stand in for All sports while a wider
   // request is pending, even when this particular fixture matches both views.
-  if(!active()||!bySource.size||loadedSport!==sportFilter||sportFilter&&e.sport!==sportFilter)return [];
+  if(!active()||!bySource.size||loadedSport!==sportFilter||!sportAllowed(e.sport))return [];
   const out=[];
   let legacy;
   for(const source of sourcesFor(e)){

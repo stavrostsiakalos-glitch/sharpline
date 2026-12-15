@@ -43,7 +43,7 @@ function largestDropsFirst(){
 function listPage(list){
   if(largestDropsFirst())list=byCardDrop(list);
   if(!worldOn())return list;
-  const signature=JSON.stringify([filter,searchText,sportFilter,F.minDrop,F.dropBasis,includeLineOnly,nextHourActive()]);
+  const signature=JSON.stringify([filter,searchText,sportScope(),F.minDrop,F.dropBasis,includeLineOnly,nextHourActive()]);
   if(signature!==lastDropQuery){lastDropQuery=signature;dropLimit=90;}
   return list.slice(0,dropLimit);
 }

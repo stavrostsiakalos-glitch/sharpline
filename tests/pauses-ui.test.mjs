@@ -45,7 +45,7 @@ function harness(english=true){
    }};
  }
  const ctx={document:{getElementById:id=>ids[id],createElement:()=>node(),querySelector:()=>null,querySelectorAll:()=>[]},
-  filter:'pre',sportFilter:'',sportOptionLabel:x=>x,history:{pushState(){},replaceState(){}},slText:x=>x,
+  filter:'pre',sportFilter:'',sportSelectionLabel:()=>'',history:{pushState(){},replaceState(){}},slText:x=>x,
   Option:class{constructor(label,value){this.label=label;this.value=value}},
   window:{addEventListener(){},slText:x=>x,slEnglish:english,slLocale:english?'en-GB':'el-GR'},location:{hash:''},
   sportEmoji:{},bookName:b=>b,setInterval:fn=>intervals.push(fn),boardRead:fn=>fn(),sb:{from:query,rpc:query}};

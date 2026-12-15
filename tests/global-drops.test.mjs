@@ -11,6 +11,8 @@ function check(){
    moveMode:'drops',sportFilter:'',filter:'pre',searchText:'',imminent:true,sportTabs:{},
    favoritesOnly:true,favorites:new Set(),confirmedOnly:true,leagueScope,fixturePhase,leagueKey:e=>e.league,observationKey:a=>a.id,
    archiveScope:()=>({primary:{desired:1}}),bookmakerCount:()=>1,buildAlerts:e=>e.alerts};
+ env.sportAllowed=s=>!env.sportFilter||env.sportFilter===s;
+ env.sportScope=()=>env.sportFilter;
  vm.runInNewContext(source('global-drops.js')+'\n'+app.slice(app.indexOf('function boardAlerts'),app.indexOf('function historicalPre')),env);
  return env;
 }
@@ -127,7 +129,7 @@ test('Next hour beside search uses the current view and stays in sync with the f
   setAttribute(k,v){this[k]=v},querySelectorAll:()=>[],querySelector:()=>element()});
  const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)};
  ctx.document={body:element(),createElement:element,getElementById:get,querySelector:element};
- Object.assign(ctx,{slEnglish:true,sportOptionLabel:()=>'All sports',pickerScope:()=>({}),
+ Object.assign(ctx,{slEnglish:true,sportSelectionSummary:()=>'All sports',pickerScope:()=>({}),
   applyBoardPrefs(){ctx.classicFilters.sync()},searchText:'new division'});
  vm.runInNewContext(source('classic-filters.js'),ctx);
  const button=get('cf-next-hour');
@@ -149,7 +151,7 @@ test('Next hour beside search uses the current view and stays in sync with the f
 test('Next hour is retained per view on save and restore',()=>{
  const ctx=check();
  const {filter}=ctx;
- Object.assign(ctx,{applyBoardPrefs(){},boardPrefs:{sportProfiles:{}},sportKey:s=>'sport:'+s,
+ Object.assign(ctx,{applyBoardPrefs(){},boardPrefs:{sportProfiles:{}},selectedSports:[],activeSportKey:()=> 'sport:'+ctx.sportFilter,
    readSettings:()=>({}),includeLineOnly:false,includeQuiet:false,movementModes:['any','drops','patterns']});
  ctx.changeHourFilter(true);
  vm.runInNewContext(app.slice(app.indexOf('function restoreTabOptions'),app.indexOf('let events='))+'\nsaveBoardPrefs();',ctx);

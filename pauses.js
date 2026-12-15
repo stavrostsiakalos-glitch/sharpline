@@ -414,7 +414,7 @@ function leave(restoreUrl=true){
  const trigger=$('filt');
  trigger.setAttribute('aria-controls','cf-dialog');trigger.setAttribute('aria-expanded','false');
  trigger.setAttribute('aria-haspopup','dialog');
- trigger.title=slText('Φίλτρα σημάτων ·')+' '+sportOptionLabel(sportFilter);
+ trigger.title=slText('Φίλτρα σημάτων ·')+' '+sportSelectionLabel();
  setTabs(filter);
  if(restoreUrl&&location.hash==='#suspensions'){
   const state={...history.state};delete state.slPauses;

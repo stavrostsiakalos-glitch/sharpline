@@ -48,6 +48,7 @@ async function setup(rows,{basis='total',fixture=event,criteria={},sport='',mini
         }
       };
     }}};
+  env.sportAllowed=s=>!env.sportFilter||env.sportFilter===s;
   if(realCatalogue)vm.runInNewContext(catalogue,env);
   vm.runInNewContext(script,env);
   const api=env.wideDropRows;
@@ -322,4 +323,16 @@ test('A full 500-row response follows the exclusive cursor, retaining the final 
   assert.equal(new Set(lines).size,501);
   assert.ok(lines.includes(0.5));
   assert.ok(lines.includes(500.5));
+});
+
+test('Several selected sports reuse the paginated all-sport dataset and exclude other provider-only fixtures',async()=>{
+  const rows=[quote(100),quote(99,{event_id:null,provider_id:'tennis',sport:'tennis'}),quote(98,{event_id:null,provider_id:'basket',sport:'basket'})];
+  const {api,env,requests}=await setup(rows);
+  env.sportAllowed=s=>['futbol','tennis'].includes(s);
+  const matches=api.withExtras([event]);
+  assert.deepEqual(Array.from(matches,e=>e.sport),['futbol','tennis']);
+  assert.deepEqual(requests[0].args.p_filters,{board:true,stage:'pre'});
+  env.sportAllowed=s=>['basket','tennis'].includes(s);
+  assert.deepEqual(Array.from(api.withExtras([]),e=>e.sport),['tennis','basket']);
+  assert.equal(requests.length,1);
 });

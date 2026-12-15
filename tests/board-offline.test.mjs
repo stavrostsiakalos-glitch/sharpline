@@ -46,7 +46,7 @@ function setup(){
     loading:false,checking:false,lastSnapshot:0,archiveSnapshotReady:false,cursor:null,incidentCursor:null,
     incidentsReadable:true,events:[],hotPairs:[],hotEvents:new Map(),movesBy:{},signalsBy:{},incidentsBy:{},
     refreshEventIndex:()=>ctx.events=[...ctx.hotEvents.values()],alertCache:new Map(),retainExpired(){},
-    slText:x=>x,clockTime:String,sportFilter:'',savedSportNames:()=>[],boardPrefs:{},sportOptionLabel:String,
+    slText:x=>x,clockTime:String,sportFilter:'',selectedSports:[],sportScope:()=>'',savedSportNames:()=>[],boardPrefs:{},sportOptionLabel:String,
     Option:class{},renders:0,renderRows(){ctx.renders++;if(!ctx.archiveSnapshotReady)ctx.paintRows();},updateBoard:()=>ctx.renderRows(),renderDetail(){},
   };
   vm.runInNewContext(board,ctx);
