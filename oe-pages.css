@@ -1,0 +1,342 @@
+/* OddsEdit · secondary views. A routed dialog lives in the document flow.
+   Detail dialogs stay in the top layer and retain their own scrolling. */
+html:has(dialog.oe-page[open]):not(:has(dialog:modal)),
+body:has(dialog.oe-page[open]):not(:has(dialog:modal)) {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+body dialog.oe-page[open],
+body dialog.oe-page[open]:is(#world,#slScores,#slStats,#fresh-offers,#market-browser,#pinnedBoard,#feedInfo) {
+  position: static;
+  inset: auto;
+  box-sizing: border-box;
+  width: var(--oe-width);
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  margin: 0 auto;
+  padding: clamp(20px,3vw,42px) 0 64px;
+  overflow: visible;
+  overscroll-behavior: auto;
+  scrollbar-gutter: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--oe-ink);
+  font: 400 14px/1.5 var(--oe-font);
+  font-variant-numeric: tabular-nums;
+  gap: 16px;
+}
+dialog.oe-page:not([open]), dialog.oe-page[hidden], dialog.oe-page[open] [hidden] {
+  display: none !important;
+}
+dialog.oe-page[open] > * {min-width: 0}
+dialog.oe-page[open]:is(#world,#slScores,#slStats,#fresh-offers,#market-browser,#pinnedBoard,#feedInfo) > :is(.slTop,.scHead,.wHead:first-child,.fd-head,.pin-heading,.feed-heading,.mb-bar:first-child) {
+  padding: 0;
+  margin: 0;
+  gap: 10px;
+  align-items: center;
+  background: transparent;
+  border: 0;
+}
+:is(#world,#slScores,#slStats,#fresh-offers,#market-browser,#pinnedBoard,#feedInfo).oe-page[open] h2 {
+  margin: 0;
+  color: var(--oe-ink);
+  font: 400 clamp(1.85rem,3vw,2.7rem)/1.14 var(--oe-serif);
+  letter-spacing: -.033em;
+  overflow-wrap: anywhere;
+}
+#slStats.oe-page[open] > .slTop {margin-bottom: 20px}
+#slStats.oe-page #exit {border-radius: 3px}
+#slStats.oe-page .slTop small {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--oe-accent);
+  letter-spacing: .2em;
+  font-weight: 550;
+}
+#world.oe-page #wStamp, #fresh-offers.oe-page .fd-head small, #pinnedBoard.oe-page .pin-heading small {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--oe-muted);
+}
+:is(#world,#slScores,#slStats,#fresh-offers,#market-browser,#pinnedBoard,#feedInfo).oe-page :is(button,input,select),
+#pauses:not([hidden]) :is(button,input,select) {
+  font-family: var(--oe-font);
+  border-radius: 3px;
+  max-width: 100%;
+}
+:is(#world,#slScores,#slStats,#fresh-offers,#market-browser).oe-page :is(select,input:not([type=checkbox],[type=radio],[type=range])),
+#pauses:not([hidden]) :is(select,input[type=search]) {
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--oe-line);
+  background-color: var(--oe-paper);
+  color: var(--oe-ink);
+  font-weight: 450;
+  text-overflow: ellipsis;
+}
+:is(#world,#slScores,#slStats,#fresh-offers,#market-browser).oe-page input:not([type=checkbox],[type=radio],[type=range]) {
+  cursor: text;
+}
+:is(dialog.oe-page,#pauses) :is(input[type=checkbox],input[type=radio]) {accent-color: var(--oe-accent)}
+:is(dialog.oe-page,#pauses) :is(button,select,summary,input,a):focus-visible {
+  outline: 2px solid var(--oe-accent);
+  outline-offset: 2px;
+}
+:is(#world,#slScores,#slStats,#fresh-offers,#market-browser,#pinnedBoard,#feedInfo).oe-page
+  :is(.slTop,.scHead,.wHead:first-child,.fd-head,.pin-heading,.feed-heading,.mb-bar:first-child) button {
+  min-width: 38px;
+  min-height: 38px;
+  padding-inline: 8px;
+  border: 1px solid var(--oe-line);
+  border-radius: 3px;
+  color: var(--oe-muted);
+  background: transparent;
+  cursor: pointer;
+}
+:is(#world,#slScores,#slStats,#fresh-offers,#market-browser,#pinnedBoard,#feedInfo).oe-page
+  :is(.slTop,.scHead,.wHead:first-child,.fd-head,.pin-heading,.feed-heading,.mb-bar:first-child) button:hover {
+  color: var(--oe-ink);
+  background: var(--oe-tint);
+  border-color: var(--oe-muted);
+}
+
+/* Section navigation */
+:is(#world,#slScores,#slStats).oe-page :is(.wModes,.scTabs,.aNav),
+#pauses:not([hidden]) .pTabs {
+  position: static;
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 0 clamp(16px,2.4vw,36px);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-block: 1px solid var(--oe-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+:is(#world,#slScores,#slStats).oe-page :is(.wModes,.scTabs,.aNav) button,
+#pauses:not([hidden]) .pTabs button {
+  flex: 0 1 auto;
+  padding: 14px 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--oe-muted);
+  font: 500 13px/1.35 var(--oe-font);
+  white-space: normal;
+}
+:is(#world,#slScores,#slStats).oe-page :is(.wModes,.scTabs,.aNav) button:hover,
+#pauses:not([hidden]) .pTabs button:hover {color: var(--oe-ink)}
+:is(#world,#slScores,#slStats).oe-page :is(.wModes,.scTabs,.aNav) button[aria-pressed=true],
+#pauses:not([hidden]) .pTabs button[aria-pressed=true] {
+  color: var(--oe-ink);
+  background: transparent;
+  box-shadow: inset 0 -2px var(--oe-accent);
+}
+:is(#world,#slScores,#fresh-offers,#market-browser).oe-page :is(.wTools,.scFilters,.fd-filters,.mb-fields) {
+  gap: 10px;
+}
+#slScores.oe-page #scAuth, #world.oe-page :is(#lmBatch,#lmCloud) {
+  border-radius: 3px;
+  background: var(--oe-tint);
+  padding: 14px;
+}
+
+/* Let the document scroll, keeping the data grids and their existing modes. */
+#world.oe-page :is(#wList,#lmList,#leagueManager), #slScores.oe-page #scList,
+#fresh-offers.oe-page .fd-list, #market-browser.oe-page .mb-list, #pinnedBoard.oe-page .pin-list {
+  flex: none;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+#world.oe-page .wTools :is(input,select) {width: 100%}
+#world.oe-page #wList {gap: 0 28px; padding: 0}
+#world.oe-page #wList button, #fresh-offers.oe-page .fd-game,
+#slScores.oe-page #scList details, #pinnedBoard.oe-page article {
+  margin: 0;
+  border: 0;
+  border-block-end: 1px solid var(--oe-line);
+  border-radius: 0;
+  background: transparent;
+}
+#world.oe-page #wList button {padding: 14px 8px}
+#world.oe-page #wList b {font-weight: 550; font-size: 14px}
+#world.oe-page #wList .wActive strong {color: var(--oe-green)}
+#world.oe-page .lmRow {padding-block: 10px}
+#world.oe-page .lmRow:has(:checked) {background: var(--oe-tint)}
+#world.oe-page #lmGroups button {border-radius: 3px}
+#slScores.oe-page #scList, #fresh-offers.oe-page .fd-list, #pinnedBoard.oe-page .pin-list {
+  border-top: 1px solid var(--oe-line);
+  gap: 0;
+  padding: 0;
+}
+#slScores.oe-page #scList summary, #fresh-offers.oe-page .fd-game summary {
+  padding: 14px 12px;
+  border-radius: 0;
+}
+#slScores.oe-page #scList details {overflow: visible}
+#slScores.oe-page #scList .scTeams > * {white-space: normal; overflow-wrap: anywhere}
+#slScores.oe-page #scList .scMeta {overflow-wrap: anywhere}
+#slScores.oe-page #scList .scPoints {font-weight: 600; color: var(--oe-ink)}
+/* The score must line up with its team even when a long name wraps. */
+@supports (grid-template-rows: subgrid) {
+  #slScores.oe-page #scList summary:not(.scNative) {row-gap: 0}
+  #slScores.oe-page #scList summary:not(.scNative) :is(.scWhen,.scTeams,.scPoints) {grid-row: 1/4}
+  #slScores.oe-page #scList summary:not(.scNative) :is(.scTeams,.scPoints) {
+    display: grid;
+    grid-template-rows: subgrid;
+    align-items: center;
+  }
+  @media (min-width: 621px) {
+    #slScores.oe-page #scList summary:not(.scNative) .scMeta {grid-row: 1/4}
+  }
+}
+#slScores.oe-page #scList details[open], #fresh-offers.oe-page .fd-game[open] {
+  background: var(--oe-paper);
+  box-shadow: inset 2px 0 var(--oe-accent);
+}
+#fresh-offers.oe-page .fd-game[open] summary {background: var(--oe-tint)}
+#fresh-offers.oe-page .fd-sources {gap: 10px; padding: 12px}
+#market-browser.oe-page article {padding-block: 16px}
+#pinnedBoard.oe-page article .pin-open {padding-block: 16px}
+@media (hover:hover) {
+  #world.oe-page #wList button:hover, #slScores.oe-page #scList summary:hover,
+  #fresh-offers.oe-page .fd-game summary:hover, #market-browser.oe-page article:hover,
+  #pinnedBoard.oe-page article:hover {background: var(--oe-tint)}
+}
+
+/* Statistics, rankings, and feed status */
+#slStats.oe-page section {margin-block-start: 24px}
+#slStats.oe-page :is(.aFilters,.tools) {gap: 10px}
+#slStats.oe-page .summary {
+  gap: 1px;
+  background: var(--oe-line);
+  border-block: 1px solid var(--oe-line);
+  margin: 22px 0;
+}
+#slStats.oe-page .summary:empty {border: 0; margin: 0}
+#slStats.oe-page .summary div {
+  padding: clamp(10px,1.4vw,20px);
+  background: var(--oe-paper);
+  border-radius: 0;
+  color: var(--oe-muted);
+  overflow-wrap: anywhere;
+}
+#slStats.oe-page .summary b {
+  margin-top: 4px;
+  font: 400 clamp(1.45rem,2.4vw,2.15rem)/1.2 var(--oe-serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+}
+#slStats.oe-page .plus {color: var(--oe-green)}
+#slStats.oe-page .minus {color: var(--oe-red)}
+#slStats.oe-page .scroll {scrollbar-color: var(--oe-line) transparent}
+#slStats.oe-page table {font-family: var(--oe-font)}
+#slStats.oe-page th {
+  color: var(--oe-muted);
+  background: var(--oe-tint);
+  font-weight: 550;
+  font-size: 12px;
+  letter-spacing: .02em;
+}
+#slStats.oe-page :is(th,td) {border-block-end-color: var(--oe-line); padding-block: 12px}
+#slStats.oe-page tbody tr:hover {background: var(--oe-tint)}
+#slStats.oe-page .rp-panel {border: 1px solid var(--oe-line); border-radius: 3px}
+#slStats.oe-page .rp-panel > summary {
+  color: var(--oe-ink);
+  background: var(--oe-tint);
+  border-radius: 0;
+  font-size: 15px;
+  font-weight: 550;
+  padding: 16px;
+}
+#slStats.oe-page .rp-body {padding: 0 16px 16px}
+#slStats.oe-page .rp-top .rp-leader {min-height: 52px}
+#slStats.oe-page :is(.rp-place,.rp-detail) {border-radius: 2px}
+#feedInfo.oe-page[open] > .feed-heading {padding-bottom: 20px; border-bottom: 1px solid var(--oe-line)}
+#feedInfo.oe-page h3, #slStats.oe-page section > h3 {
+  margin: 26px 0 10px;
+  font: 400 24px/1.2 var(--oe-serif);
+  letter-spacing: -.02em;
+}
+#feedInfo.oe-page :is(p,small,.source-status) {font-size: 13px; overflow-wrap: anywhere}
+#feedInfo.oe-page #bookStamps {font-size: 13px}
+#feedInfo.oe-page #bookStamps > div {padding-block: 14px; border-bottom: 1px solid var(--oe-line)}
+
+/* Pauses shares the master/detail layout and saved scroll positions with Drops. */
+#pauses:not([hidden]) .pTools {
+  background: var(--oe-bg);
+  padding: 16px 14px;
+  gap: 12px;
+  border-bottom-color: var(--oe-line);
+}
+#pauses:not([hidden]) #pauseHeading {
+  color: var(--oe-ink);
+  font: 400 clamp(24px,2.3vw,32px)/1.15 var(--oe-serif);
+  letter-spacing: -.03em;
+}
+#pauses:not([hidden]) .pTabs {justify-content: space-around; gap: 0}
+#pauses:not([hidden]) .pTabs button {flex: 1; padding-block: 11px}
+#pauses:not([hidden]) #pCount {border-radius: 2px; background: var(--oe-tint)}
+#pauses:not([hidden]) #pList {padding: 0}
+#pauses:not([hidden]) #pList .pCard {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--oe-line);
+  border-radius: 0;
+  padding: 16px 14px;
+}
+#pauses:not([hidden]) #pList .pCard.sel {
+  background: var(--oe-tint);
+  box-shadow: inset 2px 0 var(--oe-accent);
+}
+#pauses:not([hidden]) #pDetail .pBox {
+  background: var(--oe-paper);
+  border: 1px solid var(--oe-line);
+  border-radius: 3px;
+}
+#pauses:not([hidden]) #pDetail :is(.pBox,.pOthers) h3 {
+  font: 400 22px/1.2 var(--oe-serif);
+  letter-spacing: -.02em;
+}
+@media (min-width: 1100px) {
+  #world.oe-page #wList:not(.wGames) {grid-template-columns: repeat(3,minmax(0,1fr))}
+  #feedInfo.oe-page #bookStamps {grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 40px}
+}
+@media (max-width: 680px) {
+  body dialog.oe-page[open]:is(#world,#slScores,#slStats,#fresh-offers,#market-browser,#pinnedBoard,#feedInfo) {gap: 12px}
+  :is(#world,#slScores,#fresh-offers,#market-browser,#slStats).oe-page
+    :is(.wTools,.scFilters,.fd-filters,.mb-fields,.aFilters,.tools) {gap: 7px}
+  :is(#world,#slScores,#slStats).oe-page :is(.wModes,.scTabs,.aNav) {gap: 0 12px}
+  :is(#world,#slScores,#slStats).oe-page :is(.wModes,.scTabs,.aNav) button {
+    font-size: 12px;
+    padding-block: 12px;
+  }
+  #slStats.oe-page .aNav button {flex: 1 1 0; min-width: 0; flex-direction: column; gap: 5px}
+  #slStats.oe-page :is(.rp-body,.rp-panel > summary) {padding-inline: 9px}
+  #slStats.oe-page .summary {margin-block: 16px}
+  #slScores.oe-page #scList summary, #fresh-offers.oe-page .fd-game summary {padding: 12px 6px}
+  #world.oe-page #wList button {padding-inline: 4px}
+  #pauses:not([hidden]) .pTools {padding: 12px 8px; gap: 8px}
+  #pauses:not([hidden]) #pList .pCard {padding-inline: 8px}
+}
+@media (max-height: 620px), (max-width: 680px) {
+  #pauses:not([hidden]) .pTools {position: static}
+}
+@media (max-width: 430px) {
+  #world.oe-page[open] h2 {font-size: clamp(24px,7.7vw,29px)}
+  #slScores.oe-page .scFilters #scDates[hidden] ~ #scQuery {grid-column: span 2}
+  #slScores.oe-page .scFilters #scDates[hidden] ~ #scReset {grid-column: span 2}
+  #slScores.oe-page .scFilters #scBook[hidden] ~ #scQuery {grid-column: 1/-1}
+  #slScores.oe-page .scFilters #scBook[hidden] ~ #scReset {grid-column: 3/5}
+}

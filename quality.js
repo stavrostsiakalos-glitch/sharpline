@@ -77,7 +77,7 @@ async function optionalOddsLink(name,args={},failure=[]){
     }
   }
   window.openSourceStatus=()=>{
-    if(!drawer.open)drawer.showModal();
+    if(!drawer.open)globalThis.oePage(drawer,'feeds');
     void refresh();
   };
   const status=document.getElementById('src');

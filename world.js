@@ -113,7 +113,7 @@
     el('wRefresh').hidden=managing;
   }
   window.openLeagueManager=(section='all',fixture=null)=>{
-    if(!win.open)win.showModal();
+    if(!win.open)globalThis.oePage(win,'leagues');
     mode(true);
     leagueManager.open(section,fixture,rows);
   };
@@ -121,8 +121,8 @@
   el('wSchedule').onclick=()=>{if(win.classList.contains('managing')){leagueManager.close();show();}};
   function show(){
     mode(false);
-    if(!win.open)win.showModal();
-    draw(false);q.focus();refresh();
+    if(!win.open)globalThis.oePage(win,'leagues');
+    draw(false);refresh();
   }
   el('viewWorld').onclick=show;
   el('wClose').onclick=()=>win.close();

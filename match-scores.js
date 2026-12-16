@@ -301,7 +301,7 @@
   from=location.hash==='#scores'?'':location.hash;
   history.replaceState(history.state,'','#scores');
   done=false;failure=false;checked=0;stamp='';
-  dialog.showModal();
+  globalThis.oePage(dialog,'scores');
   liveLabels();read();
   timer=setInterval(()=>{
    if(document.hidden||!dialog.open)return;

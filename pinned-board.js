@@ -216,7 +216,7 @@
     if(lastMap!==eventById||lastSize!==eventById.size||lastHot!==hotEvents||win.open)refresh();
     if(win.open)paint();
   }
-  open.onclick=click=>{click.stopPropagation();refresh();paint();win.showModal()};
+  open.onclick=click=>{click.stopPropagation();refresh();paint();globalThis.oePage?globalThis.oePage(win,'pinned'):win.showModal()};
   win.querySelector('.pin-heading button').onclick=()=>win.close();
   list.addEventListener('click',click=>{
     const button=click.target.closest('button');

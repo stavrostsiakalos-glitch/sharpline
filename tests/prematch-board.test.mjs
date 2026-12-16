@@ -225,3 +225,22 @@ test('Selecting top five leagues does not promote second-place odds in a league'
  assert.ok(panel.accepts(event,price));
  assert.match(panel.markup(event,price),/◆ Top 1\.70–&lt;2\.00 #2/);
 });
+
+test('Badge availability distinguishes locked, loading, delayed and empty history without relaxing eligibility',()=>{
+ const {panel,ctx,select,event}=mount();
+ select.dataset={};
+ const state=()=>{panel.sync();return select.dataset.topState};
+ assert.equal(state(),'locked');
+ panel.status('loading');assert.equal(state(),'loading');
+ panel.status('retry');assert.equal(state(),'retry');
+ panel.update({rows:batch(29,'Cup',1.72),...stats});
+ assert.equal(state(),'ready');
+ assert.equal(panel.markup(event,price),'');
+ ctx.snapshotFailures=1;assert.equal(state(),'delayed');
+ assert.ok(select.hidden&&panel.accepts(event,price));
+ ctx.snapshotFailures=0;assert.equal(state(),'ready');
+ ctx.filter='live';assert.equal(state(),'inactive');
+ ctx.filter='pre';panel.settingsChanged({limit:0,priceLimit:0});
+ assert.equal(state(),'disabled');
+ panel.clear();assert.equal(state(),'locked');
+});

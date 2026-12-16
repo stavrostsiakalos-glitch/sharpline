@@ -49,7 +49,7 @@ const softWatch=(()=>{
   }
 
   // Deduplicate after applying filters. Two feeds covering one brand count once.
-  // Time is always SharpLine's capture time, never a provider's backdated quote.
+  // Time is always OddsEdit's capture time, never a provider's backdated quote.
   function timeline(observations,floor){
     const first=new Map();
     for(const row of observations){
@@ -158,8 +158,8 @@ const softWatch=(()=>{
       body.replaceChildren(node('strong',marketText(lead,scope.e)),option,output);
       if(new Set(state.revisions.values()).size<sources.size)
         body.append(node('p',lang('Διατίθεται μόνο μέρος του ιστορικού.','Only part of the history is available.')));
-      body.append(node('p',lang('Πρώτη πτώση ανά εταιρεία στο διαθέσιμο ιστορικό, με ώρα καταγραφής SharpLine. Οι πηγές ανανεώνονται σε διαφορετικούς χρόνους.',
-        'First drop per bookmaker in available history, ordered by SharpLine capture time. Feeds update at different intervals.')));
+      body.append(node('p',lang('Πρώτη πτώση ανά εταιρεία στο διαθέσιμο ιστορικό, με ώρα καταγραφής OddsEdit. Οι πηγές ανανεώνονται σε διαφορετικούς χρόνους.',
+        'First drop per bookmaker in available history, ordered by OddsEdit capture time. Feeds update at different intervals.')));
       render(state);
     }catch{
       if(active===state&&state.panel.open){

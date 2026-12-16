@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SharpLine</title>
+<title>OddsEdit — We edit the odds.</title>
 <meta name="description" content="Πτώσεις αποδόσεων και ασυνήθιστες κινήσεις ανά αγώνα, αγορά και στοιχηματική.">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.2.5/index.css">
@@ -37,11 +37,18 @@
 <link rel="stylesheet" href="./rank-panel.css?v=20261216-5">
 <link rel="stylesheet" href="./prematch-board.css">
 <link rel="stylesheet" href="./match-scores.css">
+<link rel="stylesheet" href="./oe-fonts.css">
+<link rel="stylesheet" href="./oe-main.css">
+<link rel="stylesheet" href="./oe-cards.css">
+<link rel="stylesheet" href="./oe-filters.css">
+<link rel="stylesheet" href="./oe-pages.css">
+<link rel="stylesheet" href="./oe-chart.css">
+<link rel="stylesheet" href="./oe-rank.css">
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="brand"><span class="mk" aria-hidden="true"></span><b class="wordmark">Sharp<span>Line</span></b><button type="button" id="slLanguage" title="English">EN</button><button type="button" class="src" id="src" aria-haspopup="dialog" aria-controls="feedInfo" title="Κατάσταση πηγών">σύνδεση…</button></div>
+    <div class="brand"><span class="mk" aria-hidden="true"></span><b class="wordmark">Odds<span>Edit</span></b><button type="button" id="slLanguage" title="English">EN</button><button type="button" class="src" id="src" aria-haspopup="dialog" aria-controls="feedInfo" title="Κατάσταση πηγών">σύνδεση…</button></div>
     <div class="stats">
       <div class="stat"><b id="st-moves">—</b><s>κινήσεις / 10′</s></div>
       <div class="stat"><b class="g" id="st-steams">—</b><s>καταγραφές / 12ωρο</s></div>
@@ -182,7 +189,7 @@
   <small>Ώρα Ελλάδας</small>
 </dialog>
 <dialog id="slStats" aria-labelledby="slHeading">
-<div class="slTop"><div><small>SHARPLINE</small><h2 id="slHeading">Αναλύσεις</h2></div><button id="exit" aria-label="Κλείσιμο">✕</button></div>
+<div class="slTop"><div><small>ODDSEDIT</small><h2 id="slHeading">Αναλύσεις</h2></div><button id="exit" aria-label="Κλείσιμο">✕</button></div>
 <div class="aNav" role="group" aria-label="Αναλύσεις">
 <button type="button" data-page="coverage" aria-pressed="true" aria-controls="aCoverage"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Κάλυψη</button>
 <button type="button" data-page="history" aria-pressed="false" aria-controls="aHistory"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18M6 8l5 4 4-5 6 9"/></svg>Ιστορικό αγοράς</button>
@@ -190,7 +197,7 @@
 </div>
 <section id="aCoverage">
 <div class="aFilters">
-<select id="aSource" aria-label="Πηγή κάλυψης"><option value="local">SharpLine</option><option value="survey">Live2Sport</option></select>
+<select id="aSource" aria-label="Πηγή κάλυψης"><option value="local">OddsEdit</option><option value="survey">Live2Sport</option></select>
 <input type="search" id="aFind" aria-label="Αναζήτηση διοργάνωσης" placeholder="Αναζήτηση διοργάνωσης" autocomplete="off">
 <select id="aSport" aria-label="Άθλημα"></select>
 <select id="aBook" aria-label="Στοιχηματική"></select>
@@ -237,7 +244,7 @@
 <div id="rankHost"></div>
 <div class="sportRange">
 <select id="days" aria-label="Περίοδος"><option value="today">Σήμερα</option><option value="yesterday">Χθες</option><option value="7" selected>7 ημέρες</option><option value="30">30 ημέρες</option><option value="90">90 ημέρες</option></select>
-<select id="statsOrigin" aria-label="Προέλευση σημάτων"><option value="board">Πίνακας SharpLine</option><option value="mine">Οι επιλογές μου</option><option value="legacy">Παλαιό αρχείο</option><option value="">Πίνακας και αρχείο</option></select>
+<select id="statsOrigin" aria-label="Προέλευση σημάτων"><option value="board">Πίνακας OddsEdit</option><option value="mine">Οι επιλογές μου</option><option value="legacy">Παλαιό αρχείο</option><option value="">Πίνακας και αρχείο</option></select>
 <span class="aCaption" id="sportCountLabel">Επιβεβαιωμένα / Σήματα</span>
 </div>
 <div id="mineHint" class="aCaption" hidden></div>
@@ -357,13 +364,15 @@
   <div id="wList"></div>
   <div class="wNote">Όλο το διαθέσιμο πρόγραμμα, ανεξάρτητα από πτώση και ώρα έναρξης. Το επίπεδο εκτιμάται από την ονομασία. Οι χρόνοι δίπλα στις εταιρείες δείχνουν την ηλικία των τιμών.</div>
 </dialog>
-<script src="./language.js?v=20261216-2"></script>
+<script src="./language.js?v=20261216-oe1"></script>
 <script src="./athens.js"></script>
 <script src="./league-scope.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="./alerts.js"></script>
-<script src="./quality.js"></script>
-<script src="./match-desk.js"></script>
+<script src="./oe-pages.js"></script>
+<script src="./quality.js?v=20261216-oe1"></script>
+<script src="./oe-chart.js"></script>
+<script src="./match-desk.js?v=20261216-oe1"></script>
 <script src="./turnover.js"></script>
 <script src="./exchange-quotes.js"></script>
 <script src="./pinnacle-drops.js"></script>
@@ -378,30 +387,33 @@
 <script src="./global-drops.js"></script>
 <script src="./price-path.js"></script>
 <script src="./board-fallback.js"></script>
-<script src="./match-insights.js"></script>
-<script src="./soft-watch.js"></script>
+<script src="./match-insights.js?v=20261216-oe1"></script>
+<script src="./soft-watch.js?v=20261216-oe1"></script>
 <script src="./market-catalogue.js"></script>
 <script src="./drop-market-filter.js"></script>
 <script src="./wide-drops.js"></script>
-<script src="./board-arrivals.js"></script>
-<script src="./move-timeline.js"></script>
+<script src="./board-arrivals.js?v=20261216-oe1"></script>
+<script src="./move-timeline.js?v=20261216-oe1"></script>
 <script src="./filter-profiles.js"></script>
-<script src="./prematch-board.js?v=20261216-5"></script>
+<script src="./prematch-board.js?v=20261216-oe1"></script>
 <script src="./app.js?v=20261216-2"></script>
 <script src="./price-cards.js"></script>
 <script src="./sudden-filter.js"></script>
-<script src="./rank-panel.js?v=20261216-5"></script>
+<script src="./oe-rank.js"></script>
+<script src="./rank-panel.js?v=20261216-oe1"></script>
 <script src="./stats-sync.js"></script>
-<script src="./statistics.js?v=20261216-6"></script>
-<script src="./analytics.js?v=20261216-5"></script>
+<script src="./statistics.js?v=20261216-oe1"></script>
+<script src="./analytics.js?v=20261216-oe1"></script>
 <script src="./pause-comparisons.js"></script>
 <script src="./pauses.js"></script>
 <script src="./league-manager.js"></script>
-<script src="./world.js"></script>
+<script src="./world.js?v=20261216-oe1"></script>
 <script src="./market-browser.js?v=20261216-6"></script>
-<script src="./directory.js"></script>
-<script src="./match-scores.js"></script>
-<script src="./classic-filters.js"></script>
-<script src="./pinned-board.js"></script>
+<script src="./directory.js?v=20261216-oe1"></script>
+<script src="./match-scores.js?v=20261216-oe1"></script>
+<script src="./classic-filters.js?v=20261216-oe1"></script>
+<script src="./pinned-board.js?v=20261216-oe1"></script>
+<script src="./oe-filters.js"></script>
+<script src="./oe-main.js"></script>
 </body>
 </html>

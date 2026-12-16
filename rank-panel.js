@@ -231,6 +231,7 @@
    rows.append(node('p','',t('Πάτησε γραμμή για ανάλυση. Το καλύτερο εύρος βασίζεται στις καθαρές μονάδες και στο ελάχιστο δείγμα.','Select a row for details. The best range uses net units and the minimum sample.')));
   }
   fragment.append(rows);
+  window.oeRank?.render(fragment,body,leaders.get(topSport),groups,options);
   body.replaceChildren(fragment);
   if(onSetup)body.querySelector('.rp-setup').open=true;
   if(jump){

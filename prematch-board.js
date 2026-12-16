@@ -127,9 +127,12 @@
   }
  }catch{}
  const control=document.getElementById('sl-top-filter');
- const enabled=()=>!!model&&(typeof moveMode==='undefined'||moveMode==='drops')&&
-   (typeof filter==='undefined'||!['history','live'].includes(filter))&&
-   (typeof snapshotFailures==='undefined'||!snapshotFailures);
+ const applies=()=>(typeof moveMode==='undefined'||moveMode==='drops')&&
+   (typeof filter==='undefined'||!['history','live'].includes(filter));
+ const delayed=()=>typeof snapshotFailures!=='undefined'&&!!snapshotFailures;
+ const enabled=()=>!!model&&applies()&&!delayed();
+ let availability='locked';
+ function status(value){availability=value;sync()}
  const allowed=mode=>Boolean(mode==='league'?settings.limit:mode==='price'?settings.priceLimit:
    mode==='both'&&settings.limit&&settings.priceLimit);
  const active=()=>enabled()&&allowed(control?.value);
@@ -151,6 +154,8 @@
   if(control.value!==value)control.value=value;
   control.hidden=!enabled()||!(settings.limit||settings.priceLimit);
   control.disabled=control.hidden;
+  const state=!applies()?'inactive':delayed()?'delayed':!model?availability:control.hidden?'disabled':'ready';
+  if(control.dataset&&control.dataset.topState!==state)control.dataset.topState=state;
  }
  function redraw(){
   if(typeof renderRows==='function')renderRows(false,true);
@@ -166,7 +171,7 @@
   lookup=index(rows,settle,settings.min);
   data={rows,settle};model=next;cache.clear();sync();
  }
- function clear(){data=lookup=model=null;cache.clear();sync()}
+ function clear(){availability='locked';data=lookup=model=null;cache.clear();sync()}
  function settingsChanged(value){
   const next=normalize({...settings,...value});
   if(data&&next.min!==settings.min)lookup=index(data.rows,data.settle,next.min);
@@ -273,5 +278,5 @@
  const root=document.getElementById('rows');
  root?.addEventListener('click',activate,true);
  root?.addEventListener('keydown',activate,true);
- globalThis.prematchBoard={update,clear,settingsChanged,getSettings:()=>({...settings}),historyFor:x=>lookup?badges(x):{},sync,active,accepts,markup,extra,decorate};
+ globalThis.prematchBoard={update,clear,status,settingsChanged,getSettings:()=>({...settings}),historyFor:x=>lookup?badges(x):{},sync,active,accepts,markup,extra,decorate};
 })();

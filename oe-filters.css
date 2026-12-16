@@ -1,0 +1,335 @@
+/* A single board toolbar. All editor fields still use their original IDs. */
+#dropScreen .board-tools {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:0;
+  position:static;
+  z-index:auto;
+  min-width:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  font-family:var(--oe-font);
+  color:var(--oe-ink);
+}
+.board-tools #cf-quick {
+  display:flex;
+  align-items:center;
+  flex-wrap:nowrap;
+  gap:4px clamp(14px, 1.65vw, 29px);
+  min-height:60px;
+  padding:8px 0;
+  border-bottom:1px solid var(--oe-line);
+}
+.board-tools #cf-quick [hidden],
+.board-tools #cf-dialog [hidden],
+#cf-dialog[data-oe-inline]:not([open]) { display:none !important }
+.board-tools #cf-quick :is(button,select,input),
+.board-tools #cf-quick :is(#sl-top-filter,#cf-next-hour,#match-search,#filt) {
+  flex:0 0 auto;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-width:0;
+  min-height:36px;
+  height:auto;
+  padding:0;
+  margin:0;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+  background:transparent;
+  color:var(--oe-ink);
+  font:450 var(--oe-tool-size,13px)/1.35 var(--oe-font);
+  letter-spacing:0;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:color .16s ease;
+}
+.board-tools #cf-quick #filt { width:auto; font-weight:600 }
+#cf-quick #filt::before {
+  content:"";
+  width:16px;
+  height:16px;
+  background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.4'%3E%3Cpath d='M1 6h4m4 0h10M1 14h10m4 0h4'/%3E%3Ccircle cx='7' cy='6' r='2'/%3E%3Ccircle cx='13' cy='14' r='2'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.4'%3E%3Cpath d='M1 6h4m4 0h10M1 14h10m4 0h4'/%3E%3Ccircle cx='7' cy='6' r='2'/%3E%3Ccircle cx='13' cy='14' r='2'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+#cf-quick #filt::after {
+  content:"";
+  height:16px;
+  border-right:1px solid var(--oe-line);
+  margin-left:6px;
+}
+.board-tools #cf-quick :is(.oe-sports,.oe-markets) { max-width:min(18vw,220px); flex-shrink:1; gap:11px }
+#cf-quick .oe-choice { min-width:0; overflow:hidden; text-overflow:ellipsis }
+#cf-quick :is(.oe-sports,.oe-markets)::after {
+  content:"";
+  width:5px;
+  height:5px;
+  margin:-3px 4px 0 0;
+  border:solid currentColor;
+  border-width:0 1px 1px 0;
+  transform:rotate(45deg);
+  flex:none;
+}
+.board-tools #cf-quick :is(button,select):hover,
+.board-tools #cf-quick :is(#filt[aria-expanded=true],#cf-next-hour[aria-pressed=true]),
+.board-tools #cf-quick select:has(option:checked:not([value=""],[value="recent"])) {
+  background:transparent;
+  color:var(--oe-accent);
+}
+.board-tools #cf-quick select#sl-top-filter:has(option:checked:not([value=""])),
+.board-tools #cf-quick select:is(#sl-top-filter,#oe-drop-order) {
+  -webkit-appearance:none;
+  appearance:none;
+  max-width:100%;
+  padding-right:19px;
+  background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23918c7f'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") right center/9px 7px no-repeat;
+  field-sizing:content;
+  text-overflow:ellipsis;
+}
+.board-tools #cf-quick select#sl-top-filter:has(option:checked:not([value=""])) { color:var(--oe-accent) }
+.board-tools #cf-quick select option { background:var(--oe-paper); color:var(--oe-ink) }
+#cf-quick .oe-search {
+  position:relative;
+  margin-left:auto;
+  width:clamp(165px,21vw,290px);
+  min-width:140px;
+  flex:0 1 auto;
+  color:var(--oe-muted);
+}
+#cf-quick .oe-search::before,
+#cf-quick .oe-search::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  top:50%;
+  left:2px;
+}
+#cf-quick .oe-search::before {
+  width:12px;
+  height:12px;
+  border:1.35px solid currentColor;
+  border-radius:50%;
+  transform:translateY(-65%);
+}
+#cf-quick .oe-search::after {
+  width:6px;
+  height:1px;
+  transform:translate(9px,5px) rotate(45deg);
+  background:currentColor;
+}
+.board-tools #cf-quick #match-search {
+  display:block;
+  width:100%;
+  padding:0 3px 0 24px;
+  border-bottom:1px solid var(--oe-line);
+  cursor:text;
+  font-size:12px;
+}
+.board-tools #cf-quick #match-search::placeholder { color:var(--oe-muted) }
+.board-tools #cf-quick #match-search:focus { border-bottom-color:var(--oe-accent) }
+.board-tools :is(#cf-quick,.move-stack) :focus-visible {
+  outline:2px solid var(--oe-accent);
+  outline-offset:2px;
+}
+
+/* Movement tabs, active filter summary and board view controls. */
+.board-tools .move-stack {
+  order:2;
+  display:flex;
+  align-items:center;
+  gap:clamp(16px,2vw,30px);
+  min-height:56px;
+  padding:7px 0;
+}
+.board-tools .move-stack .move-modes {
+  display:flex;
+  flex:none;
+  gap:clamp(14px,1.8vw,25px);
+  align-items:stretch;
+  background:transparent;
+  border:0;
+  padding:0;
+  margin:0;
+}
+.board-tools .move-modes button[data-mode] {
+  flex:none;
+  color:var(--oe-muted);
+  font:450 13px/1.3 var(--oe-font);
+  padding:7px 0;
+  min-height:36px;
+  white-space:nowrap;
+  border:0;
+  border-radius:0;
+  border-bottom:2px solid transparent;
+  background:transparent;
+}
+.board-tools .move-modes button[data-mode]:hover { color:var(--oe-ink) }
+.board-tools .move-modes button[data-mode][aria-pressed=true] {
+  color:var(--oe-ink);
+  font-weight:600;
+  border-bottom-color:currentColor;
+  background:transparent;
+}
+.board-tools .move-stack #cf-summary {
+  min-width:0;
+  margin-left:auto;
+  color:var(--oe-muted);
+  font:450 12px/1.45 var(--oe-font);
+  text-align:left;
+}
+.board-tools .move-stack #cf-summary:hover { color:var(--oe-accent) }
+.board-tools #cf-summary b { margin-left:2px; color:var(--oe-accent) }
+.board-tools #cf-summary[aria-expanded=true] b { transform:rotate(-90deg) }
+.board-tools :is(#market-retry,#worldTotal) { order:3 }
+
+/* No overlay. The original filter dialog expands in the document flow. */
+#cf-dialog[data-oe-inline] {
+  --panel:var(--oe-paper);
+  --rail:var(--oe-bg);
+  --panel2:var(--oe-tint);
+  --line:var(--oe-line);
+  --line2:var(--oe-line);
+  --text:var(--oe-ink);
+  --muted:var(--oe-muted);
+  --faint:var(--oe-muted);
+  --live:var(--oe-red);
+  --accent:var(--oe-accent);
+  --accent-line:color-mix(in srgb,var(--oe-accent) 65%,var(--oe-line));
+  --accent-soft:var(--oe-tint);
+  --sans:var(--oe-font);
+  position:static;
+  inset:auto;
+  width:100%;
+  height:auto;
+  max-height:none;
+  margin:0;
+  padding:0;
+  overflow:visible;
+  background:var(--oe-bg);
+  color:var(--oe-ink);
+  border:0;
+  border-bottom:1px solid var(--oe-line);
+  font:450 13px/1.4 var(--oe-font);
+}
+#cf-dialog[data-oe-inline] :is(header,footer) {
+  position:static;
+  width:100%;
+  min-height:0;
+  padding:10px 0;
+  border:0;
+  background:transparent;
+}
+#cf-dialog[data-oe-inline] #cf-title { font:400 25px/1.25 var(--oe-serif) }
+#cf-dialog[data-oe-inline] .cf-body {
+  padding:1px 2px 6px;
+  overflow:visible;
+}
+#cf-dialog[data-oe-inline] .cf-presets,
+#cf-dialog[data-oe-inline] #cf-save-form { max-width:480px }
+#cf-dialog .oe-fields {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:clamp(14px,2vw,34px);
+}
+#cf-dialog .oe-field-group { min-width:0 }
+#cf-dialog[data-oe-inline] .oe-field-group section { gap:8px }
+#cf-dialog[data-oe-inline] :is(button,select,input:not([type=checkbox]),.cf-fold,#cf-sport-options label,#cf-flags label,#includeLines) {
+  border-radius:2px;
+  font-family:var(--oe-font);
+  letter-spacing:0;
+}
+#cf-dialog[data-oe-inline] :is(button,select,.cf-fold):hover { border-color:var(--oe-accent) }
+#cf-dialog[data-oe-inline] :is(.cf-fold summary,button,select,.cf-price strong) { font-weight:500 }
+#cf-dialog[data-oe-inline] #quick-drop-label { grid-area:auto }
+#cf-dialog .oe-market-tip { margin:0 0 8px; color:var(--oe-accent) }
+#cf-dialog[data-oe-inline] select {
+  -webkit-appearance:none;
+  appearance:none;
+  padding-right:24px;
+  background:var(--oe-paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23918c7f'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") right 8px center/9px 7px no-repeat;
+}
+#cf-dialog[data-oe-inline] :is(#drop-basis,#cf-order select) { padding-right:22px }
+#cf-dialog[data-oe-inline] #cf-order { flex-wrap:wrap }
+#cf-dialog[data-oe-inline] #cf-order select { flex:auto; width:auto }
+#cf-dialog[data-oe-inline] #cf-flags :is(#includeLines,#imminent-label,#lower-label,#sudden-label) { border-radius:2px }
+#cf-dialog[data-oe-inline] .cf-price div+div { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) }
+#cf-dialog[data-oe-inline] footer { justify-content:flex-end; padding:10px 0 16px }
+#cf-dialog[data-oe-inline] #cf-show {
+  flex:0 1 200px;
+  color:var(--oe-bg);
+  background:var(--oe-ink);
+  border-color:var(--oe-ink);
+}
+#cf-dialog[data-oe-inline] #cf-show:hover { background:var(--oe-accent); border-color:var(--oe-accent) }
+
+@media (max-width:1160px) {
+  .board-tools #cf-quick { column-gap:14px; --oe-tool-size:12px }
+  #cf-quick .oe-search { width:175px }
+  #cf-dialog .oe-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #cf-dialog .oe-field-group:last-child { display:grid; grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2vw; align-items:start }
+}
+@media (max-width:1000px) {
+  /* Compact widths keep the full sport and market controls inside Filters. */
+  .board-tools #cf-quick :is(.oe-markets,.oe-sports) { display:none }
+  #cf-quick .oe-search { width:clamp(140px,28vw,250px) }
+}
+@media (max-width:790px) {
+  #cf-dialog .oe-fields,
+  #cf-dialog .oe-field-group:last-child { display:block }
+  #cf-dialog[data-oe-inline] .cf-body {
+    max-height:min(58vh,600px);
+    overflow-y:auto;
+    overscroll-behavior-y:auto;
+    padding:3px 7px 3px 4px;
+    scrollbar-gutter:stable;
+  }
+  .board-tools #cf-quick { min-height:0; gap:4px 12px }
+  .board-tools #cf-quick #filt::after { display:none }
+  .board-tools #cf-quick .oe-search { flex:1 1 135px; margin:0 }
+  .board-tools #cf-quick #match-search { font-size:16px }
+  .board-tools #cf-quick #match-search::placeholder { font-size:12px }
+  .board-tools .move-stack { flex-wrap:wrap; gap:2px 12px; padding:6px 0 9px }
+  .board-tools .move-stack #cf-summary { order:3; flex:1 0 100%; margin:0; justify-content:flex-start; font-size:11.5px }
+  .board-tools .move-stack .oe-layout { margin-left:auto }
+}
+@media (max-width:680px) {
+  .board-tools #cf-quick { flex-wrap:wrap; row-gap:1px }
+  .board-tools #cf-quick:has(:is(#sl-top-filter,#cf-next-hour):not([hidden]))::after {
+    content:"";
+    order:1;
+    flex-basis:100%;
+  }
+  .board-tools #cf-quick .oe-search { order:2; flex:1 1 70px; min-width:0 }
+  .board-tools #cf-quick #oe-drop-order { order:2 }
+}
+@media (max-width:530px) {
+  .board-tools #cf-quick { gap:2px 10px; padding:5px 0 8px; justify-content:space-between }
+  .board-tools #cf-quick select#sl-top-filter { text-align:center }
+  .board-tools #cf-quick select#oe-drop-order { max-width:48% }
+  .board-tools #cf-quick:has(#sl-top-filter:not([hidden])) #cf-next-hour { padding:0; font-size:12px }
+  .board-tools .move-stack .move-modes { gap:clamp(10px,4vw,16px); flex-wrap:wrap; row-gap:0 }
+  .board-tools .move-modes button[data-mode] { font-size:12px }
+  #cf-dialog[data-oe-inline] #cf-order select { font-size:12px }
+  #cf-dialog[data-oe-inline] #cf-title { font-size:23px }
+  #cf-dialog[data-oe-inline] footer button { padding:7px 10px; font-size:13px }
+  #cf-dialog[data-oe-inline] #cf-show { flex:auto }
+}
+@media (max-width:390px) {
+  .board-tools #cf-quick { column-gap:7px; --oe-tool-size:11px }
+  .board-tools #cf-quick:has(#sl-top-filter:not([hidden])) #cf-next-hour { font-size:11px }
+  .board-tools #cf-quick #filt { gap:4px }
+  .board-tools .move-stack .move-modes { gap:10px }
+  .board-tools .move-modes button[data-mode] { font-size:11px }
+  #cf-dialog[data-oe-inline] #cf-bounds { grid-template-columns:minmax(0,1fr) auto }
+  #cf-dialog[data-oe-inline] #cf-save-form .cf-row { flex-wrap:wrap }
+  #cf-dialog[data-oe-inline] .cf-presets { flex-wrap:wrap; gap:5px }
+  #cf-dialog[data-oe-inline] #cf-preset { flex:1 1 152px; font-size:11px }
+  #cf-dialog[data-oe-inline] #cf-edit { font-size:11px; padding-inline:5px }
+  #cf-dialog[data-oe-inline] #cf-name { flex:1 1 100% }
+  #cf-dialog[data-oe-inline] .cf-price { grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) }
+}

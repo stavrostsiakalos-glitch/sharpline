@@ -19,10 +19,15 @@
     const pending=new Map(),latest=new Map();
     let scope,started,away=false,saved=[],pin=null;
     const toolsHeight=()=>tools&&getComputedStyle(tools).position==='sticky'?tools.offsetHeight:0;
-    const edge=()=>board.getBoundingClientRect().top+toolsHeight();
+    // On small screens the document scrolls, while the desktop list has its own rail.
+    const documentFlow=()=>getComputedStyle(board).overflowY==='visible';
+    const offset=()=>documentFlow()?Math.max(0,-board.getBoundingClientRect().top):board.scrollTop;
+    const edge=()=>documentFlow()?Math.max(0,board.getBoundingClientRect().top):board.getBoundingClientRect().top+toolsHeight();
+    const shift=dy=>{if(documentFlow())window.scrollBy(0,dy);else board.scrollTop+=dy};
+    const resetOffset=()=>{if(documentFlow()){if(offset())window.scrollBy(0,-offset())}else board.scrollTop=0};
     const find=id=>rows.querySelector('.mcard[data-id="'+id+'"]')?.parentElement;
     function anchors(){
-      if(board.scrollTop<6)return [];
+      if(offset()<6)return [];
       const cards=rows.querySelectorAll('.match-row');
       if(!cards.length)return [];
       const top=edge();
@@ -41,8 +46,8 @@
     }
     function show(){
       if(!board.clientHeight)return;
-      if(board.scrollTop<6)pending.clear();
-      const inset=toolsHeight(),top=board.getBoundingClientRect().top+inset;
+      if(offset()<6)pending.clear();
+      const inset=toolsHeight(),top=edge();
       for(const [id,node] of pending){
         if(!node||node.getBoundingClientRect().top>=top-3)pending.delete(id);
       }
@@ -61,11 +66,12 @@
       const first=[...pending.values()].find(node=>node&&node.isConnected);
       pending.clear();
       if(first){
-        board.scrollTop+=first.getBoundingClientRect().top-edge();
+        shift(first.getBoundingClientRect().top-edge());
         first.querySelector('.mcard')?.focus({preventScroll:true});
-      }else board.scrollTop=0;
+      }else resetOffset();
       show();
     });
+    globalThis.addEventListener?.('scroll',()=>{if(pending.size&&documentFlow())show()},{passive:true});
     board.addEventListener('scroll',()=>{if(pending.size)show()},{passive:true});
     board.addEventListener('click',e=>{
       // Save before opening the match hides the mobile board (display:none).
@@ -86,7 +92,7 @@
       const fresh=new Set(),observed=new Set();
       const canNotify=moveMode==='drops'&&filter!=='history'&&!snapshotFailures;
       if(!reading||!canNotify)pending.clear();
-      if(!hidden&&reset)board.scrollTop=0;
+      if(!hidden&&reset)resetOffset();
       away=hidden;
 
       function track(list){
@@ -98,7 +104,8 @@
         if(largestDropsFirst()){
           // Largest-first ordering is resolved by listPage after this hook.
           // Reserve space near the end without running that expensive sort twice.
-          if(board.scrollHeight-board.scrollTop-board.clientHeight<board.clientHeight)
+          const height=documentFlow()?window.innerHeight:board.clientHeight;
+          if(board.scrollHeight-offset()<2*height)
             dropLimit+=90;
         }else if(index>=dropLimit-1)dropLimit+=90*Math.ceil((index+2-dropLimit)/90);
       }
@@ -125,7 +132,7 @@
           for(const [id,node] of order)pending.set(id,node);
         }
         if(board.clientHeight){
-          if(reset)board.scrollTop=0;
+          if(reset)resetOffset();
           else if(reading){
             // A pinned or promoted anchor may itself have jumped to the front.
             // In that case retain a neighbouring match at the same offset.
@@ -133,7 +140,7 @@
             for(const ref of [...stable,...refs]){
               const node=find(ref.id);
               if(!node)continue;
-              board.scrollTop+=node.getBoundingClientRect().top-edge()-ref.delta;
+              shift(node.getBoundingClientRect().top-edge()-ref.delta);
               break;
             }
           }

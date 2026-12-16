@@ -284,12 +284,13 @@
   sportPicker.open=false;
   const value=JSON.stringify(snapshot());
   loadNames(saved.find(r=>JSON.stringify(r.value)===value)?.name);
-  drawer.showModal();
+  if(drawer.hasAttribute('data-oe-inline'))drawer.show();else drawer.showModal();
   sync(true);
   drawer.querySelector('.cf-body').scrollTop=0;
   $('filt').setAttribute('aria-expanded','true');
  }
  drawer.onclose=()=>{
+  if(drawer.open)return;
   panel.hidden=true;
   $('filt').setAttribute('aria-expanded','false');
  };

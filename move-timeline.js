@@ -184,8 +184,8 @@ globalThis.moveTimeline=(()=>{
       }));
       menu.value=groups.has(chosen)?chosen:groups.keys().next().value;
       body.replaceChildren(menu,view.list,node('p',label(
-        'Ώρα Ελλάδας · Δείχνουμε τη σειρά καταγραφής στο SharpLine. Οι πηγές ανανεώνονται σε διαφορετικές στιγμές.',
-        'Athens time · Ordered by capture in SharpLine. Sources refresh at different times.')));
+        'Ώρα Ελλάδας · Δείχνουμε τη σειρά καταγραφής στο OddsEdit. Οι πηγές ανανεώνονται σε διαφορετικές στιγμές.',
+        'Athens time · Ordered by capture in OddsEdit. Sources refresh at different times.')));
     }
     paint(view);
   }

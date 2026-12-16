@@ -487,9 +487,15 @@ function lock(remove=true){
  sessionKey='';lastModel='';lastUpdate=0;sync.clear();board.clear();clearReport();redraw();
  window.dispatchEvent(new Event('sl-results-locked'));
 }
+function syncBadges(result,base){
+ if(lastModel===result.asOf)return;
+ board.update({rows:base.filter(x=>x.origin==='board'&&x.r),settle});
+ lastModel=result.asOf;redraw();
+}
 async function refresh({background=false,force=false,manual=false}={}){
  const key=manual?$('password').value.trim():sessionKey||getKey();
- if(!key){$('unlock').hidden=false;return}
+ if(!key){board.status('locked');$('unlock').hidden=false;return}
+ board.status('loading');
  const request=++seq;
  if(!background)$('message').textContent=slText('Ανανέωση…');
  try{
@@ -501,10 +507,7 @@ async function refresh({background=false,force=false,manual=false}={}){
   }
   lastUpdate=Date.now();
   const base=prematchRows(res.rows);
-  if(lastModel!==res.asOf){
-   board.update({rows:base.filter(x=>x.origin==='board'&&x.r),settle});
-   lastModel=res.asOf;redraw();
-  }
+  syncBadges(res,base);
   if(background)return;
   data={...res,retrieved:new Date(res.asOf).toLocaleTimeString(slLocale,{timeZone:'Europe/Athens'})};
   historyRows=decorate(base);boardRows=historyRows.filter(x=>x.origin==='board');
@@ -515,7 +518,7 @@ async function refresh({background=false,force=false,manual=false}={}){
  }catch(e){
   if(request!==seq||e?.name==='AbortError')return;
   const locked=e?.message==='locked';
-  if(locked)lock();
+  if(locked)lock();else board.status('retry');
   if(!background||locked)$('message').textContent=locked?slText('Ο κωδικός δεν αναγνωρίστηκε.'):slText('Αδυναμία σύνδεσης. Δοκίμασε ξανά.');
  }
 }
@@ -527,6 +530,7 @@ window.scoreHistory=async function({manualKey='',force=false}={}){
   const result=await sync.load(key,{force:force||!!manualKey});
   if(manualKey)sessionKey=key;
   const list=prematchRows(result.rows).filter(x=>x.origin==='board');
+  syncBadges(result,list);
   return {at:result.asOf,rows:decorate(list).map(x=>({...x,points:finalPoints(x),choice:pick(x)}))};
  }catch(e){
   if(e?.message==='locked'){lock();return null}
@@ -551,7 +555,14 @@ $('allLeagues').onclick=()=>{
  (link||$('league')).focus();
 };
 for(const id of [...fields,'paceFilter','by','same','aMin'])$(id).onchange=()=>render();
-dialog.onclose=clearReport;
+dialog.onclose=()=>{
+ if(dialog.open)return;
+ clearReport();
+ if(!lastModel){
+  board.status(sessionKey||getKey()?'loading':'locked');
+  if(sessionKey||getKey())auto();
+ }
+};
 function auto(){
  if(document.hidden)return;
  if(dialog.open&&!$('aLeagues').hidden){
@@ -565,5 +576,6 @@ window.addEventListener('storage',e=>{
  }
 });
 document.addEventListener('visibilitychange',auto);
+if(getKey())board.status('loading');
 setTimeout(auto,2200);setInterval(auto,60000);
 })();

@@ -341,7 +341,7 @@
    current=null;
    if(location.hash==='#prices')history.replaceState(history.state,'',location.pathname+location.search+prior);
   };
-  dialog.showModal();load();
+  globalThis.oePage(dialog,'prices');load();
  }
  function route(){
   if(location.hash==='#prices'){open();return}
@@ -353,7 +353,7 @@
  window.marketDirectory.same=same;
  const menu=document.querySelector('#world .wModes');
  if(menu){
-  const b=button(menu,t('Τιμές','Prices'),open);b.id='browse-offers';b.setAttribute('aria-haspopup','dialog');
+  const b=button(menu,t('Τιμές','Prices'),()=>{location.hash='prices'});b.id='browse-offers';
  }
  window.addEventListener('hashchange',route);
  route();

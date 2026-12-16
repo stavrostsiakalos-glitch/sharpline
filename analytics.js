@@ -347,12 +347,12 @@ function show(p){
  if(!dialog.open){
   returnHash=/^#(analytics|statistics)/.test(location.hash)?'':location.hash;
   if(returnHash.startsWith('#match/')&&cur!==fixture?.id){fixture=null;$('aQuery').value='';}
-  dialog.showModal();
+  globalThis.oePage(dialog,'analytics');
  }
  page=key;
  for(const [name,id] of Object.entries(pages))$(id).hidden=name!==key;
  for(const b of dialog.querySelectorAll('[data-page]'))b.setAttribute('aria-pressed',String(b.dataset.page===key));
- if(!returnHash)history.replaceState(history.state,'','#analytics'+(key==='coverage'?'':'/'+key));
+ if(!returnHash||location.hash.startsWith('#analytics'))history.replaceState(history.state,'','#analytics'+(key==='coverage'?'':'/'+key));
  dialog.scrollTop=0;
  if(key==='leagues')window.refreshLeagueStats();
  else if(key==='coverage'){

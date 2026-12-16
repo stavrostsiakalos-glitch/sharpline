@@ -93,7 +93,7 @@ const matchInsights=(()=>{
       const values=element('dl');
       for(const [title,value] of [
         [slText('Ώρα πηγής'),source===null?'—':shownTime(source)],
-        [slText('Καταγραφή SharpLine'),recorded===null?'—':shownTime(recorded)],
+        [slText('Καταγραφή OddsEdit'),recorded===null?'—':shownTime(recorded)],
         [slText('Διαφορά'),duration(delay)]
       ]){
         const cell=element('div');
@@ -103,7 +103,7 @@ const matchInsights=(()=>{
       item.append(values);
       list.append(item);
     }
-    target.replaceChildren(list,element('p',slText('Ώρα Ελλάδας. Η διαφορά μετρά τον χρόνο από την τιμή της πηγής μέχρι την καταγραφή της στο SharpLine.')));
+    target.replaceChildren(list,element('p',slText('Ώρα Ελλάδας. Η διαφορά μετρά τον χρόνο από την τιμή της πηγής μέχρι την καταγραφή της στο OddsEdit.')));
     if(results.some(r=>r.source===null))target.append(element('p',slText('Η παύλα σημαίνει ότι δεν υπάρχει επιβεβαιωμένη ώρα.')));
   }
 

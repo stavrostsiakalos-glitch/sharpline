@@ -287,6 +287,7 @@ async function loadHistory(expanded=false) {
       paint();
       if (desk.observer) desk.observer.disconnect();
       desk.observer=new ResizeObserver(paint); desk.observer.observe(canvas);
+      globalThis.OEChart?.attach(canvas, points, start, end, events);
     }
     draw();
   } catch { if(rev===desk.history && area.isConnected) area.textContent=slText('Δεν φορτώθηκε το ιστορικό. Δοκίμασε ξανά αλλάζοντας διάστημα.'); }
