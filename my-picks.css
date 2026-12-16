@@ -1,0 +1,12 @@
+/* Each primary control is a sibling of the match link, never nested in it. */
+#rows .my-picks{display:flex;flex-wrap:wrap;gap:4px 7px;grid-column:1/-1}
+#rows .match-row>.my-picks{padding:4px 12px 6px;border-bottom:1px solid var(--line2)}
+#rows .match-row:has(>.my-picks) .mcard{margin-bottom:0}
+#rows .my-pick{background:var(--panel);color:var(--muted);border:1px solid var(--line);
+ border-radius:7px;cursor:pointer;font:550 11px/1.35 var(--sans);font-variant-numeric:tabular-nums;
+ min-height:30px;max-width:100%;padding:4px 8px;overflow-wrap:anywhere}
+#rows .my-pick[aria-pressed=true],#rows .my-pick:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
+#rows .my-pick span{color:var(--accent);font-weight:700}
+#my-pick-status{position:fixed;inset:auto 12px 24px;z-index:2000;width:fit-content;max-width:calc(100vw - 24px);
+ margin:auto;border-radius:8px;padding:10px 14px;background:var(--warn-bg);color:var(--warn);font:550 13px/1.4 var(--sans)}
+@media(pointer:coarse){#rows .my-pick{min-height:40px}}

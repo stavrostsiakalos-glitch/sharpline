@@ -1,4 +1,8 @@
 /* Keep the selected price path above a compact, noninteractive comparison. */
+#rows .prematch-evidence{
+  margin:0 12px 7px;color:var(--muted);font:500 11px/1.35 var(--sans);font-variant-numeric:tabular-nums
+}
+#rows .prematch-evidence strong{font-weight:620;color:var(--accent)}
 #rows .drop-highlights{
   container-type:inline-size;
   margin:2px 13px 10px;padding-top:7px;border-top:1px solid var(--line2);

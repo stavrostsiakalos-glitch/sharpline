@@ -42,9 +42,11 @@ test('the market closure button and heading share one Greek and one English labe
 test('all dynamic labels and placeholders have English entries',()=>{
  const {ctx}=page('https://example.test/?lang=en',{setItem(){},getItem(){}});
  const html=read('index.html');
- for(const [,name] of html.matchAll(/src="\.\/([^"]+\.js)"/g)){
+ for(const [,name] of html.matchAll(/src="\.\/([^"?]+\.js)(?:\?[^"]*)?"/g)){
   if(name==='language.js')continue;
   for(const [,key] of read(name).matchAll(/slText\('([^']+)'\)/g))assert.doesNotMatch(ctx.slText(key),/[\u0370-\u03ff]/,key);
  }
  for(const [,t] of html.matchAll(/(?:placeholder|title|aria-label)="([^"]+)"/g))assert.doesNotMatch(ctx.slText(t),/[\u0370-\u03ff]/,t);
+ const report=html.split('<section id="aLeagues"')[1].split('</section>')[0];
+ for(const [,t] of report.matchAll(/>([^<>]+)</g))assert.doesNotMatch(ctx.slText(t.trim()),/[\u0370-\u03ff]/,t);
 });

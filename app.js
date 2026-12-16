@@ -692,7 +692,8 @@ function syncRowNodes(el,entries){
   const existing=new Map([...el.children].map(node=>[node.boardKey,node]));
   const focused=document.activeElement;
   const panel=focused?.closest?.('#rows details');
-  const focusedRow=panel?.closest('.match-row')?.boardKey;
+  const pick=focused?.dataset?.pickId;
+  const focusedRow=(pick?focused:panel)?.closest('.match-row')?.boardKey;
   let restoreFocus=null;
   let previous=null;
   for(const [key,markup] of entries){
@@ -702,6 +703,8 @@ function syncRowNodes(el,entries){
       const replacement=template.content.firstElementChild;
       replacement.boardKey=key;replacement.boardMarkup=markup;
       if(node){
+        const meta=replacement.querySelector('.pm-context');
+        if(meta&&meta.dataset.pmKey===node.querySelector('.pm-context[open]')?.dataset.pmKey)meta.open=true;
         const extra=replacement.querySelector('.drop-extra');
         if(extra&&node.querySelector('.drop-extra[open]'))extra.open=true;
         // A price update can change the order of markets, or which one leads.
@@ -719,8 +722,10 @@ function syncRowNodes(el,entries){
     }
     const place=previous?previous.nextElementSibling:el.firstElementChild;
     if(node!==place)el.insertBefore(node,place);
-    if(key===focusedRow){
-      const target=panel.dataset.market?
+    if(key===focusedRow&&pick){
+      restoreFocus=[...node.querySelectorAll('[data-pick-id]')].find(btn=>btn.dataset.pickId===pick);
+    }else if(key===focusedRow){
+      const target=panel.dataset.pmKey?node.querySelector('.pm-context'):panel.dataset.market?
         [...node.querySelectorAll('.book-more')].find(d=>d.dataset.market===panel.dataset.market):
         node.querySelector('.drop-extra');
       restoreFocus=target?.querySelector(focused.classList.contains('book-list')?'.book-list':'summary');
@@ -736,6 +741,7 @@ function renderRows(notify=false,keepPosition=notify){
   finally{globalThis.classicFilters?.sync()}
 }
 function renderBoardPage(notify,keepPosition){
+  globalThis.prematchBoard?.sync();
   globalThis.wideDropRows?.refresh?.();
   globalThis.dropMarketFilter?.sync();
   if(minimumDropBooks()===1&&!totalDropMode()&&!cardOddsActive())return paintRows(notify,keepPosition);
@@ -754,7 +760,9 @@ function paintRows(notify,keepPosition){
   const arrivalFrame=globalThis.pauseView?.active?null:globalThis.boardArrivals?.capture(boardScope(true));
   const focusedCard=document.activeElement?.closest?.('#rows .mcard')?.dataset.id;
   const focusedPin=document.activeElement?.dataset.pinId;
-  const list=visible().map(e=>{
+  const top=globalThis.prematchBoard;
+  const eligible=visible();
+  const list=(top?.active()?eligible.filter(e=>top.accepts(e,featuredDrop(e,boardAlerts(e)))):eligible).map(e=>{
     const lead=boardAlerts(e)[0], quiet=lead?null:historicFixture(e,filter==='pre'?'pre':null);
     return {e,signal:!!lead,ts:Date.parse(lead?.ts||quiet?.ts)||0};
   }).sort((a,b)=>Number(pinnedMatch(b.e))-Number(pinnedMatch(a.e)) ||
@@ -781,7 +789,7 @@ function paintRows(notify,keepPosition){
       arrivalFrame?.restore();
       return;
     }
-    syncRowNodes(el,[['notice',scoped?monitorNotice(monitored):`<div class="empty"><strong>${slText('Δεν βρέθηκαν αγώνες με αυτά τα φίλτρα.')}</strong></div>`]]);
+    syncRowNodes(el,[['notice',scoped&&!top?.active()?monitorNotice(monitored):`<div class="empty"><strong>${slText('Δεν βρέθηκαν αγώνες με αυτά τα φίλτρα.')}</strong></div>`]]);
     attachQuietAction(el);arrivalFrame?.restore();
     return;
   }
@@ -797,6 +805,10 @@ function paintRows(notify,keepPosition){
     const countLabel=preview?preview.markets+' '+(preview.markets===1?slText('αγορά'):slText('αγορές')):
       motionCount?motionCount+' '+(motionCount===1?slText('κίνηση'):slText('κινήσεις')):slText('Σε παρακολούθηση');
     const shown=alerts.slice(0,1), more=alerts.length-shown.length;
+    const primary=preview?.primary??alerts[0];
+    const compact=preview?.summary??shown.map(a=>alertLine(a,true,e)).join('');
+    const decorated=priceDrop&&top?top.decorate(e,primary,compact):compact;
+    const context=priceDrop&&top?top.extra(e,primary):'';
     const display=displayFixture(alerts[0]?.fixtureSnapshot||(!alerts.length && historicFixture(e,filter==='pre'?'pre':null)?.fixtureSnapshot)||e);
     const pinned=pinnedMatch(e);
     const section=pinned?slText('Καρφιτσωμένοι αγώνες'):'';
@@ -809,9 +821,9 @@ function paintRows(notify,keepPosition){
         <div class="mteams">${sportIcon(display.sport)}${escapeText(display.home)} — ${escapeText(display.away)}</div>
         <div class="mmeta"><span class="sr-only">${escapeText(sportNames[display.sport]||display.sport)} · </span>${escapeText(display.league)} ${nbooks?' · '+nbooks+(nbooks===1?` ${slText('στοιχηματική')}`:` ${slText('στοιχηματικές')}`)+` ${priceDrop?slText('με πτώση'):slText('με κίνηση')}`:''}</div>
       </div>
-      <div class="alist">${preview?.summary??shown.map(a=>alertLine(a,true,e)).join('')}${lineSummary(e,relatedLine)}${!preview&&more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
+      <div class="alist">${decorated}${lineSummary(e,relatedLine)}${!preview&&more>0?`<div class="amore">+${more} ${slText('ακόμα')}</div>`:''}</div>
     </div><button type="button" class="match-pin" data-pin-id="${e.id}" aria-pressed="${pinned}" title="${pinned?slText('Ξεκαρφίτσωμα'):slText('Καρφίτσωμα')} ${slText('αγώνα')}"
-      aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button>${preview?.extra||''}</div>`]);
+      aria-label="${slText('Καρφίτσωμα αγώνα')} ${escapeText(e.home)} — ${escapeText(e.away)}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="m15 3 6 6-3 1-3 4v3l-2 2-4-4-5 5-1-1 5-5-4-4 2-2h3l4-3z"/></svg></button>${context}${preview?.extra||''}</div>`]);
   }
   if(worldOn()&&list.length>dropLimit)entries.push(['more-drops',`<button class="fbtn" id="showMoreDrops">${slText('Περισσότερες πτώσεις')} · +${Math.min(90,list.length-dropLimit)}</button>`]);
   syncRowNodes(el,entries);attachQuietAction(el);connectDropPages(el);pricePaths.watch(el);linePaths.watch(el);
@@ -1123,7 +1135,7 @@ function boardScope(forScroll=false){
   const settings=JSON.stringify([filter,sportScope(),searchText,moveMode,worldOn(),F,minimumDropBooks(),
     confirmedOnly,includeQuiet,includeLineOnly,nextHourActive(),favoritesOnly,forScroll?null:[...pinnedIds],
     (favoritesOnly||F.lowerLeagues)&&leagueLists.snapshot(),document.getElementById('sudden-only').checked,
-    document.getElementById('drop-order').value]);
+    document.getElementById('drop-order').value,globalThis.prematchBoard?.active()?document.getElementById('sl-top-filter')?.value:'']);
   let hash=2166136261;
   for(let i=0;i<settings.length;i++)hash=Math.imul(hash^settings.charCodeAt(i),16777619);
   return String(hash);

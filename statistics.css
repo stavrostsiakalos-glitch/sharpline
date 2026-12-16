@@ -24,15 +24,18 @@
 @media(max-width:680px){#slStats .tools,#slStats .summary{grid-template-columns:repeat(2,minmax(0,1fr))}#viewStats{font-size:11px}.board-heading{gap:6px}}
 
 
-/* Alert results stay scoped to the chosen sport. */
+/* Pre-match results stay scoped to the chosen sport. */
 #slStats .sportRange,#slStats .statsBreakdown{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #slStats #sportTabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 #slStats #sportTabs button{background:transparent;display:flex;align-items:center;gap:7px;line-height:1.35;padding:7px 10px}
 #slStats #sportTabs span{font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted)}
 #slStats #sportTabs button[aria-pressed=true]{border-color:var(--accent-line);color:var(--accent);background:var(--accent-soft)}
 #slStats #sportTabs button[aria-pressed=true] span{color:inherit}
-#slStats #report .tools label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;line-height:1.3}
 #slStats #report .tools select{width:100%;text-overflow:ellipsis}
+#slStats #report .summary small{letter-spacing:0;font-size:11px}
+#slStats #report .summary b{font-variant-numeric:tabular-nums}
+#slStats #report #sportCountLabel{margin:0 0 0 auto}
+#slStats #report .sportRange{justify-content:flex-start}
 #slStats .statsBreakdown label{font-size:13px;color:var(--muted);min-width:0;max-width:100%}
 #slStats .statsBreakdown select{margin-left:3px;max-width:100%}
 #slStats .paceInfo b{display:inline;font:650 13px var(--sans);margin-right:5px;letter-spacing:normal}
@@ -42,21 +45,47 @@
 #slStats td.sudden:before{background:var(--warn)}
 #slStats td.gradual:before{background:var(--you)}
 #slStats td.unknown{color:var(--muted)}
-#slStats #statsTable.comparePace td:nth-child(2) .aFlag{display:block;width:fit-content;margin:2px 0 0 auto}
-@media(max-width:860px){
+#slStats #statsTable td:nth-child(2) .aFlag{display:block;width:fit-content;margin:2px 0 0 auto}
+#slStats #report :is(td,th){padding:9px 6px}
+#slStats #report th{white-space:normal;font-size:12px;line-height:1.3}
+#slStats #report #matrix td:first-child{white-space:normal;overflow-wrap:anywhere;min-width:145px}
+#slStats #report .leagueLink{background:transparent;color:var(--accent);border:0;text-align:left;overflow-wrap:anywhere;padding:6px 0;line-height:1.4}
+#slStats #report .leagueLink:hover{text-decoration:underline}
+#slStats #report .leagueLink:after{content:' ›';font-weight:bold}
+#slStats #statsDetails{border-block:1px solid var(--line);scroll-margin-top:70px;margin:12px 0}
+#slStats #statsDetails[open]{padding-bottom:12px}
+#slStats #detailCount{color:var(--accent);overflow-wrap:anywhere}
+#slStats #report #historyTable :is(td,th):nth-child(-n+3){text-align:left}
+#slStats #report #history td{white-space:normal;overflow-wrap:anywhere}
+#slStats #report #history small{display:block;color:var(--muted);font:500 11px/1.35 var(--sans);letter-spacing:normal;margin-top:3px}
+#slStats #report #history .outcome{font-weight:650;min-width:92px}
+#slStats #report #history .outcome small{color:inherit;font-weight:600}
+#slStats #report #history td:nth-child(1){min-width:90px}
+#slStats #report #history td:nth-child(2){min-width:135px}
+#slStats #report #history td:nth-child(3){min-width:115px}
+#slStats #report #history td:nth-child(5){white-space:nowrap}
+#slStats #report #history td:nth-child(6){min-width:74px}
+#slStats #report #history td:nth-child(7){min-width:90px}
+@media(max-width:900px){
  #slStats #sportTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  #slStats #sportTabs button{justify-content:space-between;text-align:left;font-size:12px;gap:3px;padding:7px}
  #slStats .statsBreakdown label{flex:1 1 43%}
  #slStats .statsBreakdown{align-items:flex-end}
  #slStats .statsBreakdown select{width:100%;margin:4px 0 0;text-overflow:ellipsis}
- #slStats .scroll:has(.comparePace){max-height:none;overflow:visible}
- #slStats #statsTable.comparePace,#slStats #statsTable.comparePace #matrix{display:block}
- #slStats .comparePace thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- #slStats .comparePace tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:7px 3px;padding:10px 0;border-bottom:1px solid var(--line)}
- #slStats .comparePace #matrix td{white-space:normal;text-align:left;line-height:1.35;font-size:13px;font-variant-numeric:tabular-nums;border:0;padding:0;background:none}
- #slStats .comparePace td:nth-child(1){grid-column:span 2;align-self:center}
- #slStats .comparePace #matrix td:nth-child(2){grid-column:span 2;text-align:right;font-size:12px}
- #slStats .comparePace td:nth-child(n+2):before{content:attr(data-label);display:block;font-size:10px;color:var(--muted);margin-bottom:2px}
- #slStats .comparePace td[colspan]{grid-column:1/-1}
+ #slStats #report .scroll{max-height:55dvh}
+ #slStats #report :is(table:not([hidden]),tbody){display:block}
+ #slStats #report thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #slStats #report tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:start;gap:8px 5px;padding:13px 0;border-bottom:1px solid var(--line)}
+ #slStats #report :is(#matrix,#history) tr td:nth-child(n){grid-column:span 2;min-width:0;white-space:normal;text-align:left;line-height:1.35;font-size:13px;overflow-wrap:anywhere;border:0;padding:0;background:none}
+ #slStats #report #matrix tr td:first-child,#slStats #report #matrix tr td:nth-child(2){grid-column:span 3;align-self:center}
+ #slStats #report #matrix tr td:nth-child(2){text-align:right;font-size:12px}
+ #slStats #report #matrix tr td[colspan]{grid-column:1/-1}
+ #slStats #report #matrix td:nth-child(n+2):before,#slStats #report #history td:before{content:attr(data-label);display:block;font:500 11px/1.3 var(--sans);color:var(--muted);margin-bottom:2px}
+ #slStats #report #history tr td:nth-child(2){order:-2;grid-column:span 4;font-weight:600}
+ #slStats #report #history tr td:nth-child(4){order:-1;text-align:right}
+ #slStats #report #history tr td:nth-child(3){grid-column:span 2}
+ #slStats #report #history tr td:nth-child(8){order:1}
+ #slStats #report #history tr td:first-child{order:1}
+ #slStats #report #history tr td:nth-child(7){order:1}
 }
 

@@ -1,0 +1,42 @@
+#rows .pattern-tags.pm-fallback{margin:0 12px 7px}
+#rows .pattern-tags .pm-top{
+ display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap;
+ font:650 10px/1.35 var(--sans);font-variant-numeric:tabular-nums;padding:2px 6px;
+ color:var(--warn);background:var(--warn-bg);border-radius:5px;
+ border:1px solid color-mix(in srgb,currentColor 32%,transparent)
+}
+#rows .pattern-tags .pm-price{color:var(--you);background:color-mix(in srgb,var(--you) 10%,transparent)}
+#rows .pattern-tags .pm-top:hover{border-color:currentColor}
+#rows .pattern-tags .pm-top:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#rows .match-row:has(>.pm-context) .mcard{margin-bottom:0}
+#rows .pm-context{border-bottom:1px solid var(--line2);font:500 11.5px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+#rows .pm-context summary{padding:5px 12px;color:var(--muted);font-weight:550;cursor:pointer}
+#rows .pm-context summary:hover,#rows .pm-context[open] summary{background:var(--panel2)}
+#rows .pm-context .pm-positive{color:var(--accent)}
+#rows .pm-context .pm-negative{color:var(--live)}
+#rows .pm-context .pm-small,#rows .pm-context .pm-few{color:var(--warn)}
+#rows .pm-context>div{padding:5px 12px 9px;color:var(--muted)}
+#rows .pm-context p{margin:3px 0 0;overflow-wrap:anywhere}
+#rows .pm-context .pm-metrics{font-weight:600;color:var(--text)}
+#rows .pm-plot{display:block;width:100%;height:62px;margin:6px 0}
+#sl-top-filter[hidden]{display:none}
+#cf-quick #match-search{min-width:0}
+#cf-quick #sl-top-filter{
+ margin-left:6px;min-width:0;flex:0 0 124px;padding:0 5px;
+ background:var(--panel2);color:var(--muted);border:1px solid var(--line);
+ border-radius:7px;cursor:pointer;font:600 12px var(--sans)
+}
+#cf-quick #sl-top-filter:has(option:checked:not([value=""])){
+ color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)
+}
+#sl-top-filter option{color:var(--text);background:var(--panel)}
+@media(max-width:425px){
+ #cf-quick #sl-top-filter{flex-basis:108px;padding:0 2px;font-size:11px}
+ #cf-quick:has(#sl-top-filter:not([hidden])) #cf-next-hour{padding:0 6px;font-size:11px}
+ #cf-quick:has(#sl-top-filter:not([hidden])) #cf-next-hour svg{display:none}
+}
+@media(max-width:339px){
+ #cf-quick{flex-wrap:wrap;row-gap:5px}
+ #cf-quick #match-search{min-width:115px}
+ #cf-quick #sl-top-filter{flex-grow:1;margin-left:0}
+}
