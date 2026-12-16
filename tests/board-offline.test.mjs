@@ -34,7 +34,9 @@ function setup(){
       async range(start,end){
         reads.push(table);
         if(fail.has(table))throw new Error(table+' timeout');
-        return {data:(await data[table]).slice(start,end+1)};
+        const rows=await data[table];
+        if(table==='v_board_signals'&&ctx.signalPage)return ctx.signalPage(rows,start,end);
+        return {data:rows.slice(start,end+1)};
       },
       then(resolve,reject){return Promise.resolve(ctx.missing).then(resolve,reject);}
     })},
@@ -73,6 +75,61 @@ test('A failed initial snapshot cannot be replaced with just the ten-minute feed
   assert.equal(c.signalsBy[7].length,1);
   assert.equal(c.movesBy[7].length,1);
   assert.equal(c.element('rows').textContent,undefined);
+});
+
+test('Busy twelve-hour boards read at most three pages at once and publish in order at either server cap',async()=>{
+  for(const cap of [500,1000]){
+    const c=setup(),rows=Array.from({length:21772},(_,i)=>({id:i+1,event_id:7,ts_now:'2026-12-12T21:40:00Z'}));
+    c.data.v_board_signals=rows;
+    let active=0,peak=0,requests=0;
+    c.signalPage=async(all,start,end)=>{
+      requests++;
+      peak=Math.max(peak,++active);
+      await settle();
+      if(start===cap)await settle();
+      active--;
+      return {data:all.slice(start,Math.min(start+cap,end+1)),count:start?null:all.length};
+    };
+    await c.load();await settle();
+    assert.equal(c.archiveSnapshotReady,true);
+    assert.equal(peak,3);
+    assert.equal(requests,Math.ceil(rows.length/cap));
+    assert.deepEqual(Array.from(c.signalsBy[7],r=>r.id),rows.map(r=>r.id));
+    assert.equal(c.timers.size,0);
+  }
+});
+
+test('A later signal page error keeps the previous complete board and aborts its siblings',async()=>{
+  const c=setup();await c.load();await settle();
+  const stamp=c.lastSnapshot;
+  c.advance(30000);
+  c.signalPage=async(_,start)=>start===1000?{error:new Error('failed page')}:
+    {data:Array.from({length:1000},(_,i)=>({id:i+start+100,event_id:7})),count:4000};
+  await c.checkUpdates();
+  assert.equal(c.signals.v_board_signals.aborted,true);
+  assert.equal(c.lastSnapshot,stamp);
+  assert.deepEqual(Array.from(c.signalsBy[7],r=>r.id),[20]);
+  assert.equal(c.element('board-warning').hidden,false);
+  assert.equal(c.timers.size,0);
+});
+
+test('A moving snapshot can finish after twelve seconds but cannot extend past thirty',async()=>{
+  for(const finish of [true,false]){
+    const c=setup(),waiting=[];
+    c.signalPage=(_,start)=>new Promise(resolve=>{
+      const done=()=>resolve({data:[{id:start+1,event_id:7}],count:4});
+      if(start)waiting.push(done);else done();
+    });
+    const task=c.load();await settle();
+    c.advance(10000);waiting[0]();await settle();
+    c.advance(10000);waiting[1]();await settle();
+    assert.equal(c.loading,true);
+    if(finish)waiting[2]();else c.advance(10000);
+    await task;await settle();
+    assert.equal(c.archiveSnapshotReady,finish);
+    assert.equal(c.signals.v_board_signals.aborted,!finish);
+    assert.equal(c.timers.size,0);
+  }
 });
 
 test('A failed later snapshot retains the last complete board, timestamp and cursor',async()=>{

@@ -1217,13 +1217,19 @@ function boardScope(forScroll=false){
   return String(hash);
 }
 // Only race reads, never state updates. Some clients can stay pending even after abort().
-async function boardRead(read,timeout=12000){
+async function boardRead(read,timeout=12000,maxTime=timeout){
   const controller=new AbortController();
-  let timer;
+  const until=Date.now()+maxTime;
+  let timer,progress;
   const deadline=new Promise((_,reject)=>{
-    timer=setTimeout(()=>reject(new Error('Board read timed out')),timeout);
+    progress=()=>{
+      if(controller.signal.aborted)return;
+      clearTimeout(timer);
+      timer=setTimeout(()=>reject(new Error('Board read timed out')),Math.min(timeout,Math.max(0,until-Date.now())));
+    };
+    progress();
   });
-  try{return await Promise.race([read(controller.signal),deadline]);}
+  try{return await Promise.race([read(controller.signal,progress),deadline]);}
   catch(error){controller.abort();throw error;}
   finally{clearTimeout(timer);}
 }
@@ -1312,11 +1318,48 @@ async function refreshPairs(){
 // The full schedule can contain source IDs outside the board window.
 // Only load the group the user opens, and re-check its identity in indexMatches.
 const scheduleIds=new Map();
-async function readWholeBoard(signal,now,cutoff,target){
+// On busy evenings the 12 h view exceeds 20,000 signals. Keep a single
+// time ceiling across pages, and publish only after every page succeeds.
+async function readBoardSignals(signal,progress){
+  const query=(options)=>sb.from('v_board_signals').select('*',options)
+    .order('ts_now',{ascending:false}).order('id').abortSignal(signal);
+  const {data:first,count,error}=await query({count:'exact'}).range(0,999);
+  if(error)throw error;
+  if(signal.aborted)throw new Error('Board read cancelled');
+  // Some proxies omit Content-Range. Keep the existing uncapped pager if
+  // we cannot determine the total or the server's actual page size.
+  if(!Number.isSafeInteger(count)){
+    if(first.length<500)return first;
+    return boardPages(signal,()=>sb.from('v_board_signals').select('*')
+      .order('ts_now',{ascending:false}).order('id'));
+  }
+  if(first.length>=count)return first;
+  if(!first.length)throw new Error('Missing first signal page');
+  const size=first.length,pages=[first],ceiling=first[0].ts_now;
+  let offset=size;
+  async function worker(){
+    while(offset<count){
+      if(signal.aborted)throw new Error('Board read cancelled');
+      const start=offset;
+      offset+=size;
+      const {data,error}=await query().lte('ts_now',ceiling).range(start,start+size-1);
+      if(error)throw error;
+      pages[start/size]=data;
+      progress?.();
+    }
+  }
+  await Promise.all([worker(),worker(),worker()]);
+  // Signals can leave the rolling view while we read it. Keep the newest
+  // occurrence of each ID even if the offset shifted between requests.
+  const unique=new Map();
+  for(const rows of pages)for(const row of rows)if(!unique.has(row.id))unique.set(row.id,row);
+  return [...unique.values()];
+}
+async function readWholeBoard(signal,now,cutoff,target,progress){
   const [ev,sg,mv,linkEvent,upcoming,incidentRows]=await Promise.all([
     boardPages(signal,()=>sb.from('events').select(EVENT_FIELDS).in('status',['pre','live','ended'])
       .gte('updated_at',new Date(now-15*60000).toISOString()).order('id')),
-    boardPages(signal,()=>sb.from('v_board_signals').select('*').order('ts_now',{ascending:false}).order('id')),
+    readBoardSignals(signal,progress),
     boardPages(signal,()=>rawQuery(cutoff).lte('ts',new Date(now).toISOString()).order('id')),
     target?boardRead(s=>sb.from('events').select(EVENT_FIELDS).eq('id',target).abortSignal(s).maybeSingle(),4000).catch(()=>null):null,
     boardPages(signal,()=>sb.from('events').select(EVENT_FIELDS).eq('status','pre')
@@ -1339,7 +1382,8 @@ async function load(){
   const target=linkedMatch || hashMatch();
   try{
     const now=Date.now(), cutoff=new Date(now-RAW_WINDOW).toISOString();
-    const {nextEvents,sg,mv,incidentRows,statuses}=await boardRead(signal=>readWholeBoard(signal,now,cutoff,target));
+    const {nextEvents,sg,mv,incidentRows,statuses}=await boardRead(
+      (signal,progress)=>readWholeBoard(signal,now,cutoff,target,progress),12000,30000);
     const nextSignals={}, nextMoves={}, nextIncidents={};
     for(const r of statuses)(nextIncidents[r.event_id]??=[]).push(r);
     for(const r of sg){
