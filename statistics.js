@@ -65,6 +65,8 @@ function setScore(sport,str,deciding){
   if(!points)return null;
   const hi=Math.max(...points),lo=Math.min(...points);
   const complete=target=>hi===target?lo<=target-2:hi>target&&hi-lo===2;
+  if(sport==='volleyball')return complete(deciding?15:25)?points:null;
+  if(sport==='badminton')return hi<=30&&(complete(21)||hi===30&&lo===29)?points:null;
   if(!tennis)return complete(11)?points:null;
   // Match tie-breaks can replace the final set after an even split.
   if(bracketed)return deciding&&complete(10)?points:null;
@@ -74,55 +76,87 @@ function setScore(sport,str,deciding){
 }
 function setWinner(sport,score){
   if(typeof score!=='string')return null;
-  const sets=score.split(','),wins=[0,0],max=sport==='tennis'?3:4;
+  const sets=score.split(','),wins=[0,0],max=sport==='table_tennis'?4:sport==='badminton'?2:3;
   if(sets.length<2||sets.length>2*max-1)return null;
   let winner;
   for(const [i,set] of sets.entries()){
-    const deciding=i===sets.length-1&&i>=2&&wins[0]===wins[1];
+    if(wins.includes(max))return null;
+    const deciding=sport==='volleyball'?i===4:i===sets.length-1&&i>=2&&wins[0]===wins[1];
     const points=setScore(sport,set.trim(),deciding);
     if(!points)return null;
     winner=points[0]>points[1]?0:1;
     wins[winner]++;
   }
+  if(sport==='volleyball'||sport==='badminton')return wins[winner]===max?wins:null;
   // A finished match must end with the eventual winner taking the last set.
   return wins[winner]>=2&&wins[winner]<=max&&wins[winner]>wins[1-winner]?wins:null;
 }
+// These are the exact primary matchWinner contracts in poll-moviodds/normalize.ts.
+// Cricket has no reliable home/away mapping. Other providers' periods and
+// alternate markets must not inherit these rules from a matching sport name.
+const matchWinners=new Set(['volleyball','badminton','handball','bandy','ice_hockey','baseball',
+  'american_football','australian_rules','rugby_union','rugby_league','darts','mma','esports','floorball','snooker']);
+const threeWay=new Set(['futbol','handball','bandy']);
+function gameWinner(s,r){
+  const final=pair(r.score);
+  if(!final||final[0]===final[1])return null;
+  if(s==='mma'){
+    if(final[0]+final[1]!==1)return null;
+    if(r.fight!=null&&r.fight.result!==(final[0]?'home':'away'))return null;
+  }
+  if(s==='esports'&&r.periods?.length){
+    // Match scores count maps, not rounds. A partial or contradictory map
+    // summary cannot establish the match winner.
+    const maps=[0,0];
+    for(const [i,map] of r.periods.entries()){
+      const rounds=pair(map?.score);
+      if(map?.name!=='Map '+(i+1)||!rounds||rounds[0]===rounds[1])return null;
+      maps[rounds[0]>rounds[1]?0:1]++;
+    }
+    if(maps.some((n,i)=>n!==final[i]))return null;
+  }
+  return final;
+}
 function score(x){
   const r=x.r,period=x.c[2];
-  if(!r)return null;
-  if(x.s==='futbol'){
-    if(r.periods!=null&&!Array.isArray(r.periods))return null;
+  // The private RPC supplies only finished results. Honor explicit status
+  // if present as well, even when an unfinished match carries a score.
+  if(!r||r.status!=null&&r.status!=='finished'||r.periods!=null&&!Array.isArray(r.periods))return null;
+  const overtime=r.ot||r.overtime||r.periods?.some(p=>/^(?:OT|ET|Overtime|Extra Time|Penalties)\b/i.test(p?.name));
+  if(threeWay.has(x.s)){
     const halves=['1st Half','2nd Half'].map(name=>r.periods?.filter(p=>p?.name===name)||[]);
     if(period==='1H')return halves[0].length===1?pair(halves[0][0].score):null;
-    if(period!=='FT')return null;
+    if(period!==(x.s==='futbol'?'FT':'B365_GAME'))return null;
     const final=pair(r.score);
     if(halves.some(h=>h.length>1||h.length&&!pair(h[0].score)))return null;
     const [first,second]=halves.map(h=>pair(h[0]?.score));
     const regular=first&&second?[first[0]+second[0],first[1]+second[1]]:null;
-    if(r.ot||r.periods?.length>2)return regular;
+    if(overtime||r.periods?.length>2)return regular;
     if(!final||regular&&regular.some((n,i)=>n!==final[i]))return null;
     if([first,second].some(h=>h&&h.some((n,i)=>n>final[i])))return null;
     return final;
   }
   if(x.s==='basket'&&period==='B365_GAME')return pair(r.score);
-  if(!['tennis','table_tennis'].includes(x.s)||period!=='FT'||x.c[3]!=='1X2')return null;
-  return setWinner(x.s,r.score);
+  if(overtime&&!['ice_hockey','american_football','baseball'].includes(x.s))return null;
+  if(['tennis','table_tennis','volleyball','badminton'].includes(x.s))return setWinner(x.s,r.score);
+  return gameWinner(x.s,r);
 }
 function settle(x){
-  if(!Array.isArray(x?.c)||x.c[1]!=='pre')return {ungraded:true};
+  if(!Array.isArray(x?.c)||x.c.length!==6||x.c[1]!=='pre'||x.linked===false)return {ungraded:true};
   const [,,period,m,b,l]=x.c;
   const supported=x.s==='futbol'&&['1H','FT'].includes(period)
     ||x.s==='basket'&&period==='B365_GAME'
-    ||['tennis','table_tennis'].includes(x.s)&&period==='FT'&&m==='1X2';
-  const side=m==='1X2'?l==null&&(['HOME','AWAY'].includes(b)||(b==='DRAW'&&x.s==='futbol'))
+    ||m==='1X2'&&(period==='B365_GAME'&&matchWinners.has(x.s)
+      ||period==='FT'&&['tennis','table_tennis','volleyball'].includes(x.s));
+  const side=m==='1X2'?l===null&&(['HOME','AWAY'].includes(b)||(b==='DRAW'&&threeWay.has(x.s)))
     :Number.isFinite(l)&&Number.isInteger(4*l)&&(
       m==='HDP'&&['HOME','AWAY'].includes(b)||m==='TOT'&&['OVER','UNDER'].includes(b));
   if(!supported||!side||!Number.isFinite(x.o)||x.o<=1)return {ungraded:true};
-  if(!x.r)return x.linked===false?{ungraded:true}:{};
+  if(!x.r)return {};
   const points=score(x);
   if(!points)return {ungraded:true};
   const [h,a]=points;
-  if(x.s!=='futbol'&&h===a)return {ungraded:true};
+  if(!threeWay.has(x.s)&&h===a)return {ungraded:true};
   if(m==='1X2'){
     const won=b===(h>a?'HOME':h<a?'AWAY':'DRAW');
     return {points,w:won?1:0,l:won?0:1,net:won?x.o-1:-1};
@@ -404,7 +438,7 @@ function renderOutcomes(){
   if(list.length)entry(label,list);
  }
  const settings=board.getSettings();
- if(!settings.limit)return;
+ if(!settings.limit&&!settings.priceLimit)return;
  const top={league:[],price:[],both:[]};
  for(const x of results){
   const hit=board.historyFor(x.row);
@@ -412,8 +446,10 @@ function renderOutcomes(){
   if(hit.price)top.price.push(x);
   if(hit.league&&hit.price)top.both.push(x);
  }
- line(el,'strong',t('Σήματα με τις τωρινές ρυθμίσεις','Badges using current settings')+' · Top '+settings.limit+' · ≥'+settings.min);
- entry(slText('★ Top λίγκα'),top.league);entry(slText('◆ Top εύρος'),top.price);entry(slText('★ ◆ Και τα δύο'),top.both);
+ line(el,'strong',t('Σήματα με τις τωρινές ρυθμίσεις','Badges using current settings')+' · ≥'+settings.min);
+ if(settings.limit)entry(slText('★ Top λίγκα')+' · '+settings.limit,top.league);
+ if(settings.priceLimit)entry(slText('◆ Top εύρος')+' · '+settings.priceLimit,top.price);
+ if(settings.limit&&settings.priceLimit)entry(slText('★ ◆ Και τα δύο'),top.both);
 }
 $('outcomeCheck').ontoggle=renderOutcomes;
 panel.mount($('rankHost'),{summary,settle,showDetails,getSettings:board.getSettings,

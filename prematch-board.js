@@ -13,9 +13,9 @@
   return b.n-a.n||alpha.compare(a.league,b.league)||bands.indexOf(a.range)-bands.indexOf(b.range)||
     (a.league<b.league?-1:a.league>b.league?1:0);
  };
- // At each change keep just the top three for this sport or individual
- // league. A card then requires two binary searches, even on a large board.
- function timeline(){
+ // Store the largest selectable top list at each change. Switching limits
+ // only changes the lookup, never rebuilds the whole history.
+ function timeline(cap){
   const totals=new Map(),ordered=[],history=[];
   function apply(item,range,min){
    const {at,league,sign,value}=item,key=range||league;
@@ -34,7 +34,7 @@
     }
     ordered.splice(lo,0,next);
    }
-   const last=history.at(-1),top=ordered.slice(0,3);
+   const last=history.at(-1),top=ordered.slice(0,cap);
    if(last&&last.top.length===top.length&&top.every((v,i)=>v===last.top[i]))return;
    if(last?.at===at)last.top=top;
    else history.push({at,top});
@@ -66,17 +66,17 @@
   }
   changes.sort((a,b)=>a.at-b.at);
   for(const x of changes){
-   if(!sports.has(x.sport))sports.set(x.sport,{leagues:timeline(),prices:new Map()});
+   if(!sports.has(x.sport))sports.set(x.sport,{leagues:timeline(5),prices:new Map()});
    const {leagues,prices}=sports.get(x.sport);
-   if(!prices.has(x.league))prices.set(x.league,timeline());
+   if(!prices.has(x.league))prices.set(x.league,timeline(3));
    leagues.apply(x,'',min);
    prices.get(x.league).apply(x,x.range,min);
   }
-  return function lookup(sport,league,price,at,limit){
+  return function lookup(sport,league,price,at,limit,priceLimit=limit){
    const table=sports.get(sport);
-   if(!table||!limit||!Number.isFinite(at)||!band(price))return {};
+   if(!table||!(limit||priceLimit)||!Number.isFinite(at)||!band(price))return {};
    return {league:table.leagues.lookup(at,league,limit),
-    price:table.prices.get(league)?.lookup(at,band(price),limit)};
+    price:table.prices.get(league)?.lookup(at,band(price),priceLimit)};
   };
  }
  function target(e,source,row,path,now){
@@ -106,15 +106,33 @@
  const units=n=>(n>0?'+':'')+fmt(n);
  const pct=v=>v==null?'—':(v>0?'+':'')+fmt(v*100,1)+'%';
  const rangeLabel=range=>range.replaceAll(' ','').replaceAll(',',en?'.':',');
- const prefKey='sl-top-badges-v1',cache=new Map(),preferences=new Map();
- const normalize=o=>({min:[30,50,100].includes(o?.min)?o.min:30,limit:[0,1,3].includes(o?.limit)?o.limit:1});
+ const prefKey='sl-top-badges-v2',cache=new Map(),preferences=new Map();
+ const normalize=o=>({
+  min:[30,50,100].includes(o?.min)?o.min:30,
+  limit:[0,1,3,5].includes(o?.limit)?o.limit:5,
+  priceLimit:[0,1,3].includes(o?.priceLimit)?o.priceLimit:1
+ });
  let settings=normalize(),data=null,lookup=null,model=null,scope='';
- try{settings=normalize(JSON.parse(localStorage.getItem(prefKey)))}catch{}
+ try{
+  const saved=JSON.parse(localStorage.getItem(prefKey)||'null');
+  if(saved)settings=normalize(saved);
+  else{
+   // v1 used one control for both badges. Keep disabled users opted out,
+   // retain their odds limit, and expand enabled league rankings to five.
+   const old=JSON.parse(localStorage.getItem('sl-top-badges-v1')||'null');
+   if(old){
+    settings=normalize({min:old.min,limit:old.limit===0?0:5,priceLimit:old.limit});
+    localStorage.setItem(prefKey,JSON.stringify(settings));
+   }
+  }
+ }catch{}
  const control=document.getElementById('sl-top-filter');
  const enabled=()=>!!model&&(typeof moveMode==='undefined'||moveMode==='drops')&&
    (typeof filter==='undefined'||!['history','live'].includes(filter))&&
    (typeof snapshotFailures==='undefined'||!snapshotFailures);
- const active=()=>Boolean(settings.limit&&enabled()&&control?.value);
+ const allowed=mode=>Boolean(mode==='league'?settings.limit:mode==='price'?settings.priceLimit:
+   mode==='both'&&settings.limit&&settings.priceLimit);
+ const active=()=>enabled()&&allowed(control?.value);
  function sync(){
   if(!control)return;
   const key='sl-top-mode:'+(typeof sportScope==='function'?sportScope():'');
@@ -122,9 +140,16 @@
    scope=key;
    let mode=preferences.get(key);
    if(mode==null)try{mode=localStorage.getItem(key)}catch{}
-   control.value=['league','price','both'].includes(mode)?mode:'';
+   preferences.set(key,['league','price','both'].includes(mode)?mode:'');
   }
-  control.hidden=!enabled()||!settings.limit;
+  // An unavailable saved mode must not leave the board silently empty.
+  const mode=preferences.get(key),value=allowed(mode)?mode:'';
+  for(const option of control.options||[]){
+   const off=!!option.value&&!allowed(option.value);
+   if(option.disabled!==off||option.hidden!==off)option.disabled=option.hidden=off;
+  }
+  if(control.value!==value)control.value=value;
+  control.hidden=!enabled()||!(settings.limit||settings.priceLimit);
   control.disabled=control.hidden;
  }
  function redraw(){
@@ -143,7 +168,7 @@
  }
  function clear(){data=lookup=model=null;cache.clear();sync()}
  function settingsChanged(value){
-  const next=normalize(value);
+  const next=normalize({...settings,...value});
   if(data&&next.min!==settings.min)lookup=index(data.rows,data.settle,next.min);
   settings=next;
   try{localStorage.setItem(prefKey,JSON.stringify(next))}catch{}
@@ -156,7 +181,7 @@
   const path=typeof pricePaths!=='undefined'?pricePaths.get(row):null;
   return target(e,source,row,path,Date.now());
  }
- function badges(x){return lookup(x.s,x.l,x.o,time(x.sentAt),settings.limit)}
+ function badges(x){return lookup(x.s,x.l,x.o,time(x.sentAt),settings.limit,settings.priceLimit)}
  function accepts(e,row){
   if(!active())return true;
   const x=current(e,row);if(!x)return false;
@@ -167,7 +192,7 @@
   if(!hit)return '';
   const league=kind==='league';
   const label=(league?t('★ Top λίγκα','★ Top league'):'◆ Top '+rangeLabel(hit.range))+
-    (settings.limit>1?' #'+hit.place:'');
+    ((league?settings.limit:settings.priceLimit)>1?' #'+hit.place:'');
   const note=[label,x.l,units(hit.net)+' '+t('μον.','units'),hit.n+' '+t('αποτελέσματα','results'),
     t('Πριν το σήμα · Έως 90 ημέρες','Before signal · Up to 90 days')].join(' · ');
   const action={sport:x.s,league:x.l,band:league?'':hit.range,by:league?'league':'band',min:settings.min};
@@ -175,7 +200,7 @@
    '" title="'+esc(note)+'" aria-label="'+esc(note)+'">'+esc(label)+'</span>';
  }
  function markup(e,row){
-  if(!settings.limit)return '';
+  if(!(settings.limit||settings.priceLimit))return '';
   const x=current(e,row);if(!x)return '';
   const hits=badges(x);
   return badge(x,hits.league,'league')+badge(x,hits.price,'price');
@@ -239,9 +264,10 @@
   const tag=event.target.closest?.('[data-top].pm-top');
   if(!tag||event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
   event.preventDefault();event.stopPropagation();
-  if(!enabled()||!settings.limit||event.repeat)return;
+  if(!enabled()||event.repeat)return;
   let request;
   try{request=JSON.parse(tag.dataset.top)}catch{return}
+  if(!allowed(request?.by==='band'?'price':request?.by))return;
   globalThis.openTopStats?.(request);
  }
  const root=document.getElementById('rows');

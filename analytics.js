@@ -361,7 +361,8 @@ function show(p){
  else filterFixtures(fixture?.id??(returnHash.startsWith('#match/')?cur:null));
 }
 function route(){
- if(location.hash==='#statistics')show('leagues');
+ if(location.hash==='#analytics/top')window.openTopStats({sport:'futbol',by:'league',min:1});
+ else if(location.hash==='#statistics')show('leagues');
  else if(/^#analytics(\/|$)/.test(location.hash))show(location.hash.split('/')[1]);
  else if(dialog.open)dialog.close();
 }

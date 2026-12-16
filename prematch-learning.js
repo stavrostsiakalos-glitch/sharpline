@@ -2,6 +2,7 @@
 // The model never reads a result before it was observed, even on a replay.
 (()=>{
  'use strict';
+ const matchWinners=new Set(['volleyball','badminton','handball','bandy','ice_hockey','baseball','american_football','australian_rules','rugby_union','rugby_league','darts','mma','esports','floorball','snooker']);
  const DAY=86400000,minimum=30,directionMinimum=100;
  const instant=v=>typeof v==='string'&&/(Z|[+-]\d\d:\d\d)$/.test(v)?Date.parse(v):NaN;
  const validPrice=n=>Number.isFinite(n)&&n>1;
@@ -27,8 +28,8 @@
      !(Number.isFinite(x.d)&&x.d>0&&x.d<100)||
      !(m==='1X2'?l===null:['HDP','TOT'].includes(m)&&Number.isFinite(l)))return null;
   const periodOK=x.s==='futbol'?['1H','FT'].includes(p):x.s==='basket'?p==='B365_GAME':
-    ['table_tennis','tennis'].includes(x.s)&&p==='FT'&&m==='1X2';
-  const sideOK=m==='1X2'?['HOME','AWAY'].includes(b)||b==='DRAW'&&x.s==='futbol':
+    m==='1X2'&&(p==='FT'&&['table_tennis','tennis','volleyball'].includes(x.s)||p==='B365_GAME'&&matchWinners.has(x.s));
+  const sideOK=m==='1X2'?['HOME','AWAY'].includes(b)||b==='DRAW'&&['futbol','handball','bandy'].includes(x.s):
     Number.isInteger(l*4)&&(m==='HDP'?['HOME','AWAY']:['OVER','UNDER']).includes(b);
   if(!periodOK||!sideOK)return null;
   const base=JSON.stringify([x.s,p,m,b,l,priceBand(x.o)]);

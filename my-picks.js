@@ -2,6 +2,7 @@
 // displayed price. Confirmed scores and closing quotes stay in the private report.
 (()=>{
  'use strict';
+ const matchWinners=new Set(['volleyball','badminton','handball','bandy','ice_hockey','baseball','american_football','australian_rules','rugby_union','rugby_league','darts','mma','esports','floorball','snooker']);
  const storageKey='sl-my-picks-v1';
  const id=x=>Number.isSafeInteger(x)&&x>0;
  const name=x=>typeof x==='string'&&x.trim()!==''&&x.length<=512;
@@ -16,8 +17,8 @@
   const [event,stage,period,market,side,line]=c;
   if(!id(event)||stage!=='pre')return false;
   if(!(s==='futbol'&&['1H','FT'].includes(period)||s==='basket'&&period==='B365_GAME'||
-    ['tennis','table_tennis'].includes(s)&&period==='FT'&&market==='1X2'))return false;
-  if(market==='1X2')return line===null&&(['HOME','AWAY'].includes(side)||s==='futbol'&&side==='DRAW');
+    market==='1X2'&&(period==='FT'&&['tennis','table_tennis','volleyball'].includes(s)||period==='B365_GAME'&&matchWinners.has(s))))return false;
+  if(market==='1X2')return line===null&&(['HOME','AWAY'].includes(side)||['futbol','handball','bandy'].includes(s)&&side==='DRAW');
   return Number.isFinite(line)&&Number.isInteger(4*line)&&(
    market==='TOT'&&['OVER','UNDER'].includes(side)||market==='HDP'&&['HOME','AWAY'].includes(side));
  }
