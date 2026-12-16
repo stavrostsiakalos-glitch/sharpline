@@ -27,13 +27,26 @@ function isPrematch(x){
 }
 function prematchRows(input){
   // The key deliberately excludes the bookmaker. Do this before book/league filtering.
-  const first=new Map();
-  for(const x of input){
-    if(!isPrematch(x))continue;
-    const key=JSON.stringify(x.c),prior=first.get(key);
-    if(!prior||x.at<prior.at||(x.at===prior.at&&x.d>prior.d))first.set(key,x);
+  const first=new Map(),fixtures=new Map();
+  function record(map,key,x){
+    const prior=map.get(key);
+    // UTC ISO strings retain microseconds. Preserve legacy minute precision
+    // when an old report doesn't contain the original timestamps.
+    if(!prior){map.set(key,x);return}
+    const exact=x.sentAt&&prior.sentAt;
+    const a=exact?x.sentAt.replace(/(Z|[+]00:00)$/,''):x.at;
+    const b=exact?prior.sentAt.replace(/(Z|[+]00:00)$/,''):prior.at;
+    if(a<b||(a===b&&(x.d>prior.d||x.d===prior.d&&x.c[0]<prior.c[0])))map.set(key,x);
   }
-  return [...first.values()].sort((a,b)=>b.at.localeCompare(a.at));
+  for(const x of input)if(isPrematch(x))record(first,JSON.stringify(x.c),x);
+  for(const x of first.values()){
+    // Two providers sometimes assign different event IDs to an identical
+    // fixture. Keep exact identities only, never infer from a partial name.
+    const exact=x.origin==='board'&&x.linked&&x.kickoffAt&&x.s&&x.l&&x.h&&x.a;
+    const key=exact?[x.s,x.l,x.h,x.a,x.kickoffAt,...x.c.slice(1)]:x.c;
+    record(fixtures,JSON.stringify(key),x);
+  }
+  return [...fixtures.values()].sort((a,b)=>b.at.localeCompare(a.at));
 }
 const outcomeOf=g=>g.ungraded?'ungraded':g.net==null?'pending':g.w===1?'win':g.w===.5?'halfWin':g.l===1?'loss':g.l===.5?'halfLoss':'push';
 function matchesOutcome(g,filter){

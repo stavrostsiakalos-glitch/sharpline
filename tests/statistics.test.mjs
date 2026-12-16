@@ -106,3 +106,15 @@ test('Unmatched fixtures are ungraded, pending requires a link when the status i
  assert.equal(stats.outcomeOf(stats.settle({...x,linked:true})),'pending');
  assert.equal(stats.outcomeOf(stats.settle({...x,linked:false})),'ungraded');
 });
+
+test('Exact cross-feed fixtures keep the first price even within the same minute',()=>{
+ const x={...pick('1X2','DRAW',null),origin:'board',linked:true,lead:12,l:'League',h:'H',a:'A',
+  at:'2026-12-15 17:47',sentAt:'2026-12-15T15:47:01.100001+00:00',kickoffAt:'2026-12-15T16:00:00+00:00',b:'MOVI',d:9};
+ const y={...x,c:[2,...x.c.slice(1)],b:'5D',d:20,sentAt:'2026-12-15T15:47:01.100002+00:00'};
+ for(const list of [[x,y],[y,x]])assert.deepEqual(stats.prematchRows(list),[x]);
+ assert.deepEqual(stats.prematchRows([{...y,sentAt:x.sentAt},x]).map(a=>a.b),['5D']);
+ for(const patch of [{h:'Other'},{a:'B'},{l:'League 2'},{s:'tennis'},{kickoffAt:'2026-12-15T16:01:00+00:00'},
+    {c:[2,'pre','FT','1X2','HOME',null]},{c:[2,'pre','1H','1X2','DRAW',null]},{origin:'legacy'}]){
+  assert.equal(stats.prematchRows([x,{...y,...patch}]).length,2);
+ }
+});
