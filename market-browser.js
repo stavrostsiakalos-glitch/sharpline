@@ -187,6 +187,7 @@
     line.onchange=()=>{if(!line.reportValidity())line.value='';quick='';load()};
     button(panel,t('Καθαρισμός','Clear'),()=>{
       for(const s of Object.values(controls))s.value='';
+      if(fixture.fromDirectory)controls.stage.value=fixture.status;
       quick='';updateContracts(true);load();
     });
     const notice=make('small',panel);
@@ -261,7 +262,10 @@
         for(const key of ['book','feed']){
           const values=new Set();
           for(const row of contracts)for(const value of row[key+'s']||[])if(value)values.add(value);
+          const before=controls[key].value;
+          if(fixture.fromDirectory&&before)values.add(before);
           choices(key,values);
+          if(fixture.fromDirectory&&before)controls[key].value=before;
         }
         updateContracts(true);
         notice.textContent='';
@@ -287,6 +291,10 @@
         const {data,error}=await priceQuery(sb,state,pages.at(-1)).abortSignal(request.signal);
         if(pending!==request||!dialog.open)return;
         if(error||!Array.isArray(data))throw Error();
+        if(fixture.fromDirectory&&data.some(row=>!globalThis.marketDirectory.same(row,fixture))){
+          make('p',list,t('Η ταυτότητα του αγώνα άλλαξε. Ανανέωσε τη λίστα τιμών.','Fixture changed. Refresh the directory.'));
+          status.textContent='—';return;
+        }
         const body=document.createDocumentFragment();
         for(const row of data.slice(0,pageSize))quote(body,row);
         list.append(body);
@@ -303,10 +311,20 @@
       }finally{clearTimeout(timer)}
     }
     dialog.onclose=()=>{pending?.abort();optionsRequest?.abort();dialog.remove()};
+    if(fixture.fromDirectory){
+      if(fixture.initialBook){
+        const code=fixture.initialBook;
+        controls.book.add(new Option(bookName(code),code));
+        controls.book.value=code;
+      }
+      controls.stage.value=fixture.status;
+      controls.stage.hidden=true;
+    }
     dialog.showModal();
     changeMode(false);
   }
 
+  globalThis.marketDirectory={openPrices:open};
   const pad=document.getElementById('dpad');
   function addMatchButton(){
     const heading=pad.querySelector('.desk-card .ch');

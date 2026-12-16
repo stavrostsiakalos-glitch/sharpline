@@ -1,0 +1,74 @@
+#viewScores,#slScores :is(button,input,select){background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);font:550 13px/1.35 var(--sans);min-width:0;max-width:100%;padding:8px;cursor:pointer}
+#viewScores{font-size:11.5px;padding:5px 8px;color:var(--accent);background:var(--accent-soft)}
+#dropScreen .board .board-heading{display:grid;grid-template-columns:1.55fr 1.94fr .9fr 1.42fr;align-items:stretch}
+#dropScreen .board-heading h1{grid-column:1/4;align-self:center}
+#dropScreen .board-heading #board-count{grid-column:4;align-self:center;justify-self:end}
+#dropScreen .board .board-heading :is(#viewStats,#viewPauses,#viewWorld,#viewScores){min-width:0;margin:0;padding:6px 1px;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+@container(max-width:405px){
+ #dropScreen .board .board-heading button{font-size:10.5px}
+}
+@container(max-width:317px){
+ #dropScreen .board .board-heading button{font-size:9.5px!important}
+}
+#slScores{margin:auto;padding:clamp(12px,2.4vw,25px);width:min(760px,96vw);height:min(880px,94dvh);max-height:96dvh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);font:13px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+#slScores[open]{display:flex;flex-direction:column;gap:10px}
+#slScores [hidden]{display:none!important}
+#slScores::backdrop{background:#010a16bf;backdrop-filter:blur(4px)}
+#slScores .scHead,#slScores .scTabs{display:flex;align-items:center;gap:5px}
+#slScores .scHead button{width:37px;font-size:16px}
+#slScores h2{flex:1;margin:0;font:700 19px/1.2 var(--sans)}
+#slScores .scTabs button{flex:1;white-space:nowrap}
+#slScores :is(button[aria-pressed=true],button:hover){background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+#slScores .scFilters,#scAuth{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#scAuth{grid-template-columns:1fr auto;padding:10px;background:var(--rail);border-radius:9px}
+#scAuth strong{grid-column:1/-1}
+#scQuery{grid-column:span 3}
+#scBook[hidden]+#scQuery{grid-column:span 3}
+#scSummary,#slScores .scGood,#slScores a{color:var(--accent)}
+#scSummary{font-weight:650}
+#slScores small,#scInfo,#slScores .scMeta,#slScores .scExtra{font-size:11.5px;color:var(--muted)}
+#scInfo{margin-top:-5px}
+#scList{min-height:110px;overflow:auto;overscroll-behavior:contain;flex:1}
+#scList details{margin-bottom:6px;border:1px solid var(--line);border-radius:10px;background:var(--rail);overflow:hidden}
+#scList details[open]{border-color:var(--accent-line)}
+#scList summary{cursor:pointer;display:grid;grid-template-columns:52px minmax(0,1fr) 42px minmax(112px,auto);align-items:center;gap:8px;padding:10px 12px;list-style:none}
+#scList summary::-webkit-details-marker{display:none}
+#scList .scWhen,#scList .scTeams,#scList .scPoints,#scList .scMeta{display:flex;flex-direction:column;min-width:0}
+#scList .scTeams,#scList .scPoints{line-height:1.55;font-size:14px}
+#scList .scTeams>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scList details[open] .scTeams>*{white-space:normal;overflow-wrap:anywhere}
+#scList .scPoints,#scList .scMeta{text-align:right}
+#scList .scPoints small{min-height:17px}
+#scList .scWhen b{color:var(--accent);font-size:12px}
+#scList .scExtra{padding:3px 12px 10px;overflow-wrap:anywhere}
+#scList .scExtra>*{display:block;padding:6px 0;border-top:1px solid var(--line)}
+#scList .scBad{color:var(--drop)}
+#scList .scOld{color:var(--gold)}
+#slScores #scLock{align-self:flex-end;font-size:11px;padding:3px 7px;color:var(--muted)}
+#slScores #scMore{width:100%}
+@media(max-width:620px){
+ #slScores{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
+ #slScores :is(button,input,select){font-size:12px;padding:7px 5px}
+ #slScores .scFilters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #scQuery,#scBook[hidden]+#scQuery{grid-column:auto}
+ #scBook[hidden]+#scQuery{grid-row:3;grid-column:1/-1}
+ #scList summary{grid-template-columns:42px minmax(0,1fr) 28px;gap:4px 8px;padding:8px}
+ #scList .scMeta{grid-column:2/4;flex-direction:row;align-items:center;justify-content:space-between;font-size:11px}
+ #scList .scMeta span{margin-left:auto}
+ #scList .scTeams,#scList .scPoints{font-size:13px}
+}
+#scDates:not([hidden])+#scQuery{grid-column:span 2}
+#slScores .scFilters:has(#scBook[hidden]) #scQuery{grid-column:span 3}
+@media(max-width:620px){
+ #slScores .scFilters{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #slScores .scFilters select{grid-column:span 2}
+ #slScores .scFilters #scQuery{grid-column:span 3;grid-row:auto}
+ #slScores .scFilters #scBook[hidden]~#scQuery{grid-row:3;grid-column:1/-1}
+ #slScores .scFilters #scBook[hidden]~#scReset{grid-row:2;grid-column:3/5}
+ #slScores .scFilters #scDates:not([hidden])~#scQuery{grid-column:span 2}
+ #slScores .scFilters #scDates:not([hidden])~#scReset{grid-column:1/-1;padding-block:4px}
+ #slScores #scInfo{font-size:11px}
+ #slScores #scSummary{font-size:12px}
+}
+#scList summary.scNative .scTeams{grid-column:2/4}
+#scList .scTeams .scRaw{color:var(--accent);white-space:normal;overflow-wrap:anywhere;letter-spacing:.02em}

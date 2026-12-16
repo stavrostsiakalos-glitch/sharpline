@@ -1,0 +1,48 @@
+#fresh-offers{margin:auto;box-sizing:border-box;width:min(760px,96vw);height:min(820px,94dvh);max-height:96dvh;padding:clamp(11px,2.4vw,23px);border:1px solid var(--line);border-radius:17px;font:13px/1.45 var(--sans);color:var(--text);background:var(--panel);overscroll-behavior:contain;overflow-wrap:anywhere;overflow:auto}
+#fresh-offers[open]{display:flex;flex-direction:column;gap:10px}
+#fresh-offers::backdrop{background:#020c18ad;backdrop-filter:blur(4px)}
+#fresh-offers :is(button,input,select){min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;color:var(--text);background:var(--panel2);padding:8px;font:550 13px/1.35 var(--sans);cursor:pointer}
+#fresh-offers .fd-head{display:flex;gap:5px;align-items:center}
+#fresh-offers .fd-head button{width:37px;font-size:16px}
+#fresh-offers .fd-head h2{flex:1;margin:0;font:700 19px/1.2 var(--sans)}
+#fresh-offers small{font:500 11.5px/1.45 var(--sans);color:var(--muted)}
+#fresh-offers .fd-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#fresh-offers .fd-filters input{grid-column:1/-1}
+#fresh-offers .fd-list{display:flex;flex-direction:column;gap:6px;min-height:180px;overflow:auto;overscroll-behavior:contain}
+#fresh-offers .fd-list button{display:flex;align-items:center;text-align:left;background:var(--rail);gap:10px}
+#fresh-offers .fd-list button:hover,#fresh-offers .fd-list button:focus-visible{background:var(--accent-soft);border-color:var(--accent-line)}
+#fresh-offers .fd-list strong{display:block;margin:4px 0}
+#fresh-offers output,#fresh-offers .fd-when{color:var(--accent);font-variant-numeric:tabular-nums}
+#fresh-offers .fd-when{margin-left:auto;text-align:right;font-size:12px;max-width:85px;flex-shrink:0}
+@media(max-width:620px){
+ #world .wModes #browse-offers,#world .wModes #wManage,#world .wModes #wSchedule{padding-inline:3px;font-size:11.5px}
+ #fresh-offers .fd-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #fresh-offers :is(input,select){font-size:12px}
+}
+#fresh-offers .fd-game{background:var(--rail);border:1px solid var(--line);border-radius:9px}
+#fresh-offers .fd-game[open]{border-color:var(--accent-line)}
+#fresh-offers .fd-game summary{display:flex;align-items:center;gap:6px;cursor:pointer;padding:9px;font-size:13px;font-weight:550;list-style:none}
+#fresh-offers .fd-game summary::-webkit-details-marker{display:none}
+#fresh-offers .fd-game summary::after{content:'+';color:var(--muted);font-size:16px}
+#fresh-offers .fd-game[open] summary::after{content:'−';color:var(--accent)}
+#fresh-offers .fd-game[open] summary{background:var(--accent-soft);border-radius:8px 8px 0 0}
+#fresh-offers .fd-sources{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;padding:8px}
+#fresh-offers .fd-sources small{grid-column:1/-1}
+#fresh-offers .fd-sources button{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);justify-content:center}
+#fresh-offers .fd-sources select{width:100%}
+@media(max-width:520px){
+ #fresh-offers .fd-sources{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #fresh-offers .fd-sources button{grid-column:1/-1}
+ #fresh-offers .fd-sources select{padding-inline:3px}
+ #fresh-offers .fd-game summary{gap:4px;padding:8px}
+ #fresh-offers .fd-game summary::after{font-size:14px}
+}
+#fresh-offers .fd-error:empty{display:none}
+#fd-prices{margin:auto;padding:16px;background:var(--panel);color:var(--text);border-radius:14px;border:1px solid var(--line);width:min(640px,98vw);max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+#fd-prices::backdrop{background:#010a16bf}
+#fd-prices .fd-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#fd-prices h2{font-size:17px;margin:0}
+#fd-prices button{padding:6px 12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:8px;cursor:pointer;font-size:17px}
+#fd-prices small{font-size:11.5px;color:var(--muted)}
+#fd-prices .fd-quotes strong{display:block;color:var(--accent);padding:11px 0 4px;position:sticky;top:-16px;background:var(--panel)}
+#fd-prices .fd-quotes div{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;font-size:12px;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

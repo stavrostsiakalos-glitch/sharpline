@@ -141,6 +141,13 @@ function score(x){
   if(['tennis','table_tennis','volleyball','badminton'].includes(x.s))return setWinner(x.s,r.score);
   return gameWinner(x.s,r);
 }
+// The scoreboard always shows the fixture result, even for first-half picks.
+// A result can be displayable without settling a particular contract.
+function finalPoints(x){
+ if(!x?.r||x.linked===false||x.r.status!=null&&x.r.status!=='finished')return null;
+ return ['tennis','table_tennis','volleyball','badminton'].includes(x.s)?
+   setWinner(x.s,x.r.score):pair(x.r.score);
+}
 function settle(x){
   if(!Array.isArray(x?.c)||x.c.length!==6||x.c[1]!=='pre'||x.linked===false)return {ungraded:true};
   const [,,period,m,b,l]=x.c;
@@ -200,7 +207,7 @@ function groupResults(rows,group,minimum=0,paceFilter=''){
  if(group==='league')result.sort((a,b)=>b.s.n-a.s.n||b.list.length-a.list.length);
  return result;
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={summary,settle,groupResults,sportGroups,paceOf,prematchRows,leadBand,marketOf,outcomeOf,matchesOutcome};return;}
+if(typeof module!=='undefined'&&module.exports){module.exports={summary,settle,finalPoints,groupResults,sportGroups,paceOf,prematchRows,leadBand,marketOf,outcomeOf,matchesOutcome};return;}
 const dialog=document.getElementById('slStats'), $=id=>dialog.querySelector('#'+id);
 const fields=['league','book','band','drop','market','leadBand'];
 const tokenName='sharpline.stats.v1';
@@ -478,6 +485,7 @@ function clearReport(){
 function lock(remove=true){
  if(remove)try{localStorage.removeItem(tokenName)}catch{}
  sessionKey='';lastModel='';lastUpdate=0;sync.clear();board.clear();clearReport();redraw();
+ window.dispatchEvent(new Event('sl-results-locked'));
 }
 async function refresh({background=false,force=false,manual=false}={}){
  const key=manual?$('password').value.trim():sessionKey||getKey();
@@ -511,6 +519,20 @@ async function refresh({background=false,force=false,manual=false}={}){
   if(!background||locked)$('message').textContent=locked?slText('Ο κωδικός δεν αναγνωρίστηκε.'):slText('Αδυναμία σύνδεσης. Δοκίμασε ξανά.');
  }
 }
+// The results dialog shares the existing private report and its session.
+window.scoreHistory=async function({manualKey='',force=false}={}){
+ const key=manualKey.trim()||sessionKey||getKey();
+ if(!key)return null;
+ try{
+  const result=await sync.load(key,{force:force||!!manualKey});
+  if(manualKey)sessionKey=key;
+  const list=prematchRows(result.rows).filter(x=>x.origin==='board');
+  return {at:result.asOf,rows:decorate(list).map(x=>({...x,points:finalPoints(x),choice:pick(x)}))};
+ }catch(e){
+  if(e?.message==='locked'){lock();return null}
+  throw e;
+ }
+};
 window.openTopStats=options=>{jump=options;dialog.querySelector('[data-page="leagues"]').click()};
 window.refreshLeagueStats=()=>refresh();
 $('unlock').onsubmit=e=>{e.preventDefault();refresh({manual:true,force:true})};

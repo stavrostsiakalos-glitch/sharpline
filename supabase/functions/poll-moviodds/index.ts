@@ -15,6 +15,9 @@ async function saveMarkets(matches:Record<string,unknown>[],fixtures:ReturnType<
   // Catalogue evidence from the existing authenticated poll. Never make a
   // second request, change a price key or export individual fixtures/quotes.
   const groups=new Map<string,Set<string>>();
+  // Inspect availability on the normal poll. Return only aggregate counters,
+  // never provider payloads, participants or individual score values.
+  const scores=new Map<string,{live:number,reported:number,pair:number,sets:number,accepted:number}>();
   const stats={fixtures:0,prices:0,written:0,failed:0};
   const known=new Map(fixtures.map(f=>[f.id,f]));
   const deadline=Date.now()+15000;
@@ -38,6 +41,15 @@ async function saveMarkets(matches:Record<string,unknown>[],fixtures:ReturnType<
        !Array.isArray(match.quotes) || typeof match.in_play!=='boolean'||(match.in_play?'live':'pre')!==f.status)continue;
     try{
       const row=marketFixture(match,f);
+      if(f.status==='live'){
+        const count=scores.get(f.sport)??{live:0,reported:0,pair:0,sets:0,accepted:0};
+        count.live++;
+        if(match.score!=null&&match.score!=='')count.reported++;
+        if(typeof match.score==='string'&&/^\s*\d{1,3}\s*[-:]\s*\d{1,3}\s*$/.test(match.score))count.pair++;
+        if(Array.isArray(match.sets)||Array.isArray(match.periods)||match.set_score!=null)count.sets++;
+        if(f.score_as_of!=null)count.accepted++;
+        scores.set(f.sport,count);
+      }
       for(const q of match.quotes){
         if(!q||typeof q.group_name!=='string'||!/^\d{1,12}$/.test(String(q.group_id)))continue;
         const name=q.group_name.trim().replace(/\s*\(\d{1,2}\s*[-:]\s*\d{1,2}\)\s*$/,'');
@@ -55,7 +67,7 @@ async function saveMarkets(matches:Record<string,unknown>[],fixtures:ReturnType<
     }catch{stats.failed++;}
   }
   await flush();
-  return {...stats,groups:[...groups].map(([key,names])=>[key,...names])};
+  return {...stats,scores:Object.fromEntries(scores),groups:[...groups].map(([key,names])=>[key,...names])};
 }
 
 // Feed-specific overrides take priority. A short, read-only service call
