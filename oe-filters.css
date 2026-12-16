@@ -333,3 +333,20 @@
   #cf-dialog[data-oe-inline] #cf-name { flex:1 1 100% }
   #cf-dialog[data-oe-inline] .cf-price { grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) }
 }
+#cf-dialog .cf-keep-odds {
+  display:flex;
+  align-items:flex-start;
+  gap:9px;
+  padding-top:7px;
+  cursor:pointer;
+  white-space:normal;
+  line-height:1.45;
+}
+#cf-dialog .cf-keep-odds input { margin-top:2px }
+#cf-dialog #cf-odds-mode {
+  margin:-4px 0 0 24px;
+  color:var(--oe-muted);
+  font-size:11.5px;
+  line-height:1.4;
+}
+#cf-dialog #cf-storage-error { color:var(--oe-red) }

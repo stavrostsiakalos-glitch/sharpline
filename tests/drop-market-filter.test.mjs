@@ -361,3 +361,70 @@ test('Multiple sports show their union, keep group profiles separate, and surviv
   assert.deepEqual(reopened.ids(),[5,700]);
   assert.equal(reopened.run('F.minDrop'),3);
 });
+
+const odds=t=>Array.from(t.run('[F.oddsMin,F.oddsMax,F.cardOddsMin,F.cardOddsMax,F.worldRules.oddsMin,F.worldRules.oddsMax]'));
+const sharedLimits=[1.6,8,1.6,3,1.2,5.5];
+
+test('The visible legacy odds follow single, combined and all sports without replacing sport filters',()=>{
+  const store=new Map([['sl-board',JSON.stringify({sports:['tennis','futbol'],sportProfiles:{
+    'sport:':{filters:{}},
+    'sport:futbol':{filters:{oddsMin:1.3,oddsMax:6.8,cardOddsMin:1.7,cardOddsMax:2.4,minDrop:15}},
+    'sports:["basket","futbol"]':{filters:{minDrop:11},tabs:{pre:{mode:'any'}}},
+    'sports:["futbol","tennis"]':{filters:{oddsMin:1.6,oddsMax:8,cardOddsMin:1.6,cardOddsMax:3,
+      worldRules:{oddsMin:1.2,oddsMax:5.5},minDrop:20}}
+  }})]]);
+  const t=scanner(store);
+  assert.deepEqual(odds(t),sharedLimits);
+  t.sport('futbol');
+  assert.deepEqual(odds(t),sharedLimits);
+  assert.equal(t.run('F.minDrop'),15);
+  t.sport('');
+  assert.deepEqual(odds(t),sharedLimits);
+  t.run('changeSports(["futbol","basket"])');
+  assert.deepEqual(odds(t),sharedLimits);
+  assert.equal(t.run('F.minDrop'),11);
+  assert.equal(t.run('moveMode'),'drops');
+  const reopened=scanner(store);
+  assert.deepEqual(odds(reopened),sharedLimits);
+  reopened.run('oddsMemory.link(false);saveBoardPrefs()');
+  assert.deepEqual(odds(reopened),[1,0,null,null,1,0]);
+  reopened.sport('futbol');
+  assert.deepEqual(odds(reopened),[1.3,6.8,1.7,2.4,1,0]);
+  reopened.run('changeSports(["tennis","futbol"])');
+  assert.deepEqual(odds(reopened),sharedLimits);
+  assert.equal(reopened.run('F.minDrop'),20);
+});
+
+test('Switching sharing back on uses the displayed limits and retains the individual profiles',()=>{
+  const store=new Map(),t=scanner(store);
+  t.sport('futbol');
+  t.run('oddsMemory.link(false);F.oddsMin=1.605;F.cardOddsMax=3.25;saveBoardPrefs()');
+  t.run('changeSports(["futbol","basket"]);F.oddsMax=8;F.cardOddsMin=1.7;saveBoardPrefs()');
+  const other=scanner(store);
+  assert.equal(other.run('oddsMemory.linked'),false);
+  assert.deepEqual(odds(other),[1,8,1.7,null,1,0]);
+  other.sport('futbol');
+  other.run('oddsMemory.link(true);saveBoardPrefs();changeSports(["basket","futbol"])');
+  assert.deepEqual(odds(other),[1.605,0,null,3.25,1,0]);
+  other.run('F.cardOddsMax=null;saveBoardPrefs()');
+  const reload=scanner(store);
+  assert.deepEqual(odds(reload),[1.605,0,null,null,1,0]);
+  reload.run('oddsMemory.link(false);saveBoardPrefs()');
+  assert.deepEqual(odds(reload),[1,8,1.7,null,1,0]);
+  reload.sport('futbol');
+  assert.deepEqual(odds(reload),[1.605,0,null,3.25,1,0]);
+});
+
+test('A stale tab cannot erase newer prices by searching or editing another range',()=>{
+  for(const linked of [true,false]){
+    const store=new Map(),a=scanner(store);
+    if(!linked)a.run('oddsMemory.link(false);saveBoardPrefs()');
+    const b=scanner(store);
+    a.run('F.oddsMin=1.6;F.oddsMax=8;saveBoardPrefs()');
+    b.run('searchText="cup";saveBoardPrefs()');
+    assert.deepEqual(odds(b),[1.6,8,null,null,1,0]);
+    a.run('F.cardOddsMin=1.6;F.cardOddsMax=3;saveBoardPrefs()');
+    b.run('F.worldRules.oddsMin=1.2;F.worldRules.oddsMax=5.5;saveBoardPrefs()');
+    assert.deepEqual(odds(scanner(store)),sharedLimits);
+  }
+});

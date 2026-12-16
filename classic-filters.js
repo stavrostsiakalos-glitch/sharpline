@@ -28,7 +28,11 @@
     <div class="cf-steps">${[5,10,15,18,20].map(n=>`<button data-drop="${n}">${n}%</button>`).join('')}</div>
    </section>
    <section id="cf-prices">${range('before',t('Before drop','Πριν την πτώση'))}${range('card',t('Displayed odds','Στην κάρτα'))}
-    <span id="cf-error" role="alert" hidden></span></section>
+    <label class="cf-keep-odds"><input id="cf-keep-odds" type="checkbox" aria-describedby="cf-odds-mode" checked>
+     <span>${t('Keep odds ranges when switching sports','Ίδια όρια αποδόσεων σε όλα τα αθλήματα')}</span></label>
+    <small id="cf-odds-mode"></small>
+    <span id="cf-error" role="alert" hidden></span>
+    <span id="cf-storage-error" role="alert" hidden></span></section>
    <section id="cf-companies"><div id="cf-order" class="cf-row"></div></section>
    <section id="cf-flags"></section>
   </div>
@@ -97,7 +101,14 @@
   const n=picker.querySelectorAll('.fbk:checked').length,count=picker.querySelectorAll('.fbk').length;
   $('cf-books-count').textContent=allBooks(pickerScope())?t('All','Όλες')+' · '+count:n+' / '+count;
  }
- const fmt=n=>Number(n).toFixed(2);
+ const fmt=n=>Number(n)===Number(Number(n).toFixed(2))?Number(n).toFixed(2):String(n);
+ const drafts=new Set();
+ const keep=$('cf-keep-odds');
+ function storageStatus(failed){
+  const warning=$('cf-storage-error');
+  warning.hidden=!failed;
+  if(failed)warning.textContent=t('Could not save your filters on this device.','Δεν ήταν δυνατή η αποθήκευση των φίλτρων σε αυτή τη συσκευή.');
+ }
  const span=(low,high)=>low&&high?fmt(low)+'–'+fmt(high):low?'≥ '+fmt(low):'≤ '+fmt(high);
  function caption(){
   const s=pickerScope(),drops=moveMode==='drops',parts=[sportSelectionSummary()];
@@ -120,7 +131,7 @@
  }
  function setField(id,value,force){
   const node=$(id);
-  if(force||document.activeElement!==node)node.value=value??'';
+  if(force||(!drafts.has(id)&&document.activeElement!==node))node.value=value??'';
  }
  function sync(force=false){
   hour.hidden=filter==='live'||filter==='history';
@@ -134,12 +145,16 @@
   const state=[sportScope(),filter,moveMode,worldOn()].join('|');
   const fresh=force||lastF!==F||panelState!==state;
   if(fresh){
-   panelState=state;lastF=F;
+   drafts.clear();panelState=state;lastF=F;
    panel.hidden=false;
    buildFilterPanel();
    $('cf-error').hidden=true;
   }
   const scope=pickerScope(),drops=moveMode==='drops';
+  keep.checked=oddsMemory.linked;
+  $('cf-odds-mode').textContent=keep.checked?
+   t('Turn off to restore saved limits for each sport.','Απενεργοποίησέ το για να επαναφέρεις τα όρια ανά άθλημα.'):
+   t('Turn on to use these limits across sports.','Ενεργοποίησέ το για να ισχύουν αυτά τα όρια σε όλα τα αθλήματα.');
   $('cf-phase').textContent=$('board-title').textContent;
   $('cf-show').textContent=t('Show','Προβολή')+' · '+$('board-count').textContent;
   $('cf-drop').hidden=$('cf-card').hidden=$('includeLines').hidden=$('cf-order').hidden=!drops;
@@ -163,7 +178,8 @@
   document.querySelector('.board').scrollTop=0;
   applyBoardPrefs();
  }
- function commitBounds(){
+ let refreshOnReturn=false;
+ function commitBounds(leaving=false){
   const scope=pickerScope(),max=$('cf-max-drop');
   const odds=which=>profiles.range($('cf-'+which+'-min').value,$('cf-'+which+'-max').value);
   const before=odds('before'),card=odds('card'),drops=moveMode==='drops';
@@ -173,21 +189,51 @@
    !before||drops&&!card?t('Enter odds of at least 1.00, from low to high.','Γράψε αποδόσεις από 1,00 και πάνω, πρώτα τη μικρότερη.'):'';
   $('cf-error').textContent=message;$('cf-error').hidden=!message;
   if(message)return false;
+  drafts.clear();
   const low=before.min??1,high=before.max??0;
   if(scope.oddsMin===low&&scope.oddsMax===high&&(!drops||F.maxDrop===limit&&F.cardOddsMin===card.min&&F.cardOddsMax===card.max))return true;
   Object.assign(scope,{oddsMin:low,oddsMax:high});
   if(drops)Object.assign(F,{cardOddsMin:card.min,cardOddsMax:card.max,maxDrop:limit});
-  refresh();return true;
+  if(leaving){
+   saveBoardPrefs();refreshOnReturn=true;
+  }else refresh();
+  return true;
  }
+ function beforeSportChange(){
+  if(!drawer.open||!drafts.size||commitBounds())return true;
+  syncSports();
+  $('cf-error').scrollIntoView?.({block:'nearest'});
+  return false;
+ }
+ keep.onchange=()=>{
+  const desired=keep.checked;
+  if(!commitBounds()){keep.checked=oddsMemory.linked;return}
+  oddsMemory.link(desired);refresh();
+ };
  // Keep intermediate decimals intact while typing. Both fields in a pair are
  // validated as a unit, and closing with the primary action commits both.
  for(const input of drawer.querySelectorAll('.cf-price input,#cf-max-drop')){
-  input.onchange=commitBounds;
+  input.oninput=()=>drafts.add(input.id);
+  input.onchange=()=>{drafts.add(input.id);commitBounds()};
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(commitBounds())input.blur()}};
  }
+ // Reload and the language switch can happen before the focused input blurs.
+ const flush=()=>{if(drawer.open&&drafts.size)commitBounds(true)};
+ const resume=()=>{
+  if(!refreshOnReturn)return;
+  refreshOnReturn=false;lastDropQuery='';
+  syncBoardControls();renderRows(false,true);renderDetail();
+ };
+ globalThis.addEventListener?.('pagehide',flush);
+ globalThis.addEventListener?.('pageshow',resume);
+ document.addEventListener?.('visibilitychange',()=>document.hidden?flush():resume());
  for(const button of drawer.querySelectorAll('[data-price]'))button.onclick=()=>{
   const prefix='cf-'+button.dataset.price+'-',clear=button.getAttribute('aria-pressed')==='true';
-  $(prefix+'min').value=clear?'':'1.60';$(prefix+'max').value=clear?'':'3.00';commitBounds();
+  for(const end of ['min','max']){
+   const field=$(prefix+end);
+   field.value=clear?'':end==='min'?'1.60':'3.00';drafts.add(field.id);
+  }
+  commitBounds();
  };
  for(const button of drawer.querySelectorAll('[data-drop]'))button.onclick=()=>{
   $('quick-drop').value=button.dataset.drop;
@@ -294,7 +340,7 @@
   panel.hidden=true;
   $('filt').setAttribute('aria-expanded','false');
  };
- $('cf-close').onclick=()=>drawer.close();
+ $('cf-close').onclick=()=>{if(!drafts.size||commitBounds())drawer.close()};
  drawer.onclick=e=>{
   if(e.target===drawer && e.clientX<drawer.getBoundingClientRect().left)drawer.close();
  };
@@ -305,6 +351,6 @@
   btn.setAttribute('aria-haspopup','dialog');
   btn.setAttribute('aria-controls',drawer.id);
  }
- globalThis.classicFilters={sync,bookSummary};
+ globalThis.classicFilters={sync,bookSummary,beforeSportChange,storageStatus};
  sync();
 })();

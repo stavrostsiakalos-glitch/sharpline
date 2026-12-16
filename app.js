@@ -143,6 +143,7 @@ function restoreSportProfile(){
   // Expand old all-market profiles once. Respect intentionally narrower selections.
   if(!profile.filters?.marketVersion && Array.isArray(F.markets) && F.markets.length===5 &&
     ['HDP','TOT','1X2','COR','CRD'].every(k=>F.markets.includes(k))) F.markets=[...F.markets,'HTFT'];
+  oddsMemory.restore();
   sportTabs={...profile.tabs};
   confirmedOnly=(!saved && sportFilter==='table_tennis')?false:profile.confirmedOnly===true;
   imminent=profile.imminent!==false;
@@ -159,10 +160,85 @@ function saveBoardPrefs(){
   sportTabs[filter]={...sportTabs[filter],mode:moveMode,quiet:includeQuiet,includeLineOnly};
   const key=activeSportKey();
   const latest=readSettings('sl-board').sportProfiles;
+  const filters=oddsMemory.save(latest?.[key]?.filters);
   boardPrefs.sportProfiles={...boardPrefs.sportProfiles,...latest,
-    [key]:{filters:F,confirmedOnly,imminent,tabs:{...latest?.[key]?.tabs,...sportTabs}}};
-  try{localStorage.setItem('sl-board',JSON.stringify(boardPrefs));}catch{}
+    [key]:{filters,confirmedOnly,imminent,tabs:{...latest?.[key]?.tabs,...sportTabs}}};
+  try{
+    localStorage.setItem('sl-board',JSON.stringify(boardPrefs));
+    globalThis.classicFilters?.storageStatus?.(oddsMemory.unsaved);
+  }catch{globalThis.classicFilters?.storageStatus?.(true)}
 }
+
+// Named presets and old sport-specific limits remain intact when prices are
+// shared. Book lists, markets, drop percentages and phase settings stay local
+// to their sport profiles. Worldwide and personal before-prices stay distinct.
+const oddsMemory=(()=>{
+  const key='sl-odds-v1';
+  const ranges=f=>({
+    before:[f.oddsMin??1,f.oddsMax??0],
+    world:[f.worldRules?.oddsMin??1,f.worldRules?.oddsMax??0],
+    card:[f.cardOddsMin??null,f.cardOddsMax??null]
+  });
+  const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+  function valid(pair,card){
+    if(!Array.isArray(pair)||pair.length!==2)return false;
+    const [min,max]=pair;
+    const value=n=>Number.isFinite(n)&&n>=1;
+    return (value(min)||card&&min===null)&&(value(max)||max===(card?null:0))&&(!min||!max||min<=max);
+  }
+  function apply(f,r){
+    [f.oddsMin,f.oddsMax]=r.before;
+    [f.cardOddsMin,f.cardOddsMax]=r.card;
+    f.worldRules={...f.worldRules,oddsMin:r.world[0],oddsMax:r.world[1]};
+    return f;
+  }
+  let linked=true,local=null,shared=null,seen=null,pending=false;
+  function read(){
+    if(pending)return {linked,shared};
+    const data=readSettings(key),r=data.shared;
+    if(r&&valid(r.before,false)&&valid(r.world,false)&&valid(r.card,true))
+      return {linked:data.linked!==false,shared:r};
+    return {linked,shared};
+  }
+  function restore(){
+    local=ranges(F);
+    const data=read();
+    linked=data.linked;
+    shared=data.shared||local;
+    seen=linked?shared:local;
+    apply(F,seen);
+  }
+  function link(value){
+    if(value===linked)return;
+    // Enabling the switch carries the visible prices, even if an earlier
+    // shared selection was empty. Never copy them into the saved profiles.
+    shared=value?ranges(F):read().shared||shared;
+    linked=value;pending=true;
+    seen=linked?shared:local;
+    apply(F,seen);
+  }
+  function save(latestFilters){
+    const data=read(),now=ranges(F),old=seen||now;
+    const latest=latestFilters?ranges(latestFilters):local||now;
+    const changed=Object.keys(now).filter(k=>!same(old[k],now[k]));
+    if(!changed.length)linked=data.linked;
+    local=latest;shared=data.shared||shared||now;
+    // Merge at the range level. A tab editing a search or a checkbox must
+    // not write its stale odds over a newer change from another tab.
+    const next={...(linked?shared:local)};
+    for(const k of changed)next[k]=now[k];
+    if(linked)shared=next;else local=next;
+    seen=next;
+    apply(F,next);
+    const value=JSON.stringify({linked,shared});
+    try{
+      if(localStorage.getItem(key)!==value)localStorage.setItem(key,value);
+      pending=false;
+    }catch{pending=true}
+    return apply({...F},local);
+  }
+  return {get linked(){return linked},get unsaved(){return pending},restore,link,save};
+})();
 
 let events=[], movesBy={}, signalsBy={}, incidentsBy={}, pairedEvents=new Map(), cur=null;
 const hashMatch=()=>{const hit=location.hash.match(/^#match\/(\d+)$/); return hit ? Number(hit[1]) : null;};
@@ -1643,10 +1719,14 @@ document.getElementById('favorites-filter').onchange=e=>{favoritesOnly=e.target.
 function changeSports(values){
   const next=normalizeSports(values);
   if(JSON.stringify(next)===JSON.stringify(selectedSports))return;
+  if(globalThis.classicFilters?.beforeSportChange?.()===false)return;
+  const viewingDrops=moveMode==='drops';
   saveBoardPrefs();
   Object.assign(boardPrefs.sportProfiles,readSettings('sl-board').sportProfiles);
   setSportSelection(next);
   restoreSportProfile();
+  // An old "All moves" tab would hide and disable the card price filter.
+  if(viewingDrops&&oddsMemory.linked)moveMode='drops';
   alertCache.clear();
   applyBoardPrefs();
 }
