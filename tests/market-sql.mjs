@@ -13,14 +13,15 @@ if(!specs.has(task))throw Error('Choose series, propline, five or periods');
 const [i,key]=specs.get(task);
 const marker='/*'+key+'*/';
 const scenario=read('market-'+task+'.sql').replace('select true as tested;',marker=>
-  task==='series'?read('market-prices-fast.sql')+'\n'+marker:marker);
+  task==='series'?read('market-prices-fast.sql')+'\n'+read('market-directory-current.sql')+'\n'+marker:marker);
 // Never include the scheduler or provider dispatch in a test.
 const migration=read('../supabase/migrations/2026121321000'+i+'_market_'+task+'.sql').split('CREATE OR REPLACE FUNCTION sharp.gr_tick()')[0]
   +(task==='series'?[
     '20261213210004_market_drop_filters','20261213210005_market_drop_options',
     '20261213210006_market_confirmations','20261213210007_market_native_groups',
     '20261213220000_market_label_filters','20261213223000_market_team_totals',
-    '20261216135827_sharpline_market_prices_targeted'
+    '20261216135827_sharpline_market_prices_targeted',
+    '20261217195136_sharpline_current_market_directory'
   ].map(name=>'\n'+read('../supabase/migrations/'+name+'.sql')).join(''):'');
 if(scenario.split(marker).length!==2)throw Error('Missing or nonunique marker');
 const result=scenario.replace(marker,()=>migration)
@@ -33,3 +34,4 @@ const result=scenario.replace(marker,()=>migration)
 if(!/\bbegin;/i.test(result)||!/rollback;\s*$/i.test(result)||
    /\b(sharp|net|vault|cron|public)\.|\bnotify pgrst|\bcommit;/i.test(result))throw Error('Unexpected non-isolated SQL');
 process.stdout.write(result);
+
