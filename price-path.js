@@ -48,10 +48,11 @@ const pricePaths=(()=>{
   if(!path||!fixture||!matches(r,q)||fixture.id!==r.event||fixture.status!==r.stage||
     (r.stage==='pre'&&!(Date.parse(fixture.start_ts)>now))||
     (a.fixtureSnapshot&&['home','away','sport'].some(k=>a.fixtureSnapshot[k]!==fixture[k])))return path;
-  const cut=Date.parse(a.collectedAt||a.ts),changed=Date.parse(q.ts),seen=Date.parse(q.source_at||q.seen_at);
+  const cut=Date.parse(a.collectedAt||a.ts),changed=Date.parse(q.ts);
+  const oddFeeds=q.book?.startsWith('OF_'),seen=Date.parse(oddFeeds?q.seen_at:q.source_at||q.seen_at);
   const end=Number(q.odds);
   if(!Number.isFinite(changed)||!Number.isFinite(seen)||!(end>1&&Number.isFinite(end))||
-     changed<cut||changed>now+5000||seen>now+5000||now-seen>ttl||
+     changed<cut||changed>now+5000||seen>now+5000||(oddFeeds?now-seen>=ttl:now-seen>ttl)||
      (changed===cut&&end!==path.end))return path;
   const state=states.filter(x=>matches(r,{...x,selection:r.side})).sort((a,b)=>Date.parse(b.ts)-Date.parse(a.ts))[0];
   if(state&&(state.kind==='suspended'||Date.parse(state.ts)>Math.max(changed,Date.parse(q.seen_at)||0)))return path;

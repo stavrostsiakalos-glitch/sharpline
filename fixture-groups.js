@@ -151,7 +151,7 @@ const fixtureGroups=(()=>{
     // separate base matches or pick a favourite among duplicate feed IDs.
     const buckets=new Map();
     const prefix=row=>row.ext_key?.split(':',1)[0];
-    const fallback=row=>['ol','pl','five'].includes(prefix(row));
+    const fallback=row=>['ol','pl','five','of'].includes(prefix(row));
     function strictKey(row){
       if(!football.has(row.sport))return null;
       const key=identity(row),full=competition(row);
@@ -173,7 +173,7 @@ const fixtureGroups=(()=>{
       const rows=[...base,...extra.map(([row])=>row).sort((a,b)=>a.id-b.id)];
       if(new Set(rows.map(prefix)).size!==rows.length ||
         rows.some((row,i)=>row.status!=='pre'||row.snapshotOnly||rows.slice(0,i).some(peer=>!sameFixture(row,peer))||
-          !['is','1xbet','movi','ol','pl','five'].includes(prefix(row))))continue;
+          !['is','1xbet','movi','ol','pl','five','of'].includes(prefix(row))))continue;
       // A paired base can expose multiple exact spellings. Attach it once.
       if([...groups].some(group=>members.get(group[0].id)!==group))continue;
       for(const group of groups)members.delete(group[0].id);

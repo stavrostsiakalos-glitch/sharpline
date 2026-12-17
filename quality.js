@@ -68,7 +68,7 @@ async function optionalOddsLink(name,args={},failure=[]){
     for(const r of items){
       const row=document.createElement('div'),age=Date.now()-Date.parse(r.stamp);
       const old=r.kind==='quote'&&(!Number.isFinite(age)||age< -5000||
-        (hourlyOddsBook(r.book)?age>=quoteFreshMs(r.book):age>quoteFreshMs(r.book)));
+        (hourlyOddsBook(r.book)||r.book?.startsWith('OF_')?age>=quoteFreshMs(r.book):age>quoteFreshMs(r.book)));
       row.className=old?'feedOld':'';
       const name=document.createElement('span'),when=document.createElement('span');
       name.textContent=bookName(r.book)+(r.kind==='drop'?' · '+slText('Τελευταία πτώση'):'');

@@ -6,7 +6,7 @@ function quoteNumber(value) {
 
 function bookmakerIdentity(book) {
   // A feed identifier distinguishes selectable prices, not independent confirmations.
-  const code = String(book || '').trim().toUpperCase().replace(/^(?:PL|OL)_/, '');
+  const code = String(book || '').trim().toUpperCase().replace(/^(?:PL|OL|OF)_/, '');
   // Keep the original code on every price and filter. Only the count of
   // corroborating books uses these equivalent vendor keys across the feeds.
   switch(code){

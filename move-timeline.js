@@ -88,7 +88,7 @@ globalThis.moveTimeline=(()=>{
       for(const q of quotes){
         if(q.event_id!==r.sourceId||!match(q)||q.phase!==phase(r.stage)||q.sourceStatus!==r.stage||
            q.selection!==r.selection||q.line!==r.line||!price(q.odds))continue;
-        const seen=time(q.seen_at,now),stamp=time(q.source_at||q.seen_at,now);
+        const seen=time(q.seen_at,now),stamp=q.book.startsWith('OF_')?seen:time(q.source_at||q.seen_at,now);
         const tick=time(q.ts,now);
         if(!seen||!stamp||stamp>seen||stamp<earliest||!tick||
            (q.kickoff&&Date.parse(q.kickoff)!==Date.parse(r.source.start_ts))||
