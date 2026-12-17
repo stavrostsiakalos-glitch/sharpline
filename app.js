@@ -19,9 +19,11 @@ const BOOKS = { PINNACLE:{name:'Pinnacle',sharp:true}, SBOBET:{name:'SBOBET',sha
 // prefix determines its quote policy even if the optional catalogue is offline.
 // Legacy feeds can also use free-form names, including spaces, dots and accents.
 const validBookCode=book=>typeof book==='string' && !!book.trim() && !Object.hasOwn(Object.prototype,book) && !/[\x00-\x1f<>]/.test(book);
+const isOddFeedsBook=book=>typeof book==='string'&&book.startsWith('OF_');
 const isOddsLinkBook=book=>book==='PINNACLE_OL'||(typeof book==='string'&&book.startsWith('OL_'));
 const isPropLineBook=book=>book==='PINNACLE_PL'||(typeof book==='string'&&book.startsWith('PL_'))||!!BOOKS[book]?.via?.startsWith('PropLine');
 function bookFeed(book){
+  if(isOddFeedsBook(book))return 'OddFeeds';
   if(isOddsLinkBook(book))return 'OddsLink';
   if(isPropLineBook(book))return 'PropLine';
   if(BOOKS[book]?.via)return BOOKS[book].via;
@@ -32,10 +34,10 @@ function bookFeed(book){
 }
 function bookInfo(book){
   if(Object.hasOwn(BOOKS,book))return BOOKS[book];
-  if(validBookCode(book) && (isOddsLinkBook(book)||isPropLineBook(book))){
+  if(validBookCode(book) && (isOddFeedsBook(book)||isOddsLinkBook(book)||isPropLineBook(book))){
     const feed=bookFeed(book), label=book.slice(3).replaceAll('_',' ');
     BOOKS[book]={name:label+' · '+feed,via:feed==='PropLine'?'PropLine World':feed,
-      freshMs:feed==='OddsLink'?75*60000:600000};
+      freshMs:feed==='OddFeeds'?90*60000:feed==='OddsLink'?75*60000:600000};
     return BOOKS[book];
   }
 }
@@ -944,7 +946,7 @@ function compareCard(rows,fixture){
     const label=escapeText(A[4]+' · '+marketText({period:A[3],mtype:mt,selection:sel,line:ln===''?null:ln},fixture));
     const tds=cells.map(c=>{ if(!c) return '<td class="r num faint">—</td>';
       if(isOddsLinkBook(c.book))return `<td class="r num" title="${slText('Ώρα καταγραφής')} ${shownTime(c.seen_at)}">${num(c.odds)}<br><small>${slText('Πηγή')} ${shownTime(c.source_at)}</small></td>`;
-      const o=+c.odds; return `<td title="${slText('Τελευταία αλλαγή')} ${clockTime(c.quote_at||c.ts)}${c.source_at?' · '+slText('Ώρα καταγραφής')+' '+clockTime(c.source_at):''}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
+      const o=+c.odds, observed=isOddFeedsBook(c.book)?c.seen_at:c.source_at; return `<td title="${slText('Τελευταία αλλαγή')} ${clockTime(c.quote_at||c.ts)}${observed?' · '+slText('Ώρα καταγραφής')+' '+clockTime(observed):''}" class="r num${freshQuote(c)?'':' faint'}">${o.toFixed(2)}</td>`;}).join('');
     return `<tr><td class="mkcol">${label}</td>${tds}</tr>`;}).join('');
   return `<details class="card comparison"><summary>${slText('Πίνακας ανά στοιχηματική (')}${bookmakerCount(bookset)})</summary>
     <div class="cmpwrap"><table class="cmp"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
@@ -1079,10 +1081,10 @@ function renderLeadQuote(e,alert=detailAlerts(e,{summary:true})[0]){
   const quote=desk.id===e.id && phase && state?.kind!=='suspended' && !alert.lineChanged && alert.type!=='reversal' && desk.rows.find(r=>
     r.seen_at && r.event_id===alert.sourceId && r.book===alert.book && r.phase===phase && r.period===alert.period && r.mtype===alert.mtype &&
     r.selection===alert.selection && r.line===alert.line && Number.isFinite(Number(r.odds)) && Number(r.odds)>1 &&
-    Date.parse(r.source_at || r.seen_at)>=earliest && Date.parse(r.source_at || r.seen_at)<=Date.now()+5000);
+    Date.parse(deskObservedAt(r))>=earliest && Date.parse(deskObservedAt(r))<=Date.now()+5000);
   target.hidden=!quote;
   if(!quote){target.textContent='';return;}
-  const ts=quote.source_at || quote.seen_at, stale=Date.now()-Date.parse(ts)>quoteFreshMs(quote.book);
+  const ts=deskObservedAt(quote), stale=isOddFeedsBook(quote.book)?!freshQuote(quote):Date.now()-Date.parse(ts)>quoteFreshMs(quote.book);
   const equalTime=Date.parse(ts)===firstObservation;
   if(equalTime && Number(quote.odds)!==alert.ot){target.hidden=true;target.textContent='';return;}
   const label=equalTime?slText('Καταγραφή σήματος'):stale?slText('Παλιά ένδειξη'):Number(quote.odds)===alert.ot?slText('Ίδια απόδοση'):slText('Νέα απόδοση');
@@ -1562,7 +1564,7 @@ function registerFeedBooks(rows){
   for(const row of rows){
     const code=row?.book;
     if(!validBookCode(code))continue;
-    const existing=bookInfo(code), prefixed=/^(OL|PL)_/.test(code);
+    const existing=bookInfo(code), prefixed=/^(OF|OL|PL)_/.test(code);
     const feed=!prefixed && typeof row.feed==='string' && row.feed.trim()?row.feed.trim():bookFeed(code);
     const label=feedLabels[code]||(typeof row.label==='string'?row.label.trim():'');
     const name=prefixed&&label?label+' · '+feed:existing?.name||label||bookName(code);

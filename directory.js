@@ -60,7 +60,7 @@
  // world_fixtures also covers primary prices outside the expanded markets,
  // especially hourly OddsLink offers and the additional PropLine competitions.
  function ttl(feed,stage){
-  return 60000*({PropLine:60,OddsLink:75,MoviOdds:22,'5Dollar':60}[feed]??(stage==='pre'?15:6));
+  return 60000*({PropLine:60,OddsLink:75,OddFeeds:90,MoviOdds:22,'5Dollar':60}[feed]??(stage==='pre'?15:6));
  }
  function supplementary(events,wide,feedOf,now=Date.now()){
   const byGame=new Map(group(wide,now).map(g=>[g.key,g.books]));
@@ -90,8 +90,9 @@
   return e?.id===r.event&&e.home===r.home&&e.away===r.away&&e.league===r.league&&e.sport===r.sport&&
     e.status===r.stage&&e.start_ts===r.starts_at;
  }
+ const observedAt=p=>p.book?.startsWith('OF_')?p.seen_at:p.source_at||p.seen_at;
  function present(p,r,code,now=Date.now()){
-  const at=Date.parse(p.source_at||p.seen_at),age=now-at;
+  const at=Date.parse(observedAt(p)),age=now-at;
   return p.event_id===r.event&&p.stage===r.stage&&r.books.includes(p.book)&&(!code||p.book===code)&&
    p.odds>1&&Number.isFinite(+p.odds)&&age>=-5000&&age<ttl(r.feed,r.stage)&&
    (r.feed!=='OddsLink'||(Date.parse(p.expires_at)>now&&Date.parse(p.seen_at)>now-ttl(r.feed,r.stage)));
@@ -160,7 +161,7 @@
      const line=selectionLine(p.book,p.mtype,p.selection,p.line,e.ext_key);
      node(div,'span',marketText({...p,line},e));
      node(div,'b',Number(p.odds).toFixed(2));
-     node(div,'small',athens.clock(p.source_at||p.seen_at));
+     node(div,'small',athens.clock(observedAt(p)));
     }
    }
   }catch{if(dialog.open)info.textContent=t('Δεν φορτώθηκαν οι τιμές. Δοκίμασε ξανά.','Could not load prices. Try again.')}

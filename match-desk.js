@@ -5,6 +5,10 @@ const contractLabel = r => r.phase+' · '+marketText(r,r.fixture);
 const clockTime = ts => athens.clock(ts);
 const desk = {id:null, sourceKey:'', rows:[], key:null, minutes:60, book:'', revision:0, history:0};
 
+// OddFeeds timestamps the last price change separately from the last successful read.
+function deskObservedAt(row){
+  return row.book?.startsWith('OF_') ? row.seen_at : row.source_at || row.seen_at;
+}
 function hourlyQuote(book){
   return typeof isOddsLinkBook==='function' ? isOddsLinkBook(book) : book==='PINNACLE_OL'||book?.startsWith('OL_');
 }
@@ -32,9 +36,9 @@ function freshQuote(r,now=Date.now()) {
       return age>=-5000 && age<quoteFreshMs(r.book);
     });
   }
-  const stamp=Date.parse(r.source_at || r.seen_at);
+  const stamp=Date.parse(deskObservedAt(r));
   const age=now-stamp;
-  return age>=-5000 && age<=quoteFreshMs(r.book);
+  return age>=-5000 && (r.book?.startsWith('OF_')?age<quoteFreshMs(r.book):age<=quoteFreshMs(r.book));
 }
 
 // Validate each bookmaker independently. Never combine outcomes from two
@@ -85,7 +89,7 @@ function bestDeskQuotes(rows,key,{sources,incidents,moves,enabled,now=Date.now()
        (line==null && ['HDP','TOT'].includes(mtype)) ||
        !['pre','live'].includes(stage) || row.sourceStatus!==stage || fixture?.phase!==stage ||
        row.phase!==(stage==='pre'?'Pre-match':'Live') || !freshQuote(row,now))continue;
-    const seen=Date.parse(row.seen_at), stamp=Date.parse(row.source_at || row.seen_at);
+    const seen=Date.parse(row.seen_at), stamp=Date.parse(deskObservedAt(row));
     const expires=Math.min(Math.min(seen,stamp)+quoteFreshMs(book),
       stage==='pre'?Math.min(kickoff,Date.parse(row.kickoff)):fixture.until);
     if(!(expires>now) || seen>now+5000 || !(Date.parse(row.ts)<=now+5000))continue;
@@ -132,7 +136,7 @@ function watchDeskQuotes(el,rows){
       badge.hidden=!best.has(row);
       if(!badge.hidden){
         badge.textContent=slText('Καλύτερη');
-        badge.title=slText('Υψηλότερη πρόσφατη απόδοση στις επιλεγμένες εταιρείες')+' · '+clockTime(row.source_at || row.seen_at);
+        badge.title=slText('Υψηλότερη πρόσφατη απόδοση στις επιλεγμένες εταιρείες')+' · '+clockTime(deskObservedAt(row));
       }
     });
     if(best.size)desk.bestExpiry=setTimeout(update,Math.max(1,until-Date.now()));
@@ -169,7 +173,7 @@ function renderDeskControls(keepHistory=false) {
     const name=bookName(r.book),feed=typeof bookFeed==='function' ? bookFeed(r.book) : '';
     const source=feed&&!name.includes(feed) ? `<small>${escapeText(feed)}</small>` : '';
     const recorded=snapshot ? `${shownTime(r.seen_at)}<small>${slText('Πηγή')} ${shownTime(r.source_at)}</small>` :
-      r.seen_at ? tableTime(r.source_at || r.seen_at)+(fresh?'':` ${slText('· παλαιότερη καταγραφή')}`) : '—';
+      r.seen_at ? tableTime(deskObservedAt(r))+(fresh?'':` ${slText('· παλαιότερη καταγραφή')}`) : '—';
     return `<tr><th scope="row"><i style="background:${bookColor(r.book)}"></i>${escapeText(name)}${source}</th>
       <td>${num(r.odds)}<span class="best-quote" hidden></span></td><td>${snapshot?'—':tableTime(r.quote_at||r.ts)}</td>
       <td class="${fresh?'':'old-quote'}">${recorded}</td></tr>`;
@@ -539,7 +543,7 @@ async function openDesk(e, refresh=false) {
           if(Date.parse(candidate)<Date.parse(kickoff))kickoff=candidate;
         }
       }
-      const phase=quotePhase(row.stage,row.source_at||row.seen_at||row.ts,source,row.book);
+      const phase=quotePhase(row.stage,deskObservedAt(row)||row.ts,source,row.book);
       return {...row,fixture:e,phase,kickoff,sourceStatus:source?.status,rawLine:row.line,line:selectionLine(row.book,row.mtype,row.selection,row.line,source?.ext_key)};
     };
     if (rev!==desk.revision || !el.isConnected) return;
